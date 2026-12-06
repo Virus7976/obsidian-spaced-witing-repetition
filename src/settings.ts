@@ -17,10 +17,14 @@ export interface AiSettings {
 	auto: boolean;
 }
 
-/** Where written answers go: nowhere, one note per day, or one note per topic. */
-export type SaveTo = "off" | "day" | "topic";
+/** Where you write: the note you have open, one note a day, or one note a topic. */
+export type WriteIn = "open" | "day" | "topic";
+
+/** Simple: a plain list of things, you write in your own note. Guided: a question for each, put in your note. */
+export type Style = "simple" | "guided";
 
 export interface Settings {
+	style: Style;
 	/** Notes with this tag are topics. No "#". */
 	tag: string;
 	/** Topics in one session. */
@@ -31,7 +35,8 @@ export interface Settings {
 	customPrompts: string;
 	/** Show the note's text after you write. */
 	showNote: boolean;
-	saveTo: SaveTo;
+	writeIn: WriteIn;
+	/** The folder for "one note a day" and "one note a topic". */
 	saveFolder: string;
 	/** The file name for "one note per day", in moment.js format. */
 	dayFormat: string;
@@ -39,6 +44,8 @@ export interface Settings {
 	retention: number;
 	maxDays: number;
 	statusBar: boolean;
+	/** Open the What's new tab once after an update. */
+	showWhatsNew: boolean;
 	/** A short notice on start when topics are due. */
 	remind: boolean;
 	/** Words, cards and quotes from the Obsi apps in one session. 0: none. */
@@ -51,17 +58,19 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+	style: "simple",
 	tag: "write",
 	sessionSize: 3,
 	kinds: Object.fromEntries(KINDS.map((k) => [k.id, true])),
 	customPrompts: "",
 	showNote: true,
-	saveTo: "day",
+	writeIn: "open",
 	saveFolder: "Writing",
 	dayFormat: "YYYY-MM-DD",
 	retention: 90,
 	maxDays: 365,
 	statusBar: true,
+	showWhatsNew: true,
 	remind: true,
 	obsiPerSession: 1,
 	obsiWords: true,
@@ -122,22 +131,33 @@ export interface PluginData {
 	cards: Record<string, CardState>;
 	/** Kept AI checks, so the same answer is never asked twice. */
 	memo: Record<string, AiCheck>;
+	/** The version last run, for What's new. */
+	seenVersion: string;
+	/** The welcome was shown. */
+	welcomed: boolean;
 }
 
 /** Fills in anything missing from saved data, so an older data.json still loads. */
 export function mergeData(raw: unknown): PluginData {
 	const d = (raw && typeof raw === "object" ? raw : {}) as Partial<PluginData>;
 	const s = (d.settings ?? {}) as Partial<Settings>;
+	const old = s as { saveTo?: string };
 	const ai = { ...DEFAULT_SETTINGS.ai, ...(s.ai ?? {}) };
 	if (!(ai.provider in PROVIDERS)) ai.provider = "openrouter";
 	return {
 		settings: {
 			...DEFAULT_SETTINGS,
 			...s,
+			// 0.1 had only the guided way. A new install, and every old one, starts simple.
+			style: s.style === "guided" ? "guided" : "simple",
 			kinds: { ...DEFAULT_SETTINGS.kinds, ...(s.kinds ?? {}) },
+			// 0.1: "saveTo" was where answers were saved. Now you write in the note itself.
+			writeIn: s.writeIn ?? (old.saveTo === "topic" ? "topic" : "open"),
 			ai,
 		},
 		cards: d.cards ?? {},
 		memo: d.memo ?? {},
+		seenVersion: d.seenVersion ?? "",
+		welcomed: d.welcomed ?? false,
 	};
 }

@@ -57,3 +57,8 @@ export function fakeApp(root: string) {
 		fileManager: { generateMarkdownLink: (f: TFile) => `[[${f.basename}]]` },
 	};
 }
+
+export class MarkdownView {}
+export class ItemView {}
+export class Notice {}
+export const MarkdownRenderer = {};

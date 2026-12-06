@@ -1,5 +1,15 @@
 # What's new
 
+## 0.2.0 (6 Dec 2026)
+
+**Simpler: a list in the side bar, and you write in your own note.**
+
+- The side bar now shows a plain list of ideas, words and pictures. Write about them in any note, with your own headings.
+- Click one to see what the note really says. Then click **Right** or **Wrong**. No more four grades.
+- A note that starts with a picture shows only the picture, until you check it.
+- Suggested keys: Alt+W to start, Alt+C to check. Keys 1 and 2 are wrong and right.
+- The old way, with a new question each time, is still there: **Settings → How it works → Guided**. Now the question goes into your note, not into a box.
+
 ## 0.1.1 (6 Dec 2026)
 
 **Shorter sessions.**

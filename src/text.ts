@@ -54,23 +54,46 @@ export function plural(n: number, word: string): string {
 	return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-export interface Entry {
-	/** The heading words, like "[[Topic]] · 14:05". */
-	heading: string;
-	prompt: string;
-	answer: string;
-	grade: string;
-	next: string;
-	/** AI's short check, when it was asked. */
-	ai?: string;
+/** The question as it goes into your note: a callout with the question, and a link to the topic under it. */
+export function questionBlock(prompt: string, topicLink: string): string {
+	return `> [!question] ${prompt.replace(/\s+/g, " ").trim()}\n> ${topicLink}\n\n`;
 }
 
-/** One written answer, as markdown for a note. */
-export function formatEntry(e: Entry): string {
-	const lines = [`## ${e.heading}`, `> [!question] ${e.prompt.replace(/\n/g, " ")}`, "", e.answer.trim() || "_(nothing written)_", ""];
-	if (e.ai) lines.push(e.ai.split("\n").map((l) => "> " + l).join("\n").replace(/^> /, "> [!check]- AI check\n> "), "");
-	lines.push(`*${e.grade} · next in ${e.next}*`, "");
-	return lines.join("\n");
+/**
+ * What you wrote under a question: the lines after the last block that starts with marker, up to the
+ * next question block or the end. "" when the block is not there.
+ */
+export function answerRegion(text: string, marker: string): string {
+	const lines = text.replace(/\r\n/g, "\n").split("\n");
+	let at = -1;
+	for (let i = lines.length - 1; i >= 0; i--) {
+		if (lines[i].trimEnd() === marker.trimEnd()) {
+			at = i;
+			break;
+		}
+	}
+	if (at < 0) return "";
+	let i = at + 1;
+	while (i < lines.length && lines[i].startsWith(">")) i++;
+	const out: string[] = [];
+	for (; i < lines.length; i++) {
+		if (lines[i].startsWith("> [!question]")) break;
+		out.push(lines[i]);
+	}
+	return out.join("\n").trim();
+}
+
+/** The note without the last question block that starts with marker, when nothing was written under it. */
+export function removeEmptyBlock(text: string, marker: string): string {
+	if (answerRegion(text, marker)) return text;
+	const at = text.lastIndexOf(marker);
+	if (at < 0) return text;
+	const lines = text.slice(at).split("\n");
+	let i = 0;
+	while (i < lines.length && lines[i].startsWith(">")) i++;
+	const rest = lines.slice(i).join("\n").replace(/^\s+/, "");
+	const before = text.slice(0, at).replace(/\s+$/, "");
+	return before + (rest ? "\n\n" + rest : before ? "\n" : "");
 }
 
 /** A file name with no letters that are not allowed in a file name. */

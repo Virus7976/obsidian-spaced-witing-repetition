@@ -2,28 +2,39 @@
 
 .sw-hidden { display: none !important; }
 
-/* The session tab */
-.sw-view { padding: var(--size-4-6) var(--size-4-4); }
-.sw-wrap { max-width: var(--file-line-width, 700px); margin: 0 auto; display: flex; flex-direction: column; gap: var(--size-4-4); }
-.sw-lead { margin: 0; font-size: var(--font-ui-large); font-weight: var(--font-semibold); }
+/* The side bar panel, built like the Clips side bar */
+.sw-panel.view-content { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.sw-panel-head { padding: var(--size-4-3) var(--size-4-3) var(--size-4-1); }
+.sw-panel-title { font-weight: var(--font-semibold); font-size: var(--font-ui-medium); }
+.sw-panel-sub { font-size: var(--font-ui-smaller); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.sw-panel-body { flex: 1; overflow-y: auto; padding: var(--size-4-2) var(--size-4-3) var(--size-4-8); display: flex; flex-direction: column; gap: var(--size-4-2); }
+.sw-panel-body > p { margin: 0; }
+.sw-panel-body > button { align-self: flex-start; }
+.sw-lead { margin: 0; font-weight: var(--font-semibold); }
 .sw-muted { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
-.sw-wrap > button { align-self: flex-start; }
-.sw-row { display: flex; gap: var(--size-4-2); flex-wrap: wrap; }
+.sw-row { display: flex; gap: var(--size-4-2); flex-wrap: wrap; align-items: center; }
+.sw-done { display: flex; flex-direction: column; gap: var(--size-4-2); align-items: flex-start; margin-top: var(--size-4-2); }
 
-.sw-progress { color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
-.sw-prompt { font-size: var(--h3-size, 1.3em); font-weight: var(--font-semibold); line-height: var(--line-height-tight); text-wrap: pretty; }
-
-.sw-answer {
-	width: 100%;
-	min-height: 10em;
-	resize: vertical;
-	font-family: var(--font-text);
-	font-size: var(--font-text-size);
-	line-height: var(--line-height-normal);
+/* One question */
+.sw-item {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
 	padding: var(--size-4-3);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
 }
-.sw-answer.is-done { min-height: 0; color: var(--text-muted); background: var(--background-secondary); }
-
+.sw-item.is-open { border-color: var(--interactive-accent); }
+.sw-item.is-graded { background: none; padding-block: var(--size-4-2); }
+.sw-item-top { display: flex; gap: var(--size-4-2); align-items: baseline; }
+.sw-item-num { flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; min-width: 1ch; }
+.sw-prompt { font-weight: var(--font-medium); line-height: var(--line-height-tight); text-wrap: pretty; }
+.sw-item.is-graded .sw-prompt { color: var(--text-muted); font-weight: normal; }
+.sw-item-where { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.sw-item-graded { display: flex; gap: var(--size-4-1); align-items: center; color: var(--text-muted); font-size: var(--font-ui-smaller); padding-left: calc(1ch + var(--size-4-2)); }
+.sw-item-icon { display: inline-flex; color: var(--text-success); }
+.sw-item-icon svg { width: 14px; height: 14px; }
 .sw-key { margin-inline-start: var(--size-4-2); opacity: 0.7; font-size: var(--font-ui-smaller); }
 
 /* The note, after you write */
@@ -31,7 +42,7 @@
 .sw-note-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--size-4-3); margin-bottom: var(--size-4-2); }
 .sw-note-title { font-weight: var(--font-semibold); color: var(--text-muted); font-size: var(--font-ui-small); }
 .sw-open { font-size: var(--font-ui-small); }
-.sw-note-body { max-height: 40vh; overflow-y: auto; font-size: var(--font-text-size); }
+.sw-note-body { max-height: 45vh; overflow-y: auto; font-size: var(--font-ui-small); }
 .sw-note-body > :first-child { margin-top: 0; }
 
 /* AI check */
@@ -58,15 +69,50 @@ button.sw-link-btn {
 }
 button.sw-link-btn:hover { text-decoration: underline; background: none; }
 
-/* Grade buttons */
-.sw-grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--size-4-2); }
-.sw-grades button { height: auto; flex-direction: column; gap: 2px; padding: var(--size-4-2); }
-.sw-grade-name { font-weight: var(--font-medium); }
-.sw-grade-days { color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
-.sw-grades button.is-suggested { box-shadow: 0 0 0 2px var(--interactive-accent); }
+/* Right or wrong: two quiet buttons on one line */
+.sw-answer { display: flex; align-items: center; gap: var(--size-4-2); flex-wrap: wrap; }
+.sw-answer .sw-open { margin-inline-start: auto; }
+button.sw-answer-btn { display: inline-flex; align-items: center; gap: var(--size-4-1); font-size: var(--font-ui-small); }
+.sw-answer-icon { display: inline-flex; }
+.sw-answer-icon svg { width: 14px; height: 14px; }
+button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-accent); }
 
-.is-mobile .sw-view { padding: var(--size-4-4) var(--size-4-3); }
-.is-mobile .sw-grades button, .is-mobile .sw-row button { min-height: 44px; }
+/* Simple: a plain list, like Obsidian's own side bar lists */
+.sw-list { display: flex; flex-direction: column; }
+.sw-thing { display: flex; flex-direction: column; gap: var(--size-4-3); padding-block: var(--size-4-1); }
+.sw-thing.is-open { padding-bottom: var(--size-4-4); }
+.sw-thing-head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2);
+	margin-inline: calc(-1 * var(--size-4-2));
+	border-radius: var(--radius-s);
+	cursor: var(--cursor);
+}
+.sw-thing:not(.is-graded) .sw-thing-head:hover { background: var(--background-modifier-hover); }
+.sw-thing-head:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
+.sw-thing-cue { flex: 1; min-width: 0; font-size: var(--font-ui-medium); overflow-wrap: anywhere; line-height: var(--line-height-tight); }
+.sw-thing-cue img { display: block; max-width: 100%; max-height: 180px; border-radius: var(--radius-s); }
+.sw-thing-kind { flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+.sw-thing.is-graded .sw-thing-head { cursor: default; }
+.sw-thing.is-graded .sw-thing-cue { color: var(--text-faint); }
+.sw-thing .sw-note { border-top: none; padding: 0 0 0 var(--size-4-3); border-inline-start: 2px solid var(--background-modifier-border); }
+.sw-thing-head:has(img) { align-items: flex-start; }
+
+.is-mobile .sw-answer-btn, .is-mobile .sw-row button { min-height: 44px; }
+.is-mobile .sw-thing-head { padding-block: var(--size-4-3); }
+
+/* Welcome */
+.sw-welcome { padding-left: 1.4em; margin-top: 0; line-height: 1.5; }
+.sw-welcome-keys { list-style: none; padding: 0; margin: 0 0 var(--size-4-3); display: flex; flex-direction: column; gap: var(--size-4-1); font-size: var(--font-ui-small); }
+
+/* What's new, like Clips */
+.sw-whats-new .sw-wn-page { max-width: 720px; margin: 0 auto; padding: var(--size-4-6) var(--size-4-4) var(--size-4-12); }
+.sw-wn-lead { color: var(--text-muted); }
+.sw-wn-release { border-top: var(--border-width) solid var(--background-modifier-border); padding-top: var(--size-4-2); }
+.sw-wn-badge { margin-left: var(--size-4-2); font-size: var(--font-ui-smaller); color: var(--text-on-accent); background: var(--interactive-accent); border-radius: var(--radius-s); padding: 1px 6px; vertical-align: middle; }
+.sw-wn-foot { margin-top: var(--size-4-6); }
 
 /* AI setup window */
 .sw-ai-modal { width: min(560px, 100vw); }

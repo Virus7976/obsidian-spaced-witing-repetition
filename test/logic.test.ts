@@ -1,17 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { counts, DAY, intervalDays, newCard, pickSession, preview, review, shortDays, daysLabel } from "../src/fsrs";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { cut, forAi, formatEntry, noteBody, safeName } from "../src/text";
+import { answerRegion, cut, forAi, noteBody, questionBlock, removeEmptyBlock, safeName } from "../src/text";
 import { itemText, mergeItems, obsiRoot, parseCards, parseSync, SYNC_FILE } from "../src/obsi";
 import { parseCheck, rankModels } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
-import { answerPath, saveAnswer, tagOf } from "../src/vaultParts";
-import { fakeApp, TFile } from "./obsidian-stub";
+import { notePath, tagOf } from "../src/vaultParts";
+import { compareVersions } from "../src/whatsNew";
+import { TFile } from "./obsidian-stub";
 
 const T0 = Date.UTC(2026, 11, 6, 12);
 
@@ -108,15 +108,38 @@ test("text: front matter and comments go; long text is cut at a sentence", () =>
 	assert.equal(safeName('a/b: c?'), "a-b- c-");
 });
 
-test("text: an entry reads well as markdown", () => {
-	const e = formatEntry({ heading: "[[Entropy]] · 14:05", prompt: "Explain Entropy.", answer: "Disorder grows.", grade: "Good", next: "4 days", ai: "AI suggested Good.\n+ one\n- two" });
-	assert.ok(e.startsWith("## [[Entropy]] · 14:05\n> [!question] Explain Entropy.\n\nDisorder grows.\n"));
-	assert.ok(e.includes("> [!check]- AI check\n> AI suggested Good.\n> + one\n> - two"));
-	assert.ok(e.includes("*Good · next in 4 days*"));
-	assert.ok(formatEntry({ heading: "h", prompt: "p", answer: " ", grade: "Again", next: "1 day" }).includes("_(nothing written)_"));
-	assert.equal(daysLabel(1), "1 day");
-	assert.equal(daysLabel(21), "3 weeks");
-	assert.equal(shortDays(400), "1.1y");
+test("note: what you wrote under a question is found, with your own headings", () => {
+	const q = questionBlock("Explain  Entropy\nin your own words.", "[[Entropy]]");
+	assert.equal(q, "> [!question] Explain Entropy in your own words.\n> [[Entropy]]\n\n");
+	const marker = q.split("\n")[0];
+	const note = "# My day\n\nSome text.\n\n" + q + "## Entropy\nDisorder grows.\n- in a closed system\n\n" + questionBlock("Next one", "[[X]]") + "Other answer";
+	assert.equal(answerRegion(note, marker), "## Entropy\nDisorder grows.\n- in a closed system");
+	assert.equal(answerRegion(note, "> [!question] Next one"), "Other answer");
+	assert.equal(answerRegion(note, "> [!question] Not there"), "");
+	// The same question twice: the last one counts.
+	assert.equal(answerRegion(q + "old\n\n" + q + "new", marker), "new");
+	assert.equal(answerRegion(note.replace(/\n/g, "\r\n"), marker).split(/\r?\n/)[1], "Disorder grows.");
+});
+
+test("note: Skip takes an empty question out, and never one with an answer", () => {
+	const q = questionBlock("Explain Entropy.", "[[Entropy]]");
+	const marker = q.split("\n")[0];
+	assert.equal(removeEmptyBlock("# Day\n\n" + q, marker), "# Day\n");
+	assert.equal(removeEmptyBlock(q, marker), "");
+	const kept = "# Day\n\n" + q + "I wrote this.";
+	assert.equal(removeEmptyBlock(kept, marker), kept);
+	const next = questionBlock("Next", "[[X]]") + "answer";
+	assert.equal(removeEmptyBlock("# Day\n\n" + q + next, marker), "# Day\n\n" + next);
+});
+
+test("note: a note a day and a note a topic", () => {
+	const topic = { id: "Physics/Entropy.md", title: "Entropy", file: new TFile("Physics/Entropy.md"), obsi: null } as never;
+	const s: Settings = { ...DEFAULT_SETTINGS, saveFolder: "Writing/Answers", dayFormat: "YYYY/YYYY-MM-DD" };
+	assert.equal(notePath({ ...s, writeIn: "day" }, topic), "Writing/Answers/2026/2026-12-06.md");
+	assert.equal(notePath({ ...s, writeIn: "topic" }, topic), "Writing/Answers/Entropy.md");
+	assert.equal(notePath({ ...s, writeIn: "open" }, topic), null);
+	assert.equal(compareVersions("0.2.0", "0.1.10"), 1);
+	assert.equal(compareVersions("0.1.1", "0.1.1"), 0);
 });
 
 test("AI: the answer is read safely; bad answers are null", () => {
@@ -143,7 +166,13 @@ test("settings: old or broken data still loads", () => {
 	assert.equal(d.settings.kinds.explain, true);
 	assert.equal(d.settings.ai.provider, "openrouter");
 	assert.equal(d.settings.obsiPerSession, 1);
+	assert.equal(d.settings.writeIn, "open");
+	assert.equal(mergeData({ settings: { saveTo: "topic" } }).settings.writeIn, "topic");
 	assert.deepEqual(mergeData(null).cards, {});
+	// 0.2: the simple list is the default, also for old installs. Guided stays when chosen.
+	assert.equal(mergeData(null).settings.style, "simple");
+	assert.equal(mergeData({ settings: { style: "guided" } }).settings.style, "guided");
+	assert.equal(mergeData({ settings: { style: "odd" } }).settings.style, "simple");
 	assert.equal(tagOf(" ##Write "), "#write");
 });
 
@@ -185,31 +214,4 @@ test("Obsi: the real vocabulary files parse (read only)", () => {
 	const items = parseSync(texts);
 	assert.ok(items.length > 0);
 	for (const i of items) assert.ok(i.word && i.id.startsWith("obsi:"));
-});
-
-test("saving: one note a day and one note a topic, in a scratch folder", async () => {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-test-"));
-	try {
-		const app = fakeApp(dir) as never;
-		const topic = { id: "Physics/Entropy.md", title: "Entropy", file: new TFile("Physics/Entropy.md"), obsi: null };
-		const s: Settings = { ...DEFAULT_SETTINGS, saveFolder: "Writing/Answers", dayFormat: "YYYY/YYYY-MM-DD" };
-		assert.equal(answerPath(s, topic as never), "Writing/Answers/2026/2026-12-06.md");
-		const a = { topic: topic as never, prompt: "Explain Entropy.", answer: "Disorder grows.", grade: "Good", next: "4 days" };
-		await saveAnswer(app, s, a);
-		await saveAnswer(app, s, { ...a, answer: "Second." });
-		const day = fs.readFileSync(path.join(dir, "Writing/Answers/2026/2026-12-06.md"), "utf8");
-		assert.equal((day.match(/^## \[\[Entropy\]\] · 14:05$/gm) ?? []).length, 2);
-		assert.ok(day.includes("Second."));
-
-		const t: Settings = { ...s, saveTo: "topic" };
-		const word = { id: "obsi:ephemeral", title: "ephemeral", file: null, obsi: null };
-		await saveAnswer(app, t, { ...a, topic: word as never });
-		const w = fs.readFileSync(path.join(dir, "Writing/Answers/ephemeral.md"), "utf8");
-		assert.ok(w.startsWith("Written answers for **ephemeral**."));
-		assert.ok(w.includes("## 2026-12-06 14:05"));
-
-		assert.equal(await saveAnswer(app, { ...s, saveTo: "off" }, a), null);
-	} finally {
-		fs.rmSync(dir, { recursive: true, force: true });
-	}
 });

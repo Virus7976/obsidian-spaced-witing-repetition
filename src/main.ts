@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Platform, Plugin, TFile } from "obsidian";
+import { Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { counts, DAY, daysLabel, newCard, nextDue, pickSession, review, type Grade, type QueueItem } from "./fsrs";
@@ -7,7 +7,9 @@ import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
 import { plural } from "./text";
-import { hasTag, saveAnswer, tagOf, toggleTopic, topicFiles, type Answer } from "./vaultParts";
+import { hasTag, tagOf, toggleTopic, topicFiles } from "./vaultParts";
+import { keysFor, keyText, WelcomeModal } from "./keys";
+import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
 
 export default class SpacedWritingPlugin extends Plugin {
@@ -31,11 +33,22 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.ai = new Ai(this.app, () => this.data, () => this.saveSoon());
 
 		this.registerView(VIEW_TYPE, (leaf) => new SessionView(leaf, this));
+		this.registerView(WHATS_NEW_VIEW, (leaf) => new WhatsNewView(leaf, this));
 		this.settingTab = new SpacedWritingSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
-		this.addRibbonIcon("pen-line", "Start a writing session", () => this.startSession());
+		this.addRibbonIcon("pen-line", "Open writing in the side bar", () => void this.openView());
 
-		this.addCommand({ id: "start-session", name: "Start a writing session", callback: () => this.startSession() });
+		this.addCommand({ id: "start-session", name: "Start writing", callback: () => void this.startSession() });
+		this.addCommand({
+			id: "check-answer",
+			name: "Check what I wrote",
+			checkCallback: (checking) => {
+				const v = this.views()[0];
+				if (!v?.running) return false;
+				if (!checking) void v.checkCurrent(this.app.workspace.getActiveFile());
+				return true;
+			},
+		});
 		this.addCommand({
 			id: "write-about-note",
 			name: "Write about this note",
@@ -100,6 +113,9 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	private async ready() {
 		await this.loadObsi();
+		const fresh = !this.data.welcomed;
+		if (fresh) new WelcomeModal(this).open();
+		this.whatsNewAfterUpdate(fresh);
 		if (!Platform.isMobile && this.settings.statusBar) this.makeStatus();
 		this.updateStatus();
 		if (this.settings.remind) {
@@ -110,7 +126,7 @@ export default class SpacedWritingPlugin extends Plugin {
 					const a = f.createEl("a", { text: "Start", href: "#" });
 					a.addEventListener("click", (e) => {
 						e.preventDefault();
-						this.startSession();
+						void this.startSession();
 					});
 				});
 				new Notice(frag, 8000);
@@ -135,7 +151,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			else this.removeStatus();
 		}
 		this.updateStatus();
-		for (const v of this.views()) v.refresh();
+		for (const v of this.views()) v.refresh(key === "style");
 	}
 
 	tagName(): string {
@@ -208,7 +224,17 @@ export default class SpacedWritingPlugin extends Plugin {
 		return { topic: t, prompt: pickPrompt(t.title, this.kinds(t), card?.recent ?? [], others) };
 	}
 
-	startSession() {
+	/** Starts today's list. When a list is up, it puts the next question into your note instead. */
+	async startSession() {
+		const open = this.views()[0];
+		if (open?.running && this.settings.style === "simple") {
+			await this.openView();
+			return;
+		}
+		if (open?.running) {
+			if (!(await open.writeNext())) new Notice("Every question is in your note. Check them in the side bar.");
+			return;
+		}
 		const notes = this.noteTopics();
 		const obsi = this.obsiTopics();
 		const now = Date.now();
@@ -220,10 +246,9 @@ export default class SpacedWritingPlugin extends Plugin {
 		const picks = [...pick(notes, this.settings.sessionSize), ...pick(obsi, this.settings.obsiPerSession)];
 		if (!notes.length && !obsi.length) new Notice(`No topics yet. Add the tag #${this.tagName()} to a note.`);
 		else if (!picks.length) new Notice(`Nothing to write now.${this.nextDueLabel() ? " Next topic: " + this.nextDueLabel() + "." : ""}`);
-		void this.openView().then((v) => {
-			if (picks.length) v.start(picks.map((t) => this.turnFor(t, notes)));
-			else v.refresh();
-		});
+		const v = await this.openView();
+		if (picks.length) v.start(picks.map((t) => this.turnFor(t, notes)));
+		else v.refresh();
 	}
 
 	/** One turn for this note, due or not. */
@@ -257,26 +282,43 @@ export default class SpacedWritingPlugin extends Plugin {
 		return Math.round((next.due - now) / DAY);
 	}
 
-	/** Saves the written answer where Settings says. Never throws: a problem shows as a notice. */
-	async save(a: Answer) {
-		try {
-			await saveAnswer(this.app, this.settings, a);
-		} catch (e) {
-			new Notice("Could not save the answer: " + (e instanceof Error ? e.message : String(e)));
-		}
+	/** Every question of the list is graded. */
+	sessionDone() {
+		this.updateStatus();
+	}
+
+	/** "Alt+Enter" for one of this plugin's commands, or "" when it has no key. */
+	keyLabel(id: string): string {
+		const k = keysFor(this.app, this.manifest.id, id)[0];
+		return k ? keyText(k) : "";
+	}
+
+	async openWhatsNew(since = "") {
+		const ws = this.app.workspace;
+		const leaf = ws.getLeavesOfType(WHATS_NEW_VIEW)[0] ?? ws.getLeaf("tab");
+		await leaf.setViewState({ type: WHATS_NEW_VIEW, active: true, state: { since } });
+		await ws.revealLeaf(leaf);
+	}
+
+	private whatsNewAfterUpdate(fresh: boolean) {
+		const now = this.manifest.version;
+		const was = this.data.seenVersion;
+		this.data.seenVersion = now;
+		this.saveSoon();
+		if (!fresh && was && was !== now && this.settings.showWhatsNew && compareVersions(now, was) > 0) void this.openWhatsNew(was);
 	}
 
 	private views(): SessionView[] {
 		return this.app.workspace.getLeavesOfType(VIEW_TYPE).map((l) => l.view).filter((v): v is SessionView => v instanceof SessionView);
 	}
 
-	private async openView(): Promise<SessionView> {
+	/** The side bar panel, opened in the right side bar when it is not open. */
+	async openView(): Promise<SessionView> {
 		const ws = this.app.workspace;
-		let leaf = ws.getLeavesOfType(VIEW_TYPE)[0];
+		let leaf: WorkspaceLeaf | null = ws.getLeavesOfType(VIEW_TYPE)[0] ?? null;
 		if (!leaf) {
-			// Open beside the note when one is open, else in a new tab.
-			leaf = ws.getActiveViewOfType(MarkdownView) ? ws.getLeaf("tab") : ws.getLeaf(false);
-			await leaf.setViewState({ type: VIEW_TYPE, active: true });
+			leaf = ws.getRightLeaf(false) ?? ws.getLeaf("split");
+			await leaf.setViewState({ type: VIEW_TYPE, active: false });
 		}
 		await ws.revealLeaf(leaf);
 		return leaf.view as SessionView;
@@ -308,7 +350,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (this.statusEl) return;
 		this.statusEl = this.addStatusBarItem();
 		this.statusEl.addClass("mod-clickable", "sw-status");
-		this.statusEl.addEventListener("click", () => this.startSession());
+		this.statusEl.addEventListener("click", () => void this.startSession());
 		this.updateStatus();
 	}
 

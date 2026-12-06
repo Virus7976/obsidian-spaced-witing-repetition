@@ -1,5 +1,6 @@
-import { PluginSettingTab, type App, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
+import { Notice, PluginSettingTab, type App, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
 import type SpacedWritingPlugin from "./main";
+import { applySuggested, keyText, SUGGESTED } from "./keys";
 import { KINDS } from "./prompts";
 import { PROVIDERS } from "./settings";
 import { plural } from "./text";
@@ -41,18 +42,24 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 				type: "group",
 				items: [
 					{
-						name: "Start a writing session",
+						name: "Start writing",
 						desc: (() => {
 							const c = this.plugin.counts();
 							return c.total ? `${c.due} due now, ${c.fresh} not written about yet.` : `No topics yet. Add #${this.plugin.tagName()} to a note.`;
 						})(),
-						action: () => this.plugin.startSession(),
+						action: () => void this.plugin.startSession(),
 					},
+					{ name: "What's new", desc: "What changed in each version.", action: () => void this.plugin.openWhatsNew() },
 				],
 			},
 			{
 				type: "group",
 				items: [
+					{
+						name: "How it works",
+						desc: "Simple: a list of things in the side bar. You write about them in your own note, then click each one to check it. Guided: a different question for each, put in your note for you.",
+						control: { type: "dropdown", key: "style", options: { simple: "Simple", guided: "Guided" } },
+					},
 					{
 						type: "page",
 						name: "Topics",
@@ -81,6 +88,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 					{
 						type: "page",
 						name: "Prompts",
+						visible: () => s.style === "guided",
 						desc: "The ways a topic is asked. A different one each time.",
 						displayValue: () => `${kindsOn()} on`,
 						status: () => (kindsOn() ? null : "warning"),
@@ -105,29 +113,29 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 					},
 					{
 						type: "page",
-						name: "Saving answers",
-						desc: "Where what you write is kept.",
-						displayValue: () => ({ off: "Not saved", day: "One note a day", topic: "One note a topic" })[s.saveTo],
+						name: "Where you write",
+						visible: () => s.style === "guided",
+						desc: "The note the questions go into. You write under each one, with your own headings.",
+						displayValue: () => ({ open: "The open note", day: "One note a day", topic: "One note a topic" })[s.writeIn],
 						items: [
 							{
 								type: "group",
 								items: [
 									{
-										name: "Save answers",
-										desc: "One note a day: every answer from that day in one note. One note a topic: every answer about a topic in one note. Your topic notes never change.",
-										control: { type: "dropdown", key: "saveTo", options: { day: "One note a day", topic: "One note a topic", off: "Do not save" } },
+										name: "Write in",
+										desc: "The open note: the question goes in at the cursor. One note a day or a topic: the question goes at the end of that note. With no note open, today's note is used.",
+										control: { type: "dropdown", key: "writeIn", options: { open: "The open note", day: "One note a day", topic: "One note a topic" } },
 									},
 									{
 										name: "Folder",
-										desc: "Notes in this folder never count as topics.",
+										desc: "For a note a day or a topic. Notes in this folder never count as topics.",
 										control: { type: "folder", key: "saveFolder", placeholder: "Writing" },
-										visible: () => s.saveTo !== "off",
 									},
 									{
 										name: "File name",
-										desc: "The date as a moment.js format, like YYYY-MM-DD. To add answers to your daily notes, use the same folder and format as Daily notes.",
+										desc: "The date as a moment.js format, like YYYY-MM-DD. To write in your daily notes, use the same folder and format as Daily notes.",
 										control: { type: "text", key: "dayFormat", placeholder: "YYYY-MM-DD" },
-										visible: () => s.saveTo === "day",
+										visible: () => s.writeIn !== "topic",
 									},
 								],
 							},
@@ -150,6 +158,34 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									},
 									toggle("Remind me", "When the app opens, a short notice says how many topics are due.", "remind"),
 									toggle("Show in the status bar", '"2 to write" at the bottom of the window. Computers only.', "statusBar"),
+								],
+							},
+						],
+					},
+				],
+			},
+			{
+				type: "group",
+				items: [
+					{
+						type: "page",
+						name: "Keys",
+						desc: "Suggested keys for the two commands you use most.",
+						displayValue: () => this.plugin.keyLabel("start-session") || "None",
+						items: [
+							{
+								type: "group",
+								items: [
+									...SUGGESTED.map((a) => ({ name: a.what, desc: `Suggested: ${a.keys.map(keyText).join(", ")}. Now: ${this.plugin.keyLabel(a.id) || "no key"}.` })),
+									{
+										name: "Use suggested keys",
+										desc: "Gives each command without a key its suggested key. A key another command uses is skipped. Change any key in Settings, Hotkeys.",
+										action: () => void applySuggested(this.plugin).then((n) => {
+											new Notice(n ? `Set ${plural(n, "key")}` : "Each command already has a key, or its key is in use.");
+											this.update();
+										}),
+									},
+									{ name: "In the side bar", desc: "After you check one, key 1 is wrong and key 2 is right." },
 								],
 							},
 						],
@@ -211,6 +247,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 							},
 						],
 					},
+					toggle("Show what's new after an update", "Open the list of changes once after each update.", "showWhatsNew"),
 				],
 			},
 		];

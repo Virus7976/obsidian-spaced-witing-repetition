@@ -1,20 +1,20 @@
-// The writing session: one tab. It asks a question, you write, then you check and grade.
-import { ItemView, Keymap, MarkdownRenderer, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
+// The side bar. It lists today's questions. You write them in your own note, with your own headings.
+// Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
+import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import { daysLabel, newCard, preview, shortDays, type Grade } from "./fsrs";
 import { itemText, type ObsiItem } from "./obsi";
 import type { Prompt } from "./prompts";
 import type { AiCheck } from "./settings";
-import { noteBody, plural } from "./text";
+import { answerRegion, noteBody, plural, removeEmptyBlock } from "./text";
+import { changeText, insertQuestion, liveText } from "./vaultParts";
 
-export const VIEW_TYPE = "spaced-writing-session";
+export const VIEW_TYPE = "spaced-writing-panel";
 
-const GRADES: { g: Grade; name: string }[] = [
-	{ g: 1, name: "Again" },
-	{ g: 2, name: "Hard" },
-	{ g: 3, name: "Good" },
-	{ g: 4, name: "Easy" },
-];
+/** Two answers only. Wrong is FSRS "Again", right is "Good". Key 1 is wrong, key 2 is right. */
+const WRONG: Grade = 1;
+const RIGHT: Grade = 3;
+const gradeName = (g: Grade) => (g >= RIGHT ? "Right" : "Wrong");
 
 /** Something to write about: a topic note, or a word, card or quote from the Obsi apps. */
 export interface Topic {
@@ -30,19 +30,26 @@ export interface Turn {
 	prompt: Prompt;
 }
 
-type Stage = "idle" | "write" | "check" | "saving" | "done";
+/** One question in today's list, and how far you are with it. */
+interface Item extends Turn {
+	/** The note it was put in, and the question's first line there. */
+	file: TFile | null;
+	marker: string;
+	/** Being checked now: shows the topic and the grades. */
+	open: boolean;
+	answer: string;
+	noteText: string;
+	ai: AiCheck | null;
+	aiBusy: boolean;
+	/** The grade given, and the days until it comes back. */
+	grade: Grade | null;
+	days: number;
+}
 
 export class SessionView extends ItemView {
-	private turns: Turn[] = [];
-	private at = 0;
-	private stage: Stage = "idle";
-	private answer = "";
-	private noteText = "";
-	private aiCheck: AiCheck | null = null;
-	private aiBusy = false;
-	private done = 0;
-	private gradeBtns: HTMLButtonElement[] = [];
-	private textarea: HTMLTextAreaElement | null = null;
+	private items: Item[] = [];
+	private headEl!: HTMLElement;
+	private bodyEl!: HTMLElement;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -56,7 +63,7 @@ export class SessionView extends ItemView {
 	}
 
 	getDisplayText() {
-		return "Writing session";
+		return "Writing";
 	}
 
 	getIcon() {
@@ -64,8 +71,12 @@ export class SessionView extends ItemView {
 	}
 
 	async onOpen() {
-		this.contentEl.addClass("sw-view");
-		this.registerDomEvent(this.contentEl, "keydown", (e) => this.onKey(e));
+		const root = this.contentEl;
+		root.empty();
+		root.addClass("sw-panel");
+		this.headEl = root.createDiv({ cls: "sw-panel-head" });
+		this.bodyEl = root.createDiv({ cls: "sw-panel-body" });
+		this.registerDomEvent(root, "keydown", (e) => this.onKey(e));
 		this.draw();
 	}
 
@@ -73,120 +84,214 @@ export class SessionView extends ItemView {
 		this.contentEl.empty();
 	}
 
-	/** Starts a session with these turns. */
+	/** A list is up and not every question is graded. */
+	get running(): boolean {
+		return this.items.some((i) => !i.grade);
+	}
+
+	/** Shows today's questions. */
 	start(turns: Turn[]) {
-		this.turns = turns;
-		this.at = 0;
-		this.done = 0;
-		this.begin();
-	}
-
-	/** Back to the start screen, for example after settings change. */
-	refresh() {
-		if (this.stage === "idle" || this.stage === "done") this.draw();
-	}
-
-	/** When a topic note is renamed or deleted during a session. */
-	fileGone(file: TFile) {
-		if (this.turns.some((t) => t.topic.file === file) && this.stage !== "idle") {
-			this.turns = this.turns.filter((t, i) => t.topic.file !== file || i < this.at);
-			if (this.at >= this.turns.length) this.stage = "done";
-			this.draw();
-		}
-	}
-
-	private get turn(): Turn | undefined {
-		return this.turns[this.at];
-	}
-
-	private begin() {
-		this.answer = "";
-		this.noteText = "";
-		this.aiCheck = null;
-		this.aiBusy = false;
-		this.stage = this.turn ? "write" : "done";
+		this.items = turns.map((t) => ({ ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0 }));
 		this.draw();
 	}
 
+	/** Draws again when no list is up, for example after settings change. */
+	refresh(always = false) {
+		if (always || !this.running) this.draw();
+	}
+
+	/** When a topic note is deleted, its question leaves the list. */
+	fileGone(file: TFile) {
+		const before = this.items.length;
+		this.items = this.items.filter((i) => i.topic.file !== file || i.grade);
+		if (this.items.length !== before) this.draw();
+	}
+
+	/** Puts the next question not written yet into your note. False when every one is in. */
+	async writeNext(): Promise<boolean> {
+		const next = this.items.find((i) => !i.file && !i.grade);
+		if (!next) return false;
+		await this.write(next);
+		return true;
+	}
+
+	/** Checks the question you are writing: the one in the note you are in, else the first one written. */
+	async checkCurrent(file: TFile | null): Promise<boolean> {
+		const open = this.items.filter((i) => i.file && !i.grade && !i.open);
+		const it = [...open].reverse().find((i) => i.file === file) ?? open[0] ?? this.items.find((i) => !i.grade && !i.open);
+		if (!it) return false;
+		await this.check(it);
+		return true;
+	}
+
 	private draw() {
-		const el = this.contentEl;
-		el.empty();
-		this.gradeBtns = [];
-		this.textarea = null;
-		const wrap = el.createDiv({ cls: "sw-wrap" });
-		if (this.stage === "idle") this.drawIdle(wrap);
-		else if (this.stage === "done") this.drawDone(wrap);
-		else this.drawTurn(wrap);
+		this.headEl.empty();
+		this.bodyEl.empty();
+		if (!this.items.length) return this.drawIdle();
+		const left = this.items.filter((i) => !i.grade).length;
+		this.headEl.createDiv({ cls: "sw-panel-title", text: "Writing" });
+		if (this.simple) {
+			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? "Write about these in your note. Then click one to check it." : "Done" });
+			const list = this.bodyEl.createDiv({ cls: "sw-list" });
+			for (const it of this.items) this.drawThing(list, it);
+		} else {
+			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? `${this.items.length - left} of ${this.items.length} done` : "Done" });
+			this.items.forEach((it, n) => this.drawItem(it, n));
+		}
+		if (!left) this.drawDone();
 	}
 
-	private drawIdle(wrap: HTMLElement) {
+	private get simple(): boolean {
+		return this.plugin.settings.style === "simple";
+	}
+
+	/** Simple: one line a thing. Click it to see what it really says, then say right or wrong. */
+	private drawThing(list: HTMLElement, it: Item) {
+		const row = list.createDiv({ cls: "sw-thing" });
+		row.toggleClass("is-open", it.open);
+		row.toggleClass("is-graded", !!it.grade);
+		const head = row.createDiv({ cls: "sw-thing-head" });
+		const img = this.cueImage(it.topic);
+		const cue = head.createDiv({ cls: "sw-thing-cue" });
+		// A picture note shows only its picture until you check it: the name would give it away.
+		if (img && !it.open && !it.grade) cue.createEl("img", { attr: { src: img, alt: "A picture to write about" } });
+		else cue.setText(it.topic.obsi ? it.topic.obsi.word : it.topic.title);
+		head.createSpan({ cls: "sw-thing-kind", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : kindLabel(it.topic, !!img) });
+		if (!it.grade) {
+			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : "Check it" });
+			const toggle = () => {
+				if (it.open) {
+					it.open = false;
+					this.draw();
+				} else void this.check(it);
+			};
+			head.addEventListener("click", toggle);
+			head.addEventListener("keydown", (e) => {
+				if (e.key !== "Enter" && e.key !== " ") return;
+				e.preventDefault();
+				toggle();
+			});
+		}
+		if (!it.open) return;
+		this.drawNote(row, it);
+		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(row.createDiv({ cls: "sw-ai" }), it);
+		this.drawGrades(row, it);
+	}
+
+	/** The picture a topic note starts with, as a link the panel can show. Null when it starts with words. */
+	private cueImage(t: Topic): string | null {
+		if (!t.file) return null;
+		const cache = this.app.metadataCache.getFileCache(t.file);
+		const first = cache?.sections?.find((s) => s.type !== "yaml");
+		const embed = cache?.embeds?.[0];
+		if (!first || !embed || embed.position.start.offset > first.position.end.offset) return null;
+		const dest = this.app.metadataCache.getFirstLinkpathDest(embed.link, t.file.path);
+		return dest && /^(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(dest.extension) ? this.app.vault.getResourcePath(dest) : null;
+	}
+
+	/**
+	 * Simple: what you wrote about a thing, for AI. The part under a heading with its name, in the note
+	 * you last wrote in. "" when there is no such heading.
+	 */
+	private async writingAbout(t: Topic): Promise<string> {
+		const name = (t.obsi ? t.obsi.word : t.title).toLowerCase();
+		const view = this.app.workspace
+			.getLeavesOfType("markdown")
+			.map((l) => l.view)
+			.filter((v): v is MarkdownView => v instanceof MarkdownView && !!v.file && v.file !== t.file)
+			.sort((a, b) => ((b.leaf as unknown as { activeTime?: number }).activeTime ?? 0) - ((a.leaf as unknown as { activeTime?: number }).activeTime ?? 0))[0];
+		if (!view) return "";
+		const lines = view.editor.getValue().split("\n");
+		const at = lines.findIndex((l) => /^#{1,6}\s/.test(l) && l.replace(/^#+\s*/, "").toLowerCase().includes(name));
+		if (at < 0) return "";
+		const level = /^#+/.exec(lines[at])?.[0].length ?? 1;
+		const out: string[] = [];
+		for (const l of lines.slice(at + 1)) {
+			const h = /^(#{1,6})\s/.exec(l);
+			if (h && h[1].length <= level) break;
+			out.push(l);
+		}
+		return out.join("\n").trim();
+	}
+
+	private drawIdle() {
 		const { due, fresh, total } = this.plugin.counts();
+		this.headEl.createDiv({ cls: "sw-panel-title", text: "Writing" });
+		const el = this.bodyEl;
 		if (!total) {
-			wrap.createEl("p", { cls: "sw-lead", text: "No topics yet." });
-			wrap.createEl("p", { cls: "sw-muted", text: `Add the tag #${this.plugin.tagName()} to a note to make it a topic. Or run "Add or remove this note as a topic" on a note.` });
+			el.createEl("p", { cls: "sw-muted", text: `Add #${this.plugin.tagName()} to a note to make it a topic. Or run "Add or remove this note as a topic" in it.` });
 			return;
 		}
-		const lead = due ? `${plural(due, "topic")} to write about.` : fresh ? "Nothing due. New topics are waiting." : "Nothing to write now.";
-		wrap.createEl("p", { cls: "sw-lead", text: lead });
-		wrap.createEl("p", { cls: "sw-muted", text: `${plural(total, "topic")} in all. ${fresh} not written about yet.` });
+		el.createEl("p", { cls: "sw-lead", text: due ? `${plural(due, "topic")} to write about.` : fresh ? "Nothing due. New topics are waiting." : "Nothing to write now." });
 		if (due || fresh) {
-			const b = wrap.createEl("button", { cls: "mod-cta", text: "Start", attr: { type: "button" } });
-			b.addEventListener("click", () => this.plugin.startSession());
+			const b = el.createEl("button", { cls: "mod-cta", text: "Start", attr: { type: "button" } });
+			b.addEventListener("click", () => void this.plugin.startSession());
 		} else {
 			const next = this.plugin.nextDueLabel();
-			if (next) wrap.createEl("p", { cls: "sw-muted", text: `Next topic: ${next}.` });
+			if (next) el.createEl("p", { cls: "sw-muted", text: `Next topic: ${next}.` });
 		}
 	}
 
-	private drawDone(wrap: HTMLElement) {
-		wrap.createEl("p", { cls: "sw-lead", text: this.done ? `Done. You wrote about ${plural(this.done, "topic")}.` : "Done." });
+	private drawDone() {
+		const el = this.bodyEl.createDiv({ cls: "sw-done" });
+		el.createEl("p", { cls: "sw-lead", text: `Done. You wrote about ${plural(this.items.length, "topic")}.` });
 		const { due, fresh } = this.plugin.counts();
-		const row = wrap.createDiv({ cls: "sw-row" });
 		if (due || fresh) {
-			const more = row.createEl("button", { text: "Write more", attr: { type: "button" } });
-			more.addEventListener("click", () => this.plugin.startSession());
+			const more = el.createEl("button", { text: "Write more", attr: { type: "button" } });
+			more.addEventListener("click", () => void this.plugin.startSession());
 		} else {
 			const next = this.plugin.nextDueLabel();
-			if (next) wrap.createEl("p", { cls: "sw-muted", text: `Next topic: ${next}.` });
+			if (next) el.createEl("p", { cls: "sw-muted", text: `Next topic: ${next}.` });
 		}
-		const close = row.createEl("button", { text: "Close", attr: { type: "button" } });
-		close.addEventListener("click", () => this.leaf.detach());
 	}
 
-	private drawTurn(wrap: HTMLElement) {
-		const t = this.turn;
-		if (!t) return;
-		wrap.createDiv({ cls: "sw-progress", text: `${this.at + 1} of ${this.turns.length}` });
-		wrap.createDiv({ cls: "sw-prompt", text: t.prompt.text });
+	private drawItem(it: Item, n: number) {
+		const card = this.bodyEl.createDiv({ cls: "sw-item" });
+		card.toggleClass("is-open", it.open);
+		card.toggleClass("is-graded", !!it.grade);
+		const top = card.createDiv({ cls: "sw-item-top" });
+		top.createSpan({ cls: "sw-item-num", text: String(n + 1) });
+		top.createDiv({ cls: "sw-prompt", text: it.prompt.text });
 
-		const ta = wrap.createEl("textarea", { cls: "sw-answer", attr: { placeholder: "Write from memory…", rows: "8", spellcheck: "true", "aria-label": "Your answer" } });
-		ta.value = this.answer;
-		ta.addEventListener("input", () => (this.answer = ta.value));
-		this.textarea = ta;
-
-		if (this.stage === "write") {
-			const row = wrap.createDiv({ cls: "sw-row" });
-			const check = row.createEl("button", { cls: "mod-cta", text: "Check", attr: { type: "button" } });
-			if (!Platform.isMobile) check.createSpan({ cls: "sw-key", text: Platform.isMacOS ? "⌘↵" : "Ctrl+Enter" });
-			check.addEventListener("click", () => void this.check());
-			const skip = row.createEl("button", { text: "Skip", attr: { type: "button", "aria-label": "Skip this topic for now" } });
-			skip.addEventListener("click", () => this.skip());
-			window.setTimeout(() => ta.focus(), 0);
+		if (it.grade) {
+			const done = card.createDiv({ cls: "sw-item-graded" });
+			setIcon(done.createSpan({ cls: "sw-item-icon" }), "check");
+			done.createSpan({ text: `${gradeName(it.grade)} · back in ${daysLabel(it.days)}` });
 			return;
 		}
-
-		ta.readOnly = true;
-		ta.addClass("is-done");
-		this.drawNote(wrap, t);
-		if (this.plugin.ai.usable() || this.aiCheck) this.drawAi(wrap.createDiv({ cls: "sw-ai" }));
-		this.drawGrades(wrap);
+		if (!it.open) {
+			if (it.file) card.createDiv({ cls: "sw-item-where", text: `In ${it.file.basename}` });
+			const row = card.createDiv({ cls: "sw-row" });
+			if (!it.file) {
+				const w = row.createEl("button", { text: "Write", attr: { type: "button", "aria-label": "Put this question in your note" } });
+				w.addEventListener("click", () => void this.write(it));
+			}
+			const c = row.createEl("button", { cls: it.file ? "mod-cta" : "", text: "Check", attr: { type: "button" } });
+			const key = this.plugin.keyLabel("check-answer");
+			if (key && it.file && !Platform.isMobile) c.createSpan({ cls: "sw-key", text: key });
+			c.addEventListener("click", () => void this.check(it));
+			if (it.file) {
+				const s = row.createEl("button", { cls: "sw-link-btn", text: "Skip", attr: { type: "button" } });
+				s.addEventListener("click", () => void this.skip(it));
+			}
+			return;
+		}
+		this.drawNote(card, it);
+		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(card.createDiv({ cls: "sw-ai" }), it);
+		this.drawGrades(card, it);
 	}
 
-	private drawNote(wrap: HTMLElement, t: Turn) {
+	private drawNote(wrap: HTMLElement, it: Item) {
 		const box = wrap.createDiv({ cls: "sw-note" });
+		// Simple: no head. The text shows on its own, and "Open note" sits beside Right and Wrong.
+		if (this.simple) {
+			const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
+			void MarkdownRenderer.render(this.app, it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.noteText, body, it.topic.file?.path ?? "", this);
+			return;
+		}
 		const head = box.createDiv({ cls: "sw-note-head" });
-		head.createSpan({ cls: "sw-note-title", text: t.topic.file ? t.topic.title : obsiLabel(t.topic.obsi) });
-		const file = t.topic.file;
+		head.createSpan({ cls: "sw-note-title", text: it.topic.file ? it.topic.title : obsiLabel(it.topic.obsi) });
+		const file = it.topic.file;
 		if (file) {
 			const open = head.createEl("a", { cls: "sw-open", text: "Open note", href: "#" });
 			open.addEventListener("click", (e) => {
@@ -197,130 +302,139 @@ export class SessionView extends ItemView {
 		// An Obsi item is short, so it always shows. A note shows when Settings says.
 		if (file && !this.plugin.settings.showNote) return;
 		const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
-		void MarkdownRenderer.render(this.app, noteBody(this.noteText) || "_(This note is empty.)_", body, file?.path ?? "", this);
+		void MarkdownRenderer.render(this.app, noteBody(it.noteText) || "_(This note is empty.)_", body, file?.path ?? "", this);
 	}
 
-	private drawAi(el: HTMLElement) {
+	private drawAi(el: HTMLElement, it: Item) {
 		el.empty();
-		const c = this.aiCheck;
+		const c = it.ai;
 		if (c) {
 			const head = el.createDiv({ cls: "sw-ai-head-line" });
 			head.createSpan({ text: "AI suggests " });
-			head.createSpan({ cls: "sw-ai-grade", text: GRADES[c.grade - 1].name });
-			const list = (items: string[], icon: string, cls: string) => {
-				if (!items.length) return;
+			head.createSpan({ cls: "sw-ai-grade", text: gradeName(c.grade) });
+			const list = (lines: string[], icon: string, cls: string) => {
+				if (!lines.length) return;
 				const ul = el.createEl("ul", { cls: "sw-ai-list " + cls });
-				for (const i of items) {
+				for (const l of lines) {
 					const li = ul.createEl("li");
 					setIcon(li.createSpan({ cls: "sw-ai-icon" }), icon);
-					li.createSpan({ text: i });
+					li.createSpan({ text: l });
 				}
 			};
 			list(c.right, "check", "is-right");
 			list(c.missed, "x", "is-missed");
 			return;
 		}
-		if (this.aiBusy) {
+		if (it.aiBusy) {
 			el.createDiv({ cls: "sw-muted", text: "Checking…" });
 			return;
 		}
 		const b = el.createEl("button", { cls: "sw-link-btn", text: "Check with AI", attr: { type: "button" } });
-		b.addEventListener("click", () => void this.askAi(el));
+		b.addEventListener("click", () => void this.askAi(it));
 		if (this.plugin.ai.lastError) el.createDiv({ cls: "sw-error", text: this.plugin.ai.lastError });
 	}
 
-	private drawGrades(wrap: HTMLElement) {
-		const t = this.turn;
-		if (!t) return;
+	/** "Did you have it right?" with two buttons. The days until it comes back show on hover. */
+	private drawGrades(wrap: HTMLElement, it: Item) {
 		const s = this.plugin.settings;
-		const card = this.plugin.data.cards[t.topic.id] ?? newCard(Date.now());
+		const card = this.plugin.data.cards[it.topic.id] ?? newCard(Date.now());
 		const days = preview(card, Date.now(), s.retention / 100, s.maxDays);
-		const row = wrap.createDiv({ cls: "sw-grades", attr: { role: "group", "aria-label": "How well did you know it?" } });
-		for (const { g, name } of GRADES) {
-			const b = row.createEl("button", { attr: { type: "button", "aria-label": `${name}, next in ${daysLabel(days[g])}` } });
-			b.createSpan({ cls: "sw-grade-name", text: name });
-			b.createSpan({ cls: "sw-grade-days", text: shortDays(days[g]) + (Platform.isMobile ? "" : ` · ${g}`) });
-			if (this.aiCheck?.grade === g) b.addClass("is-suggested");
-			b.addEventListener("click", () => void this.grade(g));
-			this.gradeBtns.push(b);
-		}
-		window.setTimeout(() => this.gradeBtns[2]?.focus({ preventScroll: true }), 0);
-	}
-
-	private async check() {
-		const t = this.turn;
-		if (!t || this.stage !== "write") return;
-		this.answer = this.textarea?.value ?? this.answer;
-		this.noteText = t.topic.file ? await this.app.vault.cachedRead(t.topic.file) : t.topic.obsi ? itemText(t.topic.obsi) : "";
-		this.stage = "check";
-		this.aiCheck = this.plugin.ai.kept(t.prompt.text, this.noteText, this.answer);
-		this.draw();
-		if (!this.aiCheck && this.plugin.settings.ai.auto && this.plugin.ai.usable() && this.answer.trim()) {
-			const el = this.contentEl.querySelector<HTMLElement>(".sw-ai");
-			if (el) void this.askAi(el);
+		const row = wrap.createDiv({ cls: "sw-answer", attr: { role: "group", "aria-label": "Did you have it right?" } });
+		const btn = (g: Grade, icon: string) => {
+			const b = row.createEl("button", { cls: "sw-answer-btn", attr: { type: "button", title: `Back in ${daysLabel(days[g])}`, "aria-label": `${gradeName(g)}, back in ${daysLabel(days[g])}` } });
+			setIcon(b.createSpan({ cls: "sw-answer-icon" }), icon);
+			b.createSpan({ text: gradeName(g) });
+			if (it.ai && (it.ai.grade >= RIGHT) === (g === RIGHT)) b.addClass("is-suggested");
+			if (g === RIGHT) b.addClass("sw-default");
+			b.addEventListener("click", () => this.grade(it, g));
+		};
+		btn(RIGHT, "check");
+		btn(WRONG, "x");
+		const file = it.topic.file;
+		if (file && this.simple) {
+			const open = row.createEl("a", { cls: "sw-open", text: "Open note", href: "#" });
+			open.addEventListener("click", (e) => {
+				e.preventDefault();
+				void this.app.workspace.getLeaf(Keymap.isModEvent(e) || "tab").openFile(file);
+			});
 		}
 	}
 
-	private async askAi(el: HTMLElement) {
-		const t = this.turn;
-		if (!t || this.aiBusy) return;
-		if (!this.answer.trim()) {
-			new Notice("Write something first.");
-			return;
-		}
-		this.aiBusy = true;
-		this.drawAi(el);
-		const at = this.at;
-		const result = await this.plugin.ai.checkAnswer(t.prompt.text, this.noteText, this.answer);
-		this.aiBusy = false;
-		// The person may have graded and moved on while AI thought.
-		if (at !== this.at || this.stage !== "check") return;
-		this.aiCheck = result;
-		this.drawAi(el);
-		const s = this.aiCheck?.grade;
-		this.gradeBtns.forEach((b, i) => b.toggleClass("is-suggested", s === i + 1));
-	}
-
-	private async grade(g: Grade) {
-		const t = this.turn;
-		if (!t || this.stage !== "check") return;
-		this.stage = "saving";
+	/** Puts the question into your note, with the cursor under it. */
+	private async write(it: Item) {
 		try {
-			await this.finish(t, g);
-		} finally {
-			this.done++;
-			this.at++;
-			this.begin();
+			const { file, marker } = await insertQuestion(this.app, this.plugin.settings, it.topic, it.prompt.text);
+			it.file = file;
+			it.marker = marker;
+			this.draw();
+		} catch (e) {
+			new Notice("Could not put the question in a note: " + (e instanceof Error ? e.message : String(e)));
 		}
 	}
 
-	private async finish(t: Turn, g: Grade) {
-		const next = this.plugin.grade(t.topic.id, t.prompt.kind, g);
-		const c = this.aiCheck;
-		const ai = c ? [`AI suggested ${GRADES[c.grade - 1].name}.`, ...c.right.map((r) => "+ " + r), ...c.missed.map((m) => "- " + m)].join("\n") : undefined;
-		await this.plugin.save({ topic: t.topic, prompt: t.prompt.text, answer: this.answer, grade: GRADES[g - 1].name, next: daysLabel(next), ai });
+	/** Reads what you wrote under the question, then shows what the topic really says. */
+	private async check(it: Item) {
+		if (it.grade) return;
+		for (const o of this.items) o.open = false;
+		it.answer = this.simple ? await this.writingAbout(it.topic) : it.file ? answerRegion(await liveText(this.app, it.file), it.marker) : "";
+		it.noteText = it.topic.file ? await this.app.vault.cachedRead(it.topic.file) : it.topic.obsi ? itemText(it.topic.obsi) : "";
+		it.ai = it.answer ? this.plugin.ai.kept(it.prompt.text, it.noteText, it.answer) : null;
+		it.open = true;
+		this.draw();
+		// Keys 1 (wrong) and 2 (right) work in the side bar. Focus moves here, so they do not type in the note.
+		await this.app.workspace.revealLeaf(this.leaf);
+		this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
+		this.bodyEl.querySelector(".is-open")?.scrollIntoView({ block: "nearest" });
+		if (!it.ai && it.answer && this.plugin.settings.ai.auto && this.plugin.ai.usable()) void this.askAi(it);
 	}
 
-	private skip() {
-		if (this.stage !== "write") return;
-		this.at++;
-		this.begin();
+	private async askAi(it: Item) {
+		if (it.aiBusy || !it.answer) return;
+		it.aiBusy = true;
+		this.draw();
+		it.ai = await this.plugin.ai.checkAnswer(it.prompt.text, it.noteText, it.answer);
+		it.aiBusy = false;
+		this.draw();
+		this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
+	}
+
+	private grade(it: Item, g: Grade) {
+		if (it.grade || !it.open) return;
+		it.days = this.plugin.grade(it.topic.id, it.prompt.kind, g);
+		it.grade = g;
+		it.open = false;
+		this.draw();
+		if (!this.running) this.plugin.sessionDone();
+	}
+
+	/** Skips a question you put in the note. An empty question is taken out of the note again. */
+	private async skip(it: Item) {
+		if (it.file) {
+			const marker = it.marker;
+			await changeText(this.app, it.file, (d) => removeEmptyBlock(d, marker));
+		}
+		this.items = this.items.filter((i) => i !== it);
+		this.draw();
 	}
 
 	private onKey(e: KeyboardEvent) {
-		if (this.stage === "write" && e.key === "Enter" && Keymap.isModEvent(e)) {
-			e.preventDefault();
-			void this.check();
-			return;
-		}
-		if (this.stage === "check" && !e.ctrlKey && !e.metaKey && !e.altKey && /^[1-4]$/.test(e.key)) {
-			e.preventDefault();
-			void this.grade(Number(e.key) as Grade);
-		}
+		const it = this.items.find((i) => i.open);
+		if (!it || e.ctrlKey || e.metaKey || e.altKey || !/^[12]$/.test(e.key)) return;
+		const tag = (e.target as HTMLElement | null)?.tagName;
+		if (tag === "INPUT" || tag === "TEXTAREA") return;
+		e.preventDefault();
+		this.grade(it, e.key === "1" ? WRONG : RIGHT);
 	}
 }
 
-/** "Word from ObsiRead", "Card", "Quote". */
+/** The small word beside a thing in the simple list. */
+function kindLabel(t: Topic, picture: boolean): string {
+	if (picture) return "Picture";
+	if (!t.obsi) return "Idea";
+	return t.obsi.kind === "word" ? "Word" : t.obsi.kind === "card" ? "Card" : "Quote";
+}
+
+/** "Word · Dune", "Card", "Quote · Socrates". */
 function obsiLabel(o: ObsiItem | null): string {
 	if (!o) return "";
 	const what = o.kind === "word" ? "Word" : o.kind === "card" ? "Card" : "Quote";

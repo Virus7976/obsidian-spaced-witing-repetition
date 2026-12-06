@@ -1,8 +1,8 @@
-// The parts that touch the vault: which notes are topics, and saving written answers.
-import { getAllTags, moment, normalizePath, TFile, TFolder, type App } from "obsidian";
+// The parts that touch the vault: which notes are topics, and putting a question into the note you write in.
+import { getAllTags, MarkdownView, moment, normalizePath, TFile, TFolder, type App, type Editor } from "obsidian";
 import type { Settings } from "./settings";
 import type { Topic } from "./view";
-import { formatEntry, safeName, type Entry } from "./text";
+import { questionBlock, safeName } from "./text";
 
 /** "#write" from "write", "#write" or " #Write ". Lower case. */
 export function tagOf(tag: string): string {
@@ -23,7 +23,7 @@ export function hasTag(app: App, file: TFile, tag: string): boolean {
 /** Every topic note. Notes in the answers folder never count, so saved answers are not topics. */
 export function topicFiles(app: App, s: Settings): TFile[] {
 	if (tagOf(s.tag) === "#") return [];
-	const skip = s.saveTo !== "off" && s.saveFolder.trim() ? normalizePath(s.saveFolder) + "/" : null;
+	const skip = s.saveFolder.trim() ? normalizePath(s.saveFolder) + "/" : null;
 	return app.vault.getMarkdownFiles().filter((f) => (!skip || !f.path.startsWith(skip)) && hasTag(app, f, s.tag));
 }
 
@@ -60,47 +60,92 @@ async function ensureFolder(app: App, path: string) {
 	await app.vault.createFolder(path);
 }
 
-export interface Answer {
-	topic: Topic;
-	prompt: string;
-	answer: string;
-	grade: string;
-	next: string;
-	ai?: string;
-}
-
-/** Where an answer goes, or null when answers are not saved. */
-export function answerPath(s: Settings, topic: Topic, now = moment()): string | null {
+/** The note for "one note a day" or "one note a topic". Null for "the note you have open". */
+export function notePath(s: Settings, topic: Topic, now = moment()): string | null {
 	const folder = s.saveFolder.trim();
 	const join = (name: string) => normalizePath((folder ? folder + "/" : "") + name + ".md");
-	if (s.saveTo === "day") return join(now.format(s.dayFormat.trim() || "YYYY-MM-DD"));
-	if (s.saveTo === "topic") return join(safeName(topic.title));
+	if (s.writeIn === "day") return join(now.format(s.dayFormat.trim() || "YYYY-MM-DD"));
+	if (s.writeIn === "topic") return join(safeName(topic.title));
 	return null;
 }
 
-/** Adds the answer to the end of its note, and makes the note when it is not there. Returns the path. */
-export async function saveAnswer(app: App, s: Settings, a: Answer): Promise<string | null> {
-	const now = moment();
-	const path = answerPath(s, a.topic, now);
-	if (!path) return null;
-	const link = a.topic.file ? app.fileManager.generateMarkdownLink(a.topic.file, path) : `**${a.topic.title}**`;
-	const entry: Entry = {
-		heading: s.saveTo === "day" ? `${link} · ${now.format("HH:mm")}` : now.format("YYYY-MM-DD HH:mm"),
-		prompt: a.prompt,
-		answer: a.answer,
-		grade: a.grade,
-		next: a.next,
-		ai: a.ai,
-	};
-	const text = formatEntry(entry);
-	const existing = app.vault.getAbstractFileByPath(path);
-	if (existing instanceof TFile) {
-		await app.vault.process(existing, (d) => (d.trimEnd() ? d.trimEnd() + "\n\n" : "") + text);
-	} else {
-		const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-		await ensureFolder(app, dir);
-		const head = s.saveTo === "topic" ? `Written answers for ${link}.\n\n` : "";
-		await app.vault.create(path, head + text);
+/** The editor that shows this file, opening it when it is not open. */
+async function editorFor(app: App, file: TFile): Promise<MarkdownView> {
+	const ws = app.workspace;
+	const open = ws.getLeavesOfType("markdown").find((l) => l.view instanceof MarkdownView && l.view.file === file);
+	const leaf = open ?? ws.getLeaf(false);
+	if (!open) await leaf.openFile(file);
+	await ws.revealLeaf(leaf);
+	ws.setActiveLeaf(leaf, { focus: true });
+	if (!(leaf.view instanceof MarkdownView)) throw new Error("The note did not open.");
+	return leaf.view;
+}
+
+/** The note you were last writing in, when it is not the topic itself (that would show the answer). */
+function openNote(app: App, topic: Topic): MarkdownView | null {
+	const ws = app.workspace;
+	const active = ws.getActiveViewOfType(MarkdownView);
+	const recent = ws.getMostRecentLeaf();
+	const view = active ?? (recent?.view instanceof MarkdownView ? recent.view : null);
+	if (!view?.file || (topic.file && view.file === topic.file)) return null;
+	return view;
+}
+
+/**
+ * Puts the question into the note you write in. In the note you have open it goes at the cursor.
+ * In a note a day or a topic it goes at the end. Returns the note and the question's first line.
+ */
+export async function insertQuestion(app: App, s: Settings, topic: Topic, prompt: string): Promise<{ file: TFile; marker: string }> {
+	let view = s.writeIn === "open" ? openNote(app, topic) : null;
+	let atEnd = false;
+	if (!view) {
+		// No note open (or only the topic itself): use today's note in the folder.
+		const path = notePath(s, topic) ?? notePath({ ...s, writeIn: "day" }, topic) ?? "";
+		const found = app.vault.getAbstractFileByPath(path);
+		let note: TFile;
+		if (found instanceof TFile) note = found;
+		else {
+			await ensureFolder(app, path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+			note = await app.vault.create(path, "");
+		}
+		view = await editorFor(app, note);
+		atEnd = true;
+	} else if (view.file) {
+		await editorFor(app, view.file);
 	}
-	return path;
+	const file = view.file;
+	if (!file) throw new Error("The note did not open.");
+	const link = topic.file ? app.fileManager.generateMarkdownLink(topic.file, file.path) : `**${topic.title}**`;
+	const block = questionBlock(prompt, link);
+	putBlock(view.editor, block, atEnd);
+	return { file, marker: block.split("\n")[0] };
+}
+
+/** Puts the block on its own lines, at the cursor or at the end, and leaves the cursor under it. */
+function putBlock(editor: Editor, block: string, atEnd: boolean) {
+	const cur = atEnd ? { line: editor.lastLine(), ch: editor.getLine(editor.lastLine()).length } : editor.getCursor();
+	const line = editor.getLine(cur.line);
+	const before = line.slice(0, cur.ch).trim() ? "\n\n" : cur.line > 0 && editor.getLine(cur.line - 1).trim() && !line.trim() ? "\n" : "";
+	editor.replaceRange(before + block, cur);
+	const lines = (before + block).split("\n");
+	const end = { line: cur.line + lines.length - 1, ch: lines.length === 1 ? cur.ch + lines[0].length : lines[lines.length - 1].length };
+	editor.setCursor(end);
+	editor.scrollIntoView({ from: end, to: end }, true);
+	editor.focus();
+}
+
+/** The text of a note: from its open editor when it is open (it may not be saved yet). */
+export async function liveText(app: App, file: TFile): Promise<string> {
+	const open = app.workspace.getLeavesOfType("markdown").map((l) => l.view).find((v): v is MarkdownView => v instanceof MarkdownView && v.file === file);
+	return open ? open.editor.getValue() : app.vault.read(file);
+}
+
+/** Changes a note: in its open editor when it is open, so undo works and nothing is lost. */
+export async function changeText(app: App, file: TFile, fn: (text: string) => string) {
+	const open = app.workspace.getLeavesOfType("markdown").map((l) => l.view).find((v): v is MarkdownView => v instanceof MarkdownView && v.file === file);
+	if (open) {
+		const before = open.editor.getValue();
+		const after = fn(before);
+		if (after !== before) open.editor.setValue(after);
+	} else await app.vault.process(file, fn);
 }
