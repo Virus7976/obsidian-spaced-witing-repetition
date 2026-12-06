@@ -2,7 +2,7 @@ import { normalizePath, Notice, PluginSettingTab, TFolder, getAllTags, type App,
 import type SpacedWritingPlugin from "./main";
 import { applySuggested, keyText, SUGGESTED } from "./keys";
 import { KINDS } from "./prompts";
-import { cleanTags, PROVIDERS } from "./settings";
+import { cleanTags, PROVIDERS, SHOW_KINDS } from "./settings";
 import { pillRow } from "./pills";
 import { plural } from "./text";
 import { inFolders } from "./vaultParts";
@@ -188,19 +188,35 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 					},
 					{
 						type: "page",
-						name: "Scheduling",
-						desc: "How often a topic comes back.",
-						displayValue: () => `${s.retention}% recall`,
+						name: "What it shows",
+						desc: "The kinds of things in the list.",
+						displayValue: () => {
+							const on = SHOW_KINDS.filter((k) => s.shows[k]).length;
+							return on === SHOW_KINDS.length ? "All" : `${on} of ${SHOW_KINDS.length}`;
+						},
 						items: [
 							{
 								type: "group",
 								items: [
-									slider("Wanted recall", "Higher: topics come back sooner and more often. 90% suits most people.", "retention", 80, 97),
-									{
-										name: "Longest gap",
-										desc: "The most days between two reviews of a topic.",
-										control: { type: "number", key: "maxDays", min: 7, max: 3650, step: 1, validate: (v: number) => (v >= 7 && v <= 3650 ? undefined : "7 to 3650 days.") },
-									},
+									toggle("Ideas", "Your topic notes.", "shows.idea"),
+									toggle("Pictures", "Topic notes that start with a picture.", "shows.picture"),
+									{ ...toggle("Words", "Words from the apps' vocabulary.", "shows.word"), visible: () => obsiCount("word") > 0 },
+									{ ...toggle("Cards", "Cards from the apps and Cards.md.", "shows.card"), visible: () => obsiCount("card") > 0 },
+									{ ...toggle("Quotes", "Quotes from the apps and Cards.md.", "shows.quote"), visible: () => obsiCount("quote") > 0 },
+									{ ...toggle("Highlights", "Highlights you picked to memorize in the apps.", "shows.highlight"), visible: () => obsiCount("highlight") > 0 },
+								],
+							},
+						],
+					},
+					{
+						type: "page",
+						name: "Reminders",
+						desc: "When to come back. The schedule is the same as in the Obsi apps.",
+						displayValue: () => (s.remind ? "On" : "Off"),
+						items: [
+							{
+								type: "group",
+								items: [
 									toggle("Remind me", "When the app opens, a short notice says how many topics are due.", "remind"),
 									toggle("Show in the status bar", '"2 to write" at the bottom of the window. Computers only.', "statusBar"),
 								],
@@ -239,24 +255,22 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 			},
 			{
 				type: "group",
-				visible: () => this.plugin.obsiAll.length > 0,
+				visible: () => this.plugin.obsiAll.length > 0 || !!this.plugin.obsiFolder,
 				items: [
 					{
 						type: "page",
 						name: "Obsi apps",
-						desc: "Words, cards and quotes you saved in ObsiRead, ObsiTube, ObsiLearn and Obsi Bible.",
-						visible: () => this.plugin.obsiAll.length > 0,
+						desc: "Words, cards, quotes and highlights you saved in ObsiRead, ObsiTube, ObsiLearn and Obsi Bible.",
+						visible: () => this.plugin.obsiAll.length > 0 || !!this.plugin.obsiFolder,
 						displayValue: () => (s.obsiPerSession ? `${plural(this.plugin.obsiItems().length, "item")} · ${s.obsiPerSession} a session` : "Off"),
 						items: [
 							{
 								type: "group",
 								items: [
-									slider("A session", "How many words, cards and quotes come in each session, after your topic notes. 0: none.", "obsiPerSession", 0, 10),
-									{ ...toggle("Words", `${plural(obsiCount("word"), "word")} from the apps' vocabulary. You write with the word, not only say what it means.`, "obsiWords"), visible: () => obsiCount("word") > 0 },
-									{ ...toggle("Cards and quotes", `${plural(obsiCount("card") + obsiCount("quote"), "card")} and quotes, from the apps and ${this.plugin.obsiFolder || "Obsi"}/Cards.md.`, "obsiCards"), visible: () => obsiCount("card") + obsiCount("quote") > 0 },
+									slider("A session", "How many words, cards, quotes and highlights come in each session, after your topic notes. 0: none. Which kinds: What it shows.", "obsiPerSession", 0, 10),
 									{
 										name: "Share reviews with the apps",
-										desc: "Both ways: a word you check here counts as reviewed in the apps too, and a word you review in an app is not asked here too soon. Spaced Writing writes only its own file in each app's Sync folder. Read only: it uses the apps' schedule and writes nothing.",
+										desc: `Both ways: what you check here counts in the apps too, and what you review in an app is not asked here too soon. Your topic notes go to the apps in ${this.plugin.obsiFolder || "Obsi"}/Spaced Writing. Spaced Writing writes only its own files. Read only: it uses the apps' schedule and writes nothing.`,
 										control: { type: "dropdown", key: "obsiSync", options: { both: "Both ways", read: "Read only", off: "Off" } },
 									},
 									toggle("Words you know", "Also words marked Known in the apps.", "obsiKnown"),

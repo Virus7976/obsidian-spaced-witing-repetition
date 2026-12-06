@@ -40,6 +40,20 @@ export function forAi(md: string, max: number): string {
 	return cut(flat, max);
 }
 
+/** The note as plain words for the apps: no properties, links or marks, at most `max` letters. */
+export function plainText(md: string, max: number): string {
+	const flat = forAi(md, 100000)
+		.replace(/^#{1,6}\s+/gm, "")
+		.replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[.\]\s+)?/gm, "")
+		.replace(/^\s*>\s?(?:\[![^\]]*\][+-]?\s*)?/gm, "")
+		.replace(/(\*\*|__|==|~~|`)/g, "")
+		.replace(/(^|\W)[*_]([^*_\n]+)[*_](?=\W|$)/g, "$1$2")
+		.replace(/(^|\s)#([\w/-]+)/g, "$1$2")
+		.replace(/\s+/g, " ")
+		.trim();
+	return cut(flat, max - 1);
+}
+
 /** At most `max` letters, cut at a sentence or word end, with "…" when cut. */
 export function cut(text: string, max: number): string {
 	if (text.length <= max) return text;

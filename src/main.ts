@@ -1,13 +1,14 @@
 import { MarkdownView, Notice, Platform, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
-import { counts, DAY, daysLabel, newCard, nextDue, orderAll, pickSession, review, type CardState, type Grade, type QueueItem } from "./fsrs";
-import { fromAppCard, itemTitle, mergeItems, obsiRoot, ownSyncFile, parseCards, parseSync, reviewedWord, SYNC_FILE, type ObsiItem } from "./obsi";
+import { answer, counts, DAY, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
+import { appCardId, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
+import { mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { plural } from "./text";
-import { hasAnyTag, inFolders, tagOf, toggleTopic, topicFiles } from "./vaultParts";
+import { hashId, plainText, plural } from "./text";
+import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { keysFor, keyText, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
@@ -20,6 +21,9 @@ export default class SpacedWritingPlugin extends Plugin {
 	private statusEl: HTMLElement | null = null;
 	private settingTab!: SpacedWritingSettingTab;
 	private obsiTimer = 0;
+	private topicsTimer = 0;
+	/** Schedules of notes from the apps' topics files, by note path. */
+	private topicCards = new Map<string, AppCard>();
 	/** Every word, card and quote from the Obsi apps, before Settings filters them. Empty when there are none. */
 	obsiAll: ObsiItem[] = [];
 	/** Where the Obsi apps keep their notes, like "Obsi". "" when no Obsi app writes to this vault. */
@@ -115,6 +119,7 @@ export default class SpacedWritingPlugin extends Plugin {
 					this.data.cards[f.path] = c;
 					this.saveSoon();
 				}
+				this.syncTopicsSoon();
 			}),
 		);
 		this.registerEvent(
@@ -125,14 +130,21 @@ export default class SpacedWritingPlugin extends Plugin {
 					delete this.data.cards[f.path];
 					this.saveSoon();
 				}
+				if (f.extension === "md") this.syncTopicsSoon();
 			}),
 		);
 		this.registerEvent(this.app.metadataCache.on("resolved", () => this.updateStatus()));
 		// The Obsi apps' files change when a phone syncs. Read them again a moment after.
 		const obsiChange = (path: string) => {
-			if (SYNC_FILE.test(path) || (this.obsiFolder && path === this.obsiFolder + "/Cards.md")) this.loadObsiSoon();
+			if (this.isOwnFile(path)) return;
+			if ([SYNC_FILE, TOPICS_FILE, REVIEW_FILE, PICKED_FILE].some((r) => r.test(path)) || (this.obsiFolder && path === this.obsiFolder + "/Cards.md")) this.loadObsiSoon();
 		};
-		this.registerEvent(this.app.vault.on("modify", (f) => obsiChange(f.path)));
+		this.registerEvent(
+			this.app.vault.on("modify", (f) => {
+				obsiChange(f.path);
+				if (f instanceof TFile && isTopic(this.app, this.settings, f)) this.syncTopicsSoon(15000);
+			}),
+		);
 		this.registerEvent(this.app.vault.on("create", (f) => obsiChange(f.path)));
 		this.registerEvent(this.app.vault.on("delete", (f) => obsiChange(f.path)));
 		this.registerEvent(this.app.secretStorage.on("changed", () => this.settingTab.update()));
@@ -144,11 +156,13 @@ export default class SpacedWritingPlugin extends Plugin {
 	onunload() {
 		window.clearTimeout(this.saveTimer);
 		window.clearTimeout(this.obsiTimer);
+		window.clearTimeout(this.topicsTimer);
 		void this.saveData(this.data);
 	}
 
 	private async ready() {
 		await this.loadObsi();
+		this.syncTopicsSoon();
 		const fresh = !this.data.welcomed;
 		if (fresh) new WelcomeModal(this).open();
 		this.whatsNewAfterUpdate(fresh);
@@ -183,8 +197,11 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** A setting changed in Settings. */
 	settingChanged(key: string) {
 		// A new kind of list: build it again, when one is up.
-		if (key === "show" && this.views().some((v) => v.hasList)) void this.restart();
-		if (key === "obsiSync") this.takeAppSchedules();
+		if ((key === "show" || key.startsWith("shows.")) && this.views().some((v) => v.hasList)) void this.restart();
+		if (key === "obsiSync") {
+			this.takeAppSchedules();
+			this.syncTopicsSoon();
+		}
 		if (key === "statusBar") {
 			if (this.settings.statusBar && !Platform.isMobile) this.makeStatus();
 			else this.removeStatus();
@@ -197,15 +214,39 @@ export default class SpacedWritingPlugin extends Plugin {
 		return tagOf(this.settings.tags[0] ?? "write").slice(1);
 	}
 
-	/** Reads the Obsi apps' vocabulary and Cards.md. Only reads: never writes to them. */
+	/**
+	 * Reads the Obsi apps' files: the vocabulary, Cards.md, the highlights picked to memorize, their
+	 * schedules, and the topics files. Only reads: never writes to them.
+	 */
 	async loadObsi() {
-		const files = this.app.vault.getFiles().filter((f) => SYNC_FILE.test(f.path));
-		this.obsiFolder = files.length ? obsiRoot(files[0].path) : "";
-		const cardsFile = this.app.vault.getAbstractFileByPath((this.obsiFolder || "Obsi") + "/Cards.md");
-		if (!this.obsiFolder && cardsFile) this.obsiFolder = "Obsi";
-		const texts = await Promise.all(files.map((f) => this.app.vault.cachedRead(f).catch(() => "")));
+		const all = this.app.vault.getFiles();
+		const any = all.find((f) => [SYNC_FILE, TOPICS_FILE, REVIEW_FILE, PICKED_FILE].some((r) => r.test(f.path)));
+		this.obsiFolder = any ? obsiRoot(any.path) : this.app.vault.getAbstractFileByPath("Obsi") instanceof TFolder ? "Obsi" : "";
+		const root = this.obsiFolder;
+		const under = (r: RegExp) => (root ? all.filter((f) => f.path.startsWith(root + "/") && r.test(f.path)) : []);
+		const read = (files: TFile[]) => Promise.all(files.map((f) => this.app.vault.cachedRead(f).catch(() => "")));
+		const files = under(SYNC_FILE);
+		const texts = await read(files);
+		const cardsFile = this.app.vault.getAbstractFileByPath((root || "Obsi") + "/Cards.md");
 		const cards = cardsFile instanceof TFile ? parseCards(await this.app.vault.cachedRead(cardsFile)) : [];
-		this.obsiAll = mergeItems(parseSync(texts), cards);
+		// Highlights, per app: Obsi/<App>/Review/picked-*.json, and their schedules in Obsi/<App>/Sync/review-*.json.
+		const appOf = (f: TFile) => f.path.split("/").slice(-3)[0];
+		const highlights: ObsiItem[] = [];
+		const picked = under(PICKED_FILE);
+		const reviews = under(REVIEW_FILE);
+		for (const app of [...new Set(picked.map(appOf))]) {
+			const items = parsePicked(await read(picked.filter((f) => appOf(f) === app)), app);
+			const sched = mergeSyncTexts(await read(reviews.filter((f) => appOf(f) === app)));
+			for (const h of items) h.card = (sched.get(h.hid ?? "")?.data as AppCard | undefined) ?? undefined;
+			highlights.push(...items);
+		}
+		// Topics graded in the apps: Obsi/*/Sync/topics-*.json. Per note, the newest wins.
+		this.topicCards.clear();
+		for (const [id, e] of mergeSyncTexts(await read(under(TOPICS_FILE)))) {
+			const card = (e.data as { card?: AppCard | null } | null)?.card;
+			if (card && typeof card === "object") this.topicCards.set(id, card);
+		}
+		this.obsiAll = [...mergeItems(parseSync(texts), cards), ...highlights];
 		this.syncFolders = [...new Set(files.map((f) => f.parent?.path ?? "").filter(Boolean))];
 		this.takeAppSchedules();
 		this.updateStatus();
@@ -222,11 +263,23 @@ export default class SpacedWritingPlugin extends Plugin {
 	obsiItems(): ObsiItem[] {
 		const s = this.settings;
 		if (s.obsiPerSession <= 0) return [];
-		return this.obsiAll.filter((o) => (o.kind === "word" ? s.obsiWords : s.obsiCards) && (s.obsiKnown || !o.known));
+		return this.obsiAll.filter((o) => s.shows[o.kind] !== false && (s.obsiKnown || !o.known));
 	}
 
+	/** Topic notes that Settings lets in: ideas, and notes that start with a picture. */
 	private noteTopics(): Topic[] {
-		return topicFiles(this.app, this.settings).map((f) => ({ id: f.path, title: f.basename, file: f, obsi: null }));
+		const { idea, picture } = this.settings.shows;
+		return topicFiles(this.app, this.settings)
+			.filter((f) => (idea && picture) || (cueImage(this.app, f) ? picture : idea))
+			.map((f) => ({ id: f.path, title: f.basename, file: f, obsi: null }));
+	}
+
+	/** The id the apps know a thing by: "vocab:<word>" for a word, the highlight's own id, or the note path. */
+	sharedId(t: Topic): string {
+		const o = t.obsi;
+		if (o?.kind === "highlight" && o.hid) return o.hid;
+		if (o?.data) return appCardId(o);
+		return t.file ? t.file.path : t.id;
 	}
 
 	private obsiTopics(): Topic[] {
@@ -252,7 +305,7 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	private kinds(t: Topic): PromptKind[] {
 		if (t.obsi?.kind === "word") return WORD_KINDS;
-		if (t.obsi?.kind === "quote") return QUOTE_KINDS;
+		if (t.obsi?.kind === "quote" || t.obsi?.kind === "highlight") return QUOTE_KINDS;
 		const on = KINDS.filter((k) => this.settings.kinds[k.id] !== false);
 		const all = [...on, ...customKinds(this.settings.customPrompts)];
 		// A card's front is a question or a term: "connect" needs a topic name, so it is left out.
@@ -315,21 +368,70 @@ export default class SpacedWritingPlugin extends Plugin {
 	private syncFolders: string[] = [];
 
 	/**
-	 * Uses the apps' schedule for a word when the apps reviewed it after this plugin did. So a word you
-	 * practised in an app does not come up here too soon, and the other way round.
+	 * Uses the apps' schedule for a word, highlight or note when the apps answered it after this plugin
+	 * did. So a thing you practised on the phone does not come up here too soon, and the other way round.
 	 */
 	private takeAppSchedules() {
 		if (this.settings.obsiSync === "off") return;
-		const now = Date.now();
 		let changed = false;
-		for (const o of this.obsiAll) {
-			const theirs = fromAppCard(o.card, now);
-			const mine = this.data.cards[o.id];
-			if (!theirs || (mine && mine.last >= theirs.last)) continue;
-			this.data.cards[o.id] = { ...theirs, recent: mine?.recent ?? [] };
+		const take = (id: string, c: AppCard | undefined) => {
+			const theirs = fromAppCard(c);
+			const mine = this.data.cards[id];
+			if (!theirs || (mine && mine.lastAt >= theirs.lastAt)) return;
+			this.data.cards[id] = { ...theirs, recent: mine?.recent ?? [] };
 			changed = true;
-		}
+		};
+		for (const o of this.obsiAll) take(o.id, o.card);
+		for (const [path, c] of this.topicCards) take(path, c);
 		if (changed) this.saveSoon();
+	}
+
+	/** A file this plugin writes itself: reading it again would only find its own changes. */
+	private isOwnFile(path: string): boolean {
+		const device = this.syncDevice();
+		return path.endsWith(`-${device}.json`) && /\/Sync\/(vocabulary|review|topics)-/.test(path);
+	}
+
+	/** Changes or makes one file. Errors go to the console only: sharing must never stop a review. */
+	private async writeFile(path: string, make: (old: string | null) => string) {
+		try {
+			const f = this.app.vault.getAbstractFileByPath(path);
+			if (f instanceof TFile) await this.app.vault.process(f, (old) => make(old));
+			else {
+				await ensureFolder(this.app, path.slice(0, path.lastIndexOf("/")));
+				await this.app.vault.create(path, make(null));
+			}
+		} catch (e) {
+			console.error("Spaced Writing: could not write", path, e);
+		}
+	}
+
+	syncTopicsSoon(wait = 3000) {
+		window.clearTimeout(this.topicsTimer);
+		this.topicsTimer = window.setTimeout(() => void this.syncTopics(), wait);
+	}
+
+	/**
+	 * Writes every topic note, with its schedule, to Obsi/Spaced Writing/Sync/topics-<device>.json, so the
+	 * apps can show them too. Only when sharing is "both ways" and an Obsi folder is in the vault.
+	 */
+	private async syncTopics() {
+		const root = this.obsiFolder || "Obsi";
+		if (this.settings.obsiSync !== "both" || !(this.app.vault.getAbstractFileByPath(root) instanceof TFolder)) return;
+		const vault = this.app.vault.getName();
+		const now: Record<string, unknown> = {};
+		for (const f of topicFiles(this.app, this.settings)) {
+			const text = plainText(await this.app.vault.cachedRead(f).catch(() => ""), 600);
+			const card = this.data.cards[f.path];
+			now[f.path] = { id: f.path, title: f.basename, text, path: f.path, vault, card: card ? sharedCard(card, f.path) : null };
+		}
+		const device = this.syncDevice();
+		const out = topicsFile(this.data.topicSync, now, device, Date.now(), hashId);
+		const path = `${root}/${OWN_APP_FOLDER}/Sync/topics-${device}.json`;
+		if (!out.changed && this.app.vault.getAbstractFileByPath(path)) return;
+		await this.writeFile(path, () => out.text);
+		this.data.topicSync = out.state;
+		this.saveSoon();
 	}
 
 	/** This device's name in the apps' sync files. Made once, kept on this device only. */
@@ -348,20 +450,20 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * The apps' own files are never changed. Each app reads it like a file from another device.
 	 */
 	private async tellApps(o: ObsiItem, s: CardState, right: boolean, now: number) {
+		const device = this.syncDevice();
+		// A highlight: its card goes into Obsi/<App>/Sync/review-<device>.json, by the highlight's id.
+		if (o.kind === "highlight" && o.hid && o.folder) {
+			const card = sharedCard(s, o.hid);
+			o.card = card;
+			const put = { [o.hid]: { at: now, data: card } };
+			await this.writeFile(`${this.obsiFolder || "Obsi"}/${o.folder}/Sync/review-${device}.json`, (old) => putInSyncFile(old, device, put, now));
+			return;
+		}
 		const word = reviewedWord(o, s, right, now);
 		o.data = word;
-		o.card = word.card as ObsiItem["card"];
-		const device = this.syncDevice();
-		for (const dir of this.syncFolders) {
-			const path = `${dir}/vocabulary-${device}.json`;
-			try {
-				const f = this.app.vault.getAbstractFileByPath(path);
-				if (f instanceof TFile) await this.app.vault.process(f, (old) => ownSyncFile(old, device, word, now));
-				else await this.app.vault.create(path, ownSyncFile(null, device, word, now));
-			} catch (e) {
-				console.error("Spaced Writing: could not write", path, e);
-			}
-		}
+		o.card = word.card as AppCard;
+		const put = { [o.word.toLowerCase()]: { at: now, data: word } };
+		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
 	}
 
 	/** Opens the search to pick a note or a folder to write about. */
@@ -388,6 +490,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** Settings draws again only when the change came from outside it. */
 	private foldersChanged(redrawSettings: boolean) {
 		this.updateStatus();
+		this.syncTopicsSoon();
 		for (const v of this.views()) v.refresh();
 		if (redrawSettings) this.settingTab.update();
 	}
@@ -406,22 +509,26 @@ export default class SpacedWritingPlugin extends Plugin {
 			else if (still) new Notice(`"${file.basename}" still has #${this.tagName()} in its text. Remove it there to stop.`);
 			else new Notice(`"${file.basename}" is not a topic now. Its progress is kept.`);
 			this.updateStatus();
+			this.syncTopicsSoon();
 			for (const v of this.views()) v.refresh();
 		}, 300);
 	}
 
-	/** Schedules the topic after a grade. Returns the days until it is due. */
-	grade(id: string, kind: string, g: Grade): number {
+	/** Schedules the thing after a grade, by the apps' rules. Returns the days until it is due (a part of a day for minutes). */
+	grade(t: Topic, kind: string, g: Grade): number {
 		const now = Date.now();
-		const card = this.data.cards[id] ?? newCard(now);
-		const next = review(card, g, now, this.settings.retention / 100, this.settings.maxDays);
-		next.recent = remember(card.recent, kind);
-		this.data.cards[id] = next;
-		const word = this.obsiAll.find((o) => o.id === id);
-		if (word?.data && this.settings.obsiSync === "both") void this.tellApps(word, next, g >= 3, now);
+		const card = this.data.cards[t.id];
+		const next = answer(card, this.sharedId(t), g, now);
+		next.recent = remember(card?.recent ?? [], kind);
+		this.data.cards[t.id] = next;
+		if (this.settings.obsiSync === "both") {
+			const o = t.obsi;
+			if (o && (o.data || o.kind === "highlight")) void this.tellApps(o, next, g >= 3, now);
+			else if (t.file) this.syncTopicsSoon(1000);
+		}
 		this.saveSoon();
 		this.updateStatus();
-		return Math.round((next.due - now) / DAY);
+		return (next.due - now) / DAY;
 	}
 
 	/** Every question of the list is graded. */

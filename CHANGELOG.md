@@ -1,5 +1,17 @@
 # What's new
 
+## 0.5.0 (6 Dec 2026)
+
+**The same schedule as the Obsi apps, highlights, and one menu for the list.**
+
+- The scheduler is now the same as in the Obsi apps (FSRS-6). A thing gets the same next date here and on your phone.
+- A new thing comes back in 1 or 10 minutes, in the same list. One more Right and it goes to days.
+- The Wanted recall and Longest gap settings are gone. Your progress is kept and moved to the new schedule.
+- Your topic notes go to the Obsi apps, so you can review them on your phone. Topics you review on the phone count here too.
+- Highlights you pick to memorize in an app come into the list as **Highlight**. Your answer goes back to the app.
+- New **Settings → What it shows**: one toggle each for Ideas, Pictures, Words, Cards, Quotes and Highlights.
+- The pills at the top of the list are gone. One small button opens a menu: show one kind, sort by due date, name, kind or last answered, reverse the order, or hide the ones you answered.
+
 ## 0.4.0 (6 Dec 2026)
 
 **See everything, not only a few.**

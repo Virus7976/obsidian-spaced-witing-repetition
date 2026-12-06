@@ -1,13 +1,13 @@
 // The side bar. It lists today's questions. You write them in your own note, with your own headings.
 // Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
-import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
 import type SpacedWritingPlugin from "./main";
-import { daysLabel, newCard, preview, shortDays, type Grade } from "./fsrs";
+import { DAY, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
 import { itemText, type ObsiItem } from "./obsi";
 import type { Prompt } from "./prompts";
-import type { AiCheck } from "./settings";
+import type { AiCheck, ListSort } from "./settings";
 import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
-import { changeText, insertQuestion, liveText } from "./vaultParts";
+import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
 
 export const VIEW_TYPE = "spaced-writing-panel";
 
@@ -48,8 +48,6 @@ interface Item extends Turn {
 
 export class SessionView extends ItemView {
 	private items: Item[] = [];
-	/** The kind shown, from the pills at the top: "" for all. Kept while the panel is open. */
-	private filter = "";
 	private headEl!: HTMLElement;
 	private bodyEl!: HTMLElement;
 
@@ -79,6 +77,8 @@ export class SessionView extends ItemView {
 		this.headEl = root.createDiv({ cls: "sw-panel-head" });
 		this.bodyEl = root.createDiv({ cls: "sw-panel-body" });
 		this.registerDomEvent(root, "keydown", (e) => this.onKey(e));
+		// A card in its 1 or 10 minute learning step comes back into this list when it is due.
+		this.registerInterval(window.setInterval(() => this.bringBack(), 20 * 1000));
 		this.draw();
 	}
 
@@ -105,6 +105,19 @@ export class SessionView extends ItemView {
 	/** Takes the list away. */
 	clear() {
 		this.items = [];
+		this.draw();
+	}
+
+	/** Graded cards that are learning, and due again now, can be answered again. They go to the end. */
+	private bringBack() {
+		const now = Date.now();
+		const back = this.items.filter((i) => {
+			const c = i.grade ? this.plugin.data.cards[i.topic.id] : undefined;
+			return !!c && (cardKind(c) === LEARNING || cardKind(c) === RELEARNING) && c.due <= now;
+		});
+		if (!back.length || this.items.some((i) => i.open)) return;
+		for (const it of back) Object.assign(it, { grade: null, days: 0, open: false, answer: "", ai: null });
+		this.items = [...this.items.filter((i) => !back.includes(i)), ...back];
 		this.draw();
 	}
 
@@ -142,12 +155,15 @@ export class SessionView extends ItemView {
 		this.bodyEl.empty();
 		if (!this.items.length) return this.drawIdle();
 		const left = this.items.filter((i) => !i.grade).length;
-		this.headEl.createDiv({ cls: "sw-panel-title", text: "Writing" });
+		const top = this.headEl.createDiv({ cls: "sw-panel-top" });
+		top.createDiv({ cls: "sw-panel-title", text: "Writing" });
 		if (this.simple) {
+			this.drawListMenu(top);
 			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? "Write about these in your note. Then click one to check it." : "Done" });
 			const list = this.bodyEl.createDiv({ cls: "sw-list" });
-			this.drawFilters(list);
-			for (const it of this.items) if (!this.filter || this.kindOf(it) === this.filter) this.drawThing(list, it);
+			const shown = this.shownItems();
+			for (const it of shown) this.drawThing(list, it);
+			if (!shown.length && left) list.createDiv({ cls: "sw-muted", text: "Nothing here with this filter." });
 			if (left) this.drawAdd(this.bodyEl, false);
 		} else {
 			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? `${this.items.length - left} of ${this.items.length} done` : "Done" });
@@ -173,9 +189,9 @@ export class SessionView extends ItemView {
 		else cue.setText(it.topic.obsi ? it.topic.obsi.word : it.topic.title);
 		// Not due yet (only in "Everything"): when it is due, instead of its kind.
 		const card = this.plugin.data.cards[it.topic.id];
-		const later = !it.grade && card && card.reps > 0 && card.due > Date.now();
-		row.toggleClass("is-later", !!later);
-		head.createSpan({ cls: "sw-thing-kind", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays(Math.max(1, Math.round((card.due - Date.now()) / 86400000)))}` : kindLabel(it.topic, !!img) });
+		const later = !it.grade && !!card && !isNew(card) && card.due > Date.now();
+		row.toggleClass("is-later", later);
+		head.createSpan({ cls: "sw-thing-kind", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays((card.due - Date.now()) / DAY)}` : kindLabel(it.topic, !!img) });
 		if (!it.grade) {
 			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : "Check it" });
 			const toggle = () => {
@@ -202,35 +218,58 @@ export class SessionView extends ItemView {
 		return kindLabel(it.topic, !!this.cueImage(it.topic));
 	}
 
-	/** Pills to show one kind only. Only when the list has more than one kind. */
-	private drawFilters(list: HTMLElement) {
-		const kinds = [...new Set(this.items.map((i) => this.kindOf(i)))];
-		if (kinds.length < 2) {
-			this.filter = "";
-			return;
-		}
-		if (this.filter && !kinds.includes(this.filter)) this.filter = "";
-		const row = list.createDiv({ cls: "sw-filters", attr: { role: "group", "aria-label": "Show" } });
-		for (const k of ["", ...kinds]) {
-			const n = k ? this.items.filter((i) => this.kindOf(i) === k && !i.grade).length : this.items.filter((i) => !i.grade).length;
-			const b = row.createEl("button", { cls: "sw-filter", text: `${k ? k + "s" : "All"} ${n}`, attr: { type: "button", "aria-pressed": String(this.filter === k) } });
-			b.toggleClass("is-active", this.filter === k);
-			b.addEventListener("click", () => {
-				this.filter = k;
-				this.draw();
-			});
-		}
+	/** The list as the menu says: one kind or all, sorted, maybe without the ones answered. */
+	private shownItems(): Item[] {
+		const s = this.plugin.settings;
+		const kinds = new Set(this.items.map((i) => this.kindOf(i)));
+		const kind = kinds.has(s.listKind) ? s.listKind : "";
+		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && !(s.hideDone && i.grade));
+		const card = (i: Item) => this.plugin.data.cards[i.topic.id];
+		const name = (i: Item) => (i.topic.obsi ? i.topic.obsi.word : i.topic.title).toLowerCase();
+		const by: Record<ListSort, (a: Item, b: Item) => number> = {
+			// The list comes due first, so its own order is the due order.
+			due: () => 0,
+			name: (a, b) => name(a).localeCompare(name(b)),
+			kind: (a, b) => this.kindOf(a).localeCompare(this.kindOf(b)),
+			answered: (a, b) => (card(b)?.lastAt ?? 0) - (card(a)?.lastAt ?? 0),
+		};
+		const out = list.slice().sort(by[s.listSort] ?? by.due);
+		return s.listDesc ? out.reverse() : out;
 	}
 
-	/** The picture a topic note starts with, as a link the panel can show. Null when it starts with words. */
+	/** One small button at the top. It opens a menu: which kind, the sort, its direction, and hide answered. */
+	private drawListMenu(top: HTMLElement) {
+		const s = this.plugin.settings;
+		const kinds = [...new Set(this.items.map((i) => this.kindOf(i)))].sort();
+		const kind = kinds.includes(s.listKind) ? s.listKind : "";
+		const busy = !!kind || s.listSort !== "due" || s.listDesc || s.hideDone;
+		const b = top.createEl("button", { cls: "clickable-icon sw-list-menu", attr: { type: "button", "aria-label": "Filter and sort" } });
+		b.toggleClass("is-active", busy);
+		setIcon(b.createSpan({ cls: "sw-list-menu-icon" }), busy ? "list-filter-plus" : "list-filter");
+		b.createSpan({ cls: "sw-list-menu-text", text: kind ? kind + "s" : "All" });
+		const set = (change: () => void) => {
+			change();
+			this.plugin.saveSoon();
+			this.draw();
+		};
+		b.addEventListener("click", (e) => {
+			const m = new Menu();
+			const item = (section: string, title: string, on: boolean, change: () => void) =>
+				m.addItem((i) => i.setSection(section).setTitle(title).setChecked(on).onClick(() => set(change)));
+			item("show", "All", !kind, () => (s.listKind = ""));
+			for (const k of kinds) item("show", k + "s", kind === k, () => (s.listKind = k));
+			const sorts: [ListSort, string][] = [["due", "Due first"], ["name", "Name"], ["kind", "Kind"], ["answered", "Last answered"]];
+			for (const [k, t] of sorts) item("sort", t, s.listSort === k, () => (s.listSort = k));
+			item("order", s.listSort === "name" || s.listSort === "kind" ? "A to Z" : "Normal order", !s.listDesc, () => (s.listDesc = false));
+			item("order", s.listSort === "name" || s.listSort === "kind" ? "Z to A" : "Reversed", s.listDesc, () => (s.listDesc = true));
+			item("more", "Hide answered", s.hideDone, () => (s.hideDone = !s.hideDone));
+			m.showAtMouseEvent(e);
+		});
+	}
+
+	/** The picture a topic note starts with. Null when it starts with words, or is not a note. */
 	private cueImage(t: Topic): string | null {
-		if (!t.file) return null;
-		const cache = this.app.metadataCache.getFileCache(t.file);
-		const first = cache?.sections?.find((s) => s.type !== "yaml");
-		const embed = cache?.embeds?.[0];
-		if (!first || !embed || embed.position.start.offset > first.position.end.offset) return null;
-		const dest = this.app.metadataCache.getFirstLinkpathDest(embed.link, t.file.path);
-		return dest && /^(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(dest.extension) ? this.app.vault.getResourcePath(dest) : null;
+		return t.file ? cueImage(this.app, t.file) : null;
 	}
 
 	/** The heading a thing gets in your note: its name, or "Picture 2" for a picture, so the name stays hidden. */
@@ -409,9 +448,7 @@ export class SessionView extends ItemView {
 
 	/** "Did you have it right?" with two buttons. The days until it comes back show on hover. */
 	private drawGrades(wrap: HTMLElement, it: Item) {
-		const s = this.plugin.settings;
-		const card = this.plugin.data.cards[it.topic.id] ?? newCard(Date.now());
-		const days = preview(card, Date.now(), s.retention / 100, s.maxDays);
+		const days = preview(this.plugin.data.cards[it.topic.id], this.plugin.sharedId(it.topic), Date.now());
 		const row = wrap.createDiv({ cls: "sw-answer", attr: { role: "group", "aria-label": "Did you have it right?" } });
 		const btn = (g: Grade, icon: string) => {
 			const b = row.createEl("button", { cls: "sw-answer-btn", attr: { type: "button", title: `Back in ${daysLabel(days[g])}`, "aria-label": `${gradeName(g)}, back in ${daysLabel(days[g])}` } });
@@ -473,7 +510,7 @@ export class SessionView extends ItemView {
 
 	private grade(it: Item, g: Grade) {
 		if (it.grade || !it.open) return;
-		it.days = this.plugin.grade(it.topic.id, it.prompt.kind, g);
+		it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
 		it.grade = g;
 		it.open = false;
 		this.draw();
@@ -504,12 +541,16 @@ export class SessionView extends ItemView {
 function kindLabel(t: Topic, picture: boolean): string {
 	if (picture) return "Picture";
 	if (!t.obsi) return "Idea";
-	return t.obsi.kind === "word" ? "Word" : t.obsi.kind === "card" ? "Card" : "Quote";
+	return obsiKind(t.obsi);
+}
+
+function obsiKind(o: ObsiItem): string {
+	return o.kind === "word" ? "Word" : o.kind === "card" ? "Card" : o.kind === "highlight" ? "Highlight" : "Quote";
 }
 
 /** "Word · Dune", "Card", "Quote · Socrates". */
 function obsiLabel(o: ObsiItem | null): string {
 	if (!o) return "";
-	const what = o.kind === "word" ? "Word" : o.kind === "card" ? "Card" : "Quote";
+	const what = obsiKind(o);
 	return o.source ? `${what} · ${o.source}` : what;
 }

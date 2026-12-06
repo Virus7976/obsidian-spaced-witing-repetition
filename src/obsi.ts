@@ -2,9 +2,9 @@
 // The apps keep one vocabulary for every app and device in the vault, in Obsi/<App>/Sync/vocabulary-<device>.json.
 // Cards you write on a computer are in Obsi/Cards.md. This file only reads them, never writes.
 // No Obsidian parts, so it can be tested on its own.
-import type { CardState } from "./fsrs";
+import { sharedCard, type CardState } from "./fsrs";
 
-export type ObsiKind = "word" | "card" | "quote";
+export type ObsiKind = "word" | "card" | "quote" | "highlight";
 
 export interface ObsiItem {
 	/** "obsi:" and the word in lower case, the same id the apps use. */
@@ -24,6 +24,10 @@ export interface ObsiItem {
 	data?: Record<string, unknown>;
 	/** Its schedule in the apps' Review, when it has one. */
 	card?: AppCard;
+	/** Highlights: the app name, its folder under the Obsi root, and the highlight id the app uses. */
+	app?: string;
+	folder?: string;
+	hid?: string;
 }
 
 /** A word's place in the apps' Review (ReviewCard in the apps). Every field may be missing. */
@@ -193,6 +197,13 @@ export function mergeItems(sync: ObsiItem[], cards: ObsiItem[]): ObsiItem[] {
 /** What the item really says, as markdown for the check. */
 export function itemText(o: ObsiItem): string {
 	const lines: string[] = [];
+	if (o.kind === "highlight") {
+		lines.push(`> ${o.word}`);
+		if (o.meaning) lines.push("", o.meaning);
+		const from = [o.source, o.context].filter(Boolean).join(", ");
+		if (from) lines.push("", `— ${from}`);
+		return lines.join("\n");
+	}
 	if (o.kind === "quote") lines.push(`> ${o.word}`);
 	else lines.push(`**${o.word}**${o.meaning ? ": " + o.meaning : ""}`);
 	if (o.context) lines.push("", `> ${o.context}`);
@@ -211,46 +222,33 @@ export function appCardId(o: ObsiItem): string {
 }
 
 /**
- * The apps' schedule as one of ours. Null when the apps have not reviewed it yet.
- * An older card with no FSRS memory keeps only its due date.
+ * The apps' schedule as one of ours: the same ReviewCard shape. Null when the apps have not reviewed it,
+ * or dropped it.
  */
-export function fromAppCard(c: AppCard | undefined, now: number): CardState | null {
-	const last = num(c?.lastAt);
-	if (!c || !last || c.dropped) return null;
-	const stability = num(c.stability);
+export function fromAppCard(c: AppCard | undefined): CardState | null {
+	if (!c || !num(c.lastAt) || c.dropped) return null;
 	return {
-		stability,
-		difficulty: stability > 0 ? num(c.difficulty) || 5 : 0,
-		due: num(c.due) || now,
-		last,
-		reps: Math.max(1, num(c.step)),
+		id: typeof c.id === "string" ? c.id : "",
+		due: num(c.due),
+		step: num(c.step),
+		dropped: false,
+		stability: num(c.stability),
+		difficulty: num(c.difficulty),
+		lastAt: num(c.lastAt),
+		state: num(c.state),
+		learnStep: num(c.learnStep),
 		lapses: num(c.lapses),
-		recent: [],
+		firstAt: num(c.firstAt),
+		buriedUntil: num(c.buriedUntil),
+		chosen: c.chosen !== false,
 	};
 }
 
-/** The word as the apps keep it, after you checked it here: its Review card moved on, and changed now. */
+/** The word as the apps keep it, after you checked it here: its Review card is ours, and it changed now. */
 export function reviewedWord(o: ObsiItem, s: CardState, right: boolean, now: number): Record<string, unknown> {
-	const old = o.card ?? {};
-	const card: AppCard = {
-		...old,
-		id: appCardId(o),
-		due: s.due,
-		step: num(old.step) + (right ? 1 : 0),
-		dropped: false,
-		stability: s.stability,
-		difficulty: s.difficulty,
-		lastAt: now,
-		// The apps' "review" or "learning it again". Our gaps are whole days, so no learning steps.
-		state: right ? 2 : num(old.state) >= 2 ? 3 : 1,
-		learnStep: 0,
-		lapses: s.lapses,
-		firstAt: num(old.firstAt) || now,
-		chosen: true,
-	};
 	const data = { ...(o.data ?? { word: o.word }) };
 	if (right) data.knewIt = num(data.knewIt) + 1;
-	return { ...data, card, at: now };
+	return { ...data, card: sharedCard(s, appCardId(o)), at: now };
 }
 
 /**

@@ -20,7 +20,9 @@ Writing about an idea in your own words teaches the idea, not one card.
 
 - **Idea**: a note with the tag. Its name shows.
 - **Picture**: a note that starts with a picture. Only the picture shows, until you check it.
-- **Word**, **Card**, **Quote**: from the Obsi apps, if you use them.
+- **Word**, **Card**, **Quote**, **Highlight**: from the Obsi apps, if you use them.
+
+Turn each kind on or off in **Settings → What it shows**.
 
 ## How much it shows
 
@@ -30,9 +32,9 @@ Writing about an idea in your own words teaches the idea, not one card.
 - **Everything due**: every idea and word that is due or new.
 - **Everything**: all of them. The ones due now are at the top.
 
-Pills at the top of the list show one kind only: Ideas, Pictures, Words, Cards or Quotes.
+The small button at the top of the list opens a menu. Show one kind only, sort by due date, name, kind or last answered, reverse the order, or hide the ones you answered. Your choice is kept.
 
-![Everything, with the filter pills](docs/media/everything.png)
+![The filter and sort menu](docs/media/menu.png)
 
 ## Two ways to use it
 
@@ -55,19 +57,30 @@ Suggested keys: **Alt+W** to start, **Alt+H** for a heading and **Alt+C** to che
 
 ## Scheduling
 
-Spaced Writing uses FSRS (Free Spaced Repetition Scheduler). Right brings a thing back later each time. Wrong brings it back tomorrow. Set the recall you want and the longest gap in **Settings → Scheduling**.
+Spaced Writing uses FSRS-6 (Free Spaced Repetition Scheduler), with the same rules as the Obsi apps. So a thing gets the same next date here and on your phone.
+
+- A new thing comes back after 1 minute (Wrong) or 10 minutes (Right), in the same list. One more Right and it goes to days.
+- After that, Right brings it back later each time. Wrong brings it back in 10 minutes, then it starts to grow again.
 
 ## Obsi apps
 
-If you use ObsiRead, ObsiTube, ObsiLearn or Obsi Bible, the words you saved in them come into the list too. Cards and quotes from `Obsi/Cards.md` come in as well.
+If you use ObsiRead, ObsiTube, ObsiLearn or Obsi Bible, the words you saved in them come into the list too. Cards and quotes from `Obsi/Cards.md` come in as well, and highlights you picked to memorize in an app.
 
 Reviews are shared with the apps (**Settings → Obsi apps → Share reviews with the apps**):
 
-- **Both ways** (the default): a word you check here counts as reviewed in the apps, and a word you review in an app does not come up here too soon. Spaced Writing writes only its own file, `vocabulary-sw….json`, in each app's `Sync` folder. The apps read it like a file from another device. The apps' own files never change.
+- **Both ways** (the default): what you check here counts as reviewed in the apps, and what you review in an app does not come up here too soon. Your topic notes also go to the apps, so you can review them on your phone. Spaced Writing writes only its own files. The apps read them like files from another device. The apps' own files never change.
 - **Read only**: Spaced Writing uses the apps' schedule and writes nothing.
 - **Off**: each keeps its own schedule.
 
-Only saved words share reviews. Cards and quotes in `Cards.md` keep their own schedule here.
+The files Spaced Writing writes (`sw…` is this device):
+
+| File | What is in it |
+| --- | --- |
+| `Obsi/Spaced Writing/Sync/topics-sw….json` | Your topic notes: name, the start of the text, and the schedule. |
+| `Obsi/<App>/Sync/vocabulary-sw….json` | Words you checked here. |
+| `Obsi/<App>/Sync/review-sw….json` | Highlights you checked here. |
+
+Cards and quotes in `Cards.md` keep their own schedule here.
 
 You see the **Obsi apps** settings page only when those files are in your vault.
 

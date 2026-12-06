@@ -2,10 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { counts, DAY, intervalDays, newCard, orderAll, pickSession, preview, review, shortDays, daysLabel } from "../src/fsrs";
+import { answer, appRandom, counts, DAY, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
+import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { answerRegion, cut, forAi, headingLine, noteBody, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
-import { fromAppCard, itemText, mergeItems, obsiRoot, ownSyncFile, parseCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
+import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
+import { fromAppCard, itemText, mergeItems, obsiRoot, parseCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, rankModels } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
@@ -15,46 +16,68 @@ import { TFile } from "./obsidian-stub";
 
 const T0 = Date.UTC(2026, 11, 6, 12);
 
-test("FSRS: a new card, graded Good, waits a few days; Easy waits longer; Again one day", () => {
-	const c = newCard(T0);
-	const p = preview(c, T0, 0.9, 365);
-	assert.equal(p[1], 1);
-	assert.ok(p[3] >= 2 && p[3] <= 5, "good " + p[3]);
-	assert.ok(p[4] > p[3]);
-	assert.ok(p[2] <= p[3]);
+test("FSRS: the apps' answer rules: learning steps of 1 and 10 minutes, then review", () => {
+	const id = "vocab:ephemeral";
+	const a = answer(undefined, id, 3, T0);
+	assert.deepEqual([a.state, a.learnStep, a.due - T0, a.step], [1, 1, 10 * MINUTE, 0]);
+	assert.equal(a.firstAt, T0);
+	const wrong = answer(undefined, id, 1, T0);
+	assert.deepEqual([wrong.state, wrong.learnStep, wrong.due - T0], [1, 0, MINUTE]);
+	// The same numbers the apps give (checked against obsi-core ReviewCards.kt).
+	const b = answer(a, id, 3, T0 + 10 * MINUTE);
+	assert.deepEqual([b.state, b.step, b.learnStep], [2, 1, 0]);
+	assert.equal(Math.round(b.stability * 10000) / 10000, 2.3065);
+	assert.equal(Math.round((b.due - (T0 + 10 * MINUTE)) / DAY), 2);
+	const lapse = answer(b, id, 1, b.due);
+	assert.deepEqual([lapse.state, lapse.lapses, lapse.due - b.due], [3, 1, 10 * MINUTE]);
+	assert.ok(lapse.stability < b.stability);
+	const back = answer(lapse, id, 3, lapse.due);
+	assert.deepEqual([back.state, back.step], [2, 2]);
 });
 
-test("FSRS: good reviews on time make the gap grow; a lapse makes it fall", () => {
-	let c = review(newCard(T0), 3, T0, 0.9, 3650);
+test("FSRS: right answers on time make the gap grow; answer never changes its card", () => {
+	let c = answer(answer(undefined, "x", 3, T0), "x", 3, T0 + 10 * MINUTE);
 	const gaps: number[] = [];
 	for (let i = 0; i < 5; i++) {
 		const at = c.due;
-		c = review(c, 3, at, 0.9, 3650);
+		c = answer(c, "x", 3, at);
 		gaps.push(Math.round((c.due - at) / DAY));
 	}
 	for (let i = 1; i < gaps.length; i++) assert.ok(gaps[i] > gaps[i - 1], gaps.join(","));
-	const before = c.stability;
-	const lapsed = review(c, 1, c.due, 0.9, 3650);
-	assert.ok(lapsed.stability < before);
-	assert.equal(lapsed.lapses, 1);
-	assert.equal(Math.round((lapsed.due - c.due) / DAY) >= 1, true);
-});
-
-test("FSRS: the longest gap is kept, and higher recall means shorter gaps", () => {
-	assert.equal(intervalDays(10000, 0.9, 30), 30);
-	assert.ok(intervalDays(20, 0.95, 365) < intervalDays(20, 0.85, 365));
-	assert.equal(intervalDays(20, 0.9, 365), 20);
-});
-
-test("FSRS: review never changes the card it is given", () => {
-	const c = newCard(T0);
 	const copy = JSON.stringify(c);
-	review(c, 4, T0, 0.9, 365);
+	answer(c, "x", 1, c.due);
 	assert.equal(JSON.stringify(c), copy);
+	assert.equal(interval(10), 10);
+	const p = preview(undefined, "x", T0);
+	assert.equal(Math.round(p[1] * 24 * 60), 1);
+	assert.equal(Math.round(p[3] * 24 * 60), 10);
+	assert.equal(shortDays(p[3]), "10m");
+	assert.equal(daysLabel(p[1]), "1 minute");
+});
+
+test("FSRS: the fuzz seed is the same as Java's Random", () => {
+	assert.equal(javaHash("hello"), 99162322);
+	assert.equal(javaHash(""), 0);
+	const r = appRandom("vocab:ephemeral", T0);
+	assert.ok(r >= 0 && r < 1);
+	assert.equal(appRandom("vocab:ephemeral", T0), r);
+});
+
+test("FSRS: old saved cards become the apps' card shape", () => {
+	const old = upgradeCard("Notes/A.md", { stability: 12, difficulty: 6, due: T0, last: T0 - 12 * DAY, reps: 3, lapses: 1, recent: ["explain"] });
+	assert.deepEqual([old.id, old.state, old.step, old.lastAt, old.stability, old.lapses], ["Notes/A.md", 2, 3, T0 - 12 * DAY, 12, 1]);
+	assert.deepEqual(old.recent, ["explain"]);
+	const fresh = upgradeCard("B", { reps: 0, due: 5 });
+	assert.equal(fresh.state, 0);
+	const kept = upgradeCard("C", { ...newCard("C", 1), state: 1, learnStep: 1, due: 99 });
+	assert.deepEqual([kept.state, kept.learnStep, kept.due], [1, 1, 99]);
+	assert.equal(mergeData({ cards: { X: { reps: 2, stability: 3, due: 1, last: 1 } } }).cards.X.state, 2);
+	assert.equal("recent" in sharedCard(old, "z"), false);
+	assert.equal(sharedCard(old, "z").id, "z");
 });
 
 test("session: due topics first, most overdue first, then new ones; same day same picks", () => {
-	const due = (days: number) => ({ ...newCard(0), reps: 2, stability: 3, due: T0 - days * DAY, last: T0 - 10 * DAY });
+	const due = (days: number): CardState => ({ ...newCard("d", 0), state: 2, step: 2, stability: 3, due: T0 - days * DAY, lastAt: T0 - 10 * DAY });
 	const items = [
 		{ path: "a", card: due(1) },
 		{ path: "b", card: due(5) },
@@ -238,36 +261,80 @@ test("folders: a note in an added folder is a topic, at any depth", () => {
 test("Obsi sync: the apps' schedule comes in, a checked word goes out", () => {
 	const sync = JSON.stringify({ v: 1, device: "phone", at: 1, items: { ephemeral: { at: 50, data: { word: "ephemeral", status: "learning", meaning: "short", at: 50, knewIt: 2, card: { id: "vocab:ephemeral", due: 5000, step: 2, stability: 4, difficulty: 6, lastAt: 40, state: 2, lapses: 1 } } } }, gone: {} });
 	const [w] = parseSync([sync]);
-	assert.equal(w.card?.stability, 4);
-	const theirs = fromAppCard(w.card, 100);
-	assert.deepEqual(theirs, { stability: 4, difficulty: 6, due: 5000, last: 40, reps: 2, lapses: 1, recent: [] });
-	assert.equal(fromAppCard(undefined, 1), null);
-	assert.equal(fromAppCard({ lastAt: 5, dropped: true }, 1), null);
+	const theirs = fromAppCard(w.card);
+	assert.deepEqual([theirs?.id, theirs?.stability, theirs?.lastAt, theirs?.state, theirs?.step], ["vocab:ephemeral", 4, 40, 2, 2]);
+	assert.equal(fromAppCard(undefined), null);
+	assert.equal(fromAppCard({ lastAt: 5, dropped: true }), null);
 
-	const after = reviewedWord(w, { stability: 9, difficulty: 5.5, due: 9000, last: 200, reps: 3, lapses: 1, recent: [] }, true, 200);
+	const next = answer(theirs!, "vocab:ephemeral", 3, 200);
+	const after = reviewedWord(w, { ...next, recent: ["x"] }, true, 200);
 	const card = after.card as Record<string, unknown>;
 	assert.equal(after.at, 200);
 	assert.equal(after.knewIt, 3);
 	assert.equal(after.meaning, "short");
-	assert.equal(card.step, 3);
-	assert.equal(card.due, 9000);
-	assert.equal(card.lastAt, 200);
-	assert.equal(card.state, 2);
-	assert.equal(card.chosen, true);
+	assert.deepEqual([card.id, card.step, card.lastAt, card.state], ["vocab:ephemeral", 3, 200, 2]);
+	assert.equal("recent" in card, false);
 
 	// Our own file: other words stay, this one is put in, and the apps read it as newest.
-	const file1 = ownSyncFile(null, "swabc", after, 200);
-	const file2 = ownSyncFile(file1, "swabc", { ...after, word: "laconic" }, 300);
-	const j = JSON.parse(file2) as { device: string; items: Record<string, { at: number }> };
-	assert.equal(j.device, "swabc");
+	const file1 = putInSyncFile(null, "swabc", { ephemeral: { at: 200, data: after } }, 200);
+	const file2 = putInSyncFile(file1, "swabc", { laconic: { at: 300, data: { ...after, word: "laconic" } } }, 300);
+	const j = JSON.parse(file2) as { device: string; name: string; items: Record<string, { at: number }> };
+	assert.deepEqual([j.device, j.name], ["swabc", "Spaced Writing"]);
 	assert.deepEqual(Object.keys(j.items).sort(), ["ephemeral", "laconic"]);
 	const merged = parseSync([sync, file2]);
 	assert.equal(merged.find((m) => m.word === "ephemeral")?.card?.lastAt, 200);
 });
 
+test("share: newest wins per id, and a removal at or after it takes it away", () => {
+	const a = JSON.stringify({ v: 1, device: "p1", at: 1, items: { x: { at: 10, data: { n: 1 } }, y: { at: 5, data: { n: 1 } } }, gone: {} });
+	const b = JSON.stringify({ v: 1, device: "p2", at: 1, items: { x: { at: 20, data: { n: 2 } } }, gone: { y: 5 } });
+	const m = mergeSyncTexts([a, b, "{bad"]);
+	assert.deepEqual(m.get("x"), { at: 20, data: { n: 2 } });
+	assert.equal(m.has("y"), false);
+	assert.ok(TOPICS_FILE.test("Obsi/Spaced Writing/Sync/topics-sw12ab34.json"));
+	assert.ok(REVIEW_FILE.test("Obsi/ObsiRead/Sync/review-phone1.json"));
+	assert.ok(PICKED_FILE.test("Obsi/ObsiRead/Review/picked-phone1.json"));
+	assert.ok(!PICKED_FILE.test("Obsi/ObsiRead/Sync/picked-phone1.json"));
+});
+
+test("share: the topics file keeps change times, and marks removed topics", () => {
+	const t = (title: string) => ({ id: "A.md", title, text: "Plain words.", path: "A.md", vault: "V", card: null });
+	const one = topicsFile({ known: {}, gone: {} }, { "A.md": t("A"), "B.md": { ...t("B"), id: "B.md", path: "B.md" } }, "sw1", 100, hashId);
+	const j1 = JSON.parse(one.text) as { v: number; device: string; name: string; at: number; items: Record<string, { at: number; data: { id: string } }>; gone: Record<string, number> };
+	assert.deepEqual([j1.v, j1.device, j1.name, j1.at], [1, "sw1", "Spaced Writing", 100]);
+	assert.equal(j1.items["A.md"].at, 100);
+	assert.equal(one.changed, true);
+	// Same data later: same times, nothing changed.
+	const two = topicsFile(one.state, { "A.md": t("A"), "B.md": { ...t("B"), id: "B.md", path: "B.md" } }, "sw1", 200, hashId);
+	assert.equal(two.changed, false);
+	assert.equal((JSON.parse(two.text) as typeof j1).items["A.md"].at, 100);
+	// A changes, B goes.
+	const three = topicsFile(two.state, { "A.md": t("A2") }, "sw1", 300, hashId);
+	const j3 = JSON.parse(three.text) as typeof j1;
+	assert.equal(j3.items["A.md"].at, 300);
+	assert.equal(j3.items["B.md"], undefined);
+	assert.equal(j3.gone["B.md"], 300);
+	assert.equal(plainText("---\ntags: x\n---\n# Head\n- **Bold** and ==mark== [[Link|shown]] #tag\n> quote", 600), "Head Bold and mark shown tag quote");
+	assert.ok(plainText("word ".repeat(400), 600).length <= 600);
+});
+
+test("share: highlights picked in the apps, with their schedules", () => {
+	const picked = JSON.stringify({ v: 1, app: "ObsiRead", device: "p1", at: 1, items: [{ id: "h1", text: "  The map is not\nthe territory. ", note: "Korzybski", title: "Science and Sanity", place: "ch. 4", created: 1 }, { id: "", text: "no id" }, { id: "h2", text: "" }] });
+	const again = JSON.stringify({ v: 1, app: "ObsiRead", device: "p2", at: 2, items: [{ id: "h1", text: "dup" }] });
+	const items = parsePicked([picked, again, "nope"], "ObsiRead");
+	assert.equal(items.length, 1);
+	const h = items[0];
+	assert.deepEqual([h.id, h.kind, h.word, h.meaning, h.source, h.context, h.hid, h.folder], ["hl:ObsiRead:h1", "highlight", "The map is not the territory.", "Korzybski", "Science and Sanity", "ch. 4", "h1", "ObsiRead"]);
+	assert.ok(itemText(h).includes("Science and Sanity"));
+	// Its review card goes out keyed by the highlight id.
+	const card = sharedCard(answer(undefined, "h1", 3, T0), "h1");
+	const out = JSON.parse(putInSyncFile(null, "sw1", { h1: { at: T0, data: card } }, T0)) as { items: Record<string, { at: number; data: { id: string; state: number } }> };
+	assert.deepEqual([out.items.h1.data.id, out.items.h1.data.state], ["h1", 1]);
+});
+
 test("orderAll: due first, then new, then later ones when asked", () => {
 	const now = 100 * DAY;
-	const c = (due: number) => ({ ...newCard(0), reps: 1, stability: 3, due });
+	const c = (due: number): CardState => ({ ...newCard("c", 0), state: 2, step: 1, stability: 3, due });
 	const items = [
 		{ path: "later", card: c(now + 5 * DAY) },
 		{ path: "new", card: undefined },
@@ -279,4 +346,8 @@ test("orderAll: due first, then new, then later ones when asked", () => {
 	assert.deepEqual(orderAll(items, now, 1, false).map((i) => i.path), ["due-old", "due-new", "new"]);
 	assert.equal(mergeData({ settings: { show: "all" } }).settings.show, "all");
 	assert.equal(mergeData(null).settings.show, "few");
+	// 0.4 toggles become one toggle a kind.
+	const shows = mergeData({ settings: { obsiCards: false, retention: 80 } }).settings;
+	assert.deepEqual([shows.shows.card, shows.shows.quote, shows.shows.word, shows.shows.highlight], [false, false, true, true]);
+	assert.equal("retention" in shows, false);
 });

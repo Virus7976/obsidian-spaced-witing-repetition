@@ -43,6 +43,16 @@ export function isTopic(app: App, s: Settings, file: TFile): boolean {
 	return inFolders(file.path, s.folders) || hasAnyTag(app, file, s.tags);
 }
 
+/** The picture a note starts with, as a link a page can show. Null when it starts with words. */
+export function cueImage(app: App, file: TFile): string | null {
+	const cache = app.metadataCache.getFileCache(file);
+	const first = cache?.sections?.find((s) => s.type !== "yaml");
+	const embed = cache?.embeds?.[0];
+	if (!first || !embed || embed.position.start.offset > first.position.end.offset) return null;
+	const dest = app.metadataCache.getFirstLinkpathDest(embed.link, file.path);
+	return dest && /^(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(dest.extension) ? app.vault.getResourcePath(dest) : null;
+}
+
 /** Every topic note. */
 export function topicFiles(app: App, s: Settings): TFile[] {
 	return app.vault.getMarkdownFiles().filter((f) => isTopic(app, s, f));
@@ -72,7 +82,8 @@ export async function toggleTopic(app: App, file: TFile, tag: string): Promise<b
 }
 
 /** Makes the folder and the folders above it. */
-async function ensureFolder(app: App, path: string) {
+/** Makes the folder and the folders above it, when they are not there. */
+export async function ensureFolder(app: App, path: string) {
 	if (!path || path === "/" || path === ".") return;
 	const found = app.vault.getAbstractFileByPath(path);
 	if (found instanceof TFolder) return;

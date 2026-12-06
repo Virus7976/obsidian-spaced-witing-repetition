@@ -5,7 +5,14 @@
 /* The side bar panel, built like the Clips side bar */
 .sw-panel.view-content { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .sw-panel-head { padding: var(--size-4-3) var(--size-4-3) var(--size-4-1); }
-.sw-panel-title { font-weight: var(--font-semibold); font-size: var(--font-ui-medium); }
+.sw-panel-top { display: flex; align-items: center; gap: var(--size-4-2); }
+.sw-panel-title { font-weight: var(--font-semibold); font-size: var(--font-ui-medium); flex: 1; }
+/* The filter and sort menu: one quiet button, like the icons above the file list */
+button.sw-list-menu { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; padding: 2px 6px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+button.sw-list-menu.is-active { color: var(--text-accent); }
+.sw-list-menu-icon { display: inline-flex; }
+.sw-list-menu-icon svg { width: 14px; height: 14px; }
+.is-mobile button.sw-list-menu { min-height: 36px; padding-inline: 8px; }
 .sw-panel-sub { font-size: var(--font-ui-smaller); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .sw-panel-body { flex: 1; overflow-y: auto; padding: var(--size-4-2) var(--size-4-3) var(--size-4-8); display: flex; flex-direction: column; gap: var(--size-4-2); }
 .sw-panel-body > p { margin: 0; }
@@ -170,19 +177,4 @@ a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-pill-icon { display: inline-flex; margin-inline-end: 4px; vertical-align: -2px; }
 .sw-pill-icon svg { width: 12px; height: 12px; }
 
-/* Filter pills at the top of the list, drawn like tags */
-.sw-filters { display: flex; flex-wrap: wrap; gap: var(--size-4-1); margin-bottom: var(--size-4-2); }
-button.sw-filter {
-	height: auto;
-	padding: var(--tag-padding-y, 2px) var(--tag-padding-x, 8px);
-	border-radius: var(--tag-radius, 2em);
-	font-size: var(--font-ui-smaller);
-	background: transparent;
-	box-shadow: none;
-	border: var(--border-width) solid var(--background-modifier-border);
-	color: var(--text-muted);
-	font-variant-numeric: tabular-nums;
-}
-button.sw-filter:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
-button.sw-filter.is-active { background: var(--tag-background); color: var(--tag-color); border-color: var(--tag-border-color, transparent); }
 .sw-thing.is-later .sw-thing-cue { color: var(--text-muted); }

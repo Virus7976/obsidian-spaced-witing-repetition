@@ -1,4 +1,5 @@
-import type { CardState } from "./fsrs";
+import { upgradeCard, type CardState } from "./fsrs";
+import type { OwnState } from "./share";
 import { KINDS } from "./prompts";
 
 /** Where AI runs: a service with a key, or a model app on this device or on your home network. */
@@ -29,6 +30,13 @@ export type ObsiSync = "both" | "read" | "off";
 /** What the list shows: a few at a time, everything due, or everything with the due ones first. */
 export type Show = "few" | "due" | "all";
 
+/** The kinds of things the list can show. */
+export type ShowKind = "idea" | "picture" | "word" | "card" | "quote" | "highlight";
+export const SHOW_KINDS: ShowKind[] = ["idea", "picture", "word", "card", "quote", "highlight"];
+
+/** How the list is sorted, from the menu at the top of the panel. */
+export type ListSort = "due" | "name" | "kind" | "answered";
+
 export interface Settings {
 	style: Style;
 	show: Show;
@@ -49,9 +57,6 @@ export interface Settings {
 	saveFolder: string;
 	/** The file name for "one note per day", in moment.js format. */
 	dayFormat: string;
-	/** Wanted recall, in percent. Higher: more reviews. */
-	retention: number;
-	maxDays: number;
 	statusBar: boolean;
 	/** Open the What's new tab once after an update. */
 	showWhatsNew: boolean;
@@ -59,8 +64,13 @@ export interface Settings {
 	remind: boolean;
 	/** Words, cards and quotes from the Obsi apps in one session. 0: none. */
 	obsiPerSession: number;
-	obsiWords: boolean;
-	obsiCards: boolean;
+	/** Which kinds show in the list. */
+	shows: Record<ShowKind, boolean>;
+	/** The list menu: one kind only ("" for all), the sort, its direction, and hide the ones answered. */
+	listKind: string;
+	listSort: ListSort;
+	listDesc: boolean;
+	hideDone: boolean;
 	/** Also words marked Known in the apps. */
 	obsiKnown: boolean;
 	/** Share word reviews with the apps: both ways, only read theirs, or not at all. */
@@ -80,14 +90,15 @@ export const DEFAULT_SETTINGS: Settings = {
 	writeIn: "open",
 	saveFolder: "Writing",
 	dayFormat: "YYYY-MM-DD",
-	retention: 90,
-	maxDays: 365,
 	statusBar: true,
 	showWhatsNew: true,
 	remind: true,
 	obsiPerSession: 1,
-	obsiWords: true,
-	obsiCards: true,
+	shows: { idea: true, picture: true, word: true, card: true, quote: true, highlight: true },
+	listKind: "",
+	listSort: "due",
+	listDesc: false,
+	hideDone: false,
 	obsiKnown: false,
 	obsiSync: "both",
 	ai: {
@@ -149,6 +160,8 @@ export interface PluginData {
 	seenVersion: string;
 	/** The welcome was shown. */
 	welcomed: boolean;
+	/** What the topics file had at the last write, so a topic keeps its change time. */
+	topicSync: OwnState;
 }
 
 /** Fills in anything missing from saved data, so an older data.json still loads. */
@@ -161,7 +174,7 @@ export function mergeData(raw: unknown): PluginData {
 	return {
 		settings: {
 			...DEFAULT_SETTINGS,
-			...s,
+			...withoutOld(s),
 			// 0.1 had only the guided way. A new install, and every old one, starts simple.
 			style: s.style === "guided" ? "guided" : "simple",
 			show: s.show === "due" || s.show === "all" ? s.show : "few",
@@ -172,13 +185,36 @@ export function mergeData(raw: unknown): PluginData {
 			kinds: { ...DEFAULT_SETTINGS.kinds, ...(s.kinds ?? {}) },
 			// 0.1: "saveTo" was where answers were saved. Now you write in the note itself.
 			writeIn: s.writeIn ?? (old.saveTo === "topic" ? "topic" : "open"),
+			// 0.4: two toggles for the Obsi kinds. Now one toggle a kind.
+			shows: showsFrom(s),
+			listSort: s.listSort === "name" || s.listSort === "kind" || s.listSort === "answered" ? s.listSort : "due",
+			listKind: typeof s.listKind === "string" ? s.listKind : "",
+			listDesc: s.listDesc === true,
+			hideDone: s.hideDone === true,
 			ai,
 		},
-		cards: d.cards ?? {},
+		cards: Object.fromEntries(Object.entries(d.cards ?? {}).map(([id, c]) => [id, upgradeCard(id, c)])),
 		memo: d.memo ?? {},
 		seenVersion: d.seenVersion ?? "",
 		welcomed: d.welcomed ?? false,
+		topicSync: { known: d.topicSync?.known ?? {}, gone: d.topicSync?.gone ?? {} },
 	};
+}
+
+/** Settings from older versions that are gone now. */
+function withoutOld(s: Partial<Settings>): Partial<Settings> {
+	const out = { ...s } as Record<string, unknown>;
+	for (const k of ["retention", "maxDays", "obsiWords", "obsiCards", "tag", "saveTo"]) delete out[k];
+	return out;
+}
+
+function showsFrom(s: Partial<Settings>): Record<ShowKind, boolean> {
+	const old = s as { obsiWords?: boolean; obsiCards?: boolean };
+	const out = { ...DEFAULT_SETTINGS.shows };
+	if (old.obsiWords === false) out.word = false;
+	if (old.obsiCards === false) out.card = out.quote = false;
+	for (const k of SHOW_KINDS) if (typeof s.shows?.[k] === "boolean") out[k] = s.shows[k];
+	return out;
 }
 
 /** Tags with no "#", no spaces, no doubles, in lower case. At least "write". */
