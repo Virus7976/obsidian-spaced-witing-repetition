@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { answer, appRandom, counts, DAY, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
-import { appendCard, appendQuote, editDistance, firstMeaning, looseMatch, newWord } from "../src/cards";
+import { appendCard, appendQuote, dictionaryWords, editDistance, firstMeaning, looseMatch, newWord } from "../src/cards";
 import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
@@ -381,4 +381,5 @@ test("add a card: loose word match, Cards.md lines the apps read, a new word", (
 	assert.equal(firstMeaning([{ word: "ephemeral", defs: ["adj\tlasting a very short time", "n\tx"] }]), "lasting a very short time");
 	assert.equal(firstMeaning("nope"), "");
 	assert.equal(firstMeaning([{ defs: ["n\t(uncountable) (rare) Transience."] }]), "Transience.");
+	assert.deepEqual(dictionaryWords([{ word: "ephemeral", defs: ["adj\tLasting a short time. "] }, { word: "ephemoral", tags: ["f:0"] }, { word: "Ephemeral", defs: ["x\ty"] }, "bad"]), [{ word: "ephemeral", meaning: "Lasting a short time." }]);
 });

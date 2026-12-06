@@ -4,16 +4,8 @@
 
 /* The side bar panel, built like the Clips side bar */
 .sw-panel.view-content { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
-.sw-panel-head { padding: var(--size-4-3) var(--size-4-3) var(--size-4-1); }
-.sw-panel-top { display: flex; align-items: center; gap: var(--size-4-2); }
-.sw-panel-title { font-weight: var(--font-semibold); font-size: var(--font-ui-medium); flex: 1; }
-/* The filter and sort menu: one quiet button, like the icons above the file list */
-button.sw-list-menu { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; padding: 2px 6px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
-button.sw-list-menu.is-active { color: var(--text-accent); }
-.sw-list-menu-icon { display: inline-flex; }
+button.sw-list-menu-icon { display: inline-flex; }
 .sw-list-menu-icon svg { width: 14px; height: 14px; }
-.is-mobile button.sw-list-menu { min-height: 36px; padding-inline: 8px; }
-.sw-panel-sub { font-size: var(--font-ui-smaller); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .sw-panel-body { flex: 1; overflow-y: auto; padding: var(--size-4-2) var(--size-4-3) var(--size-4-8); display: flex; flex-direction: column; gap: var(--size-4-2); }
 .sw-panel-body > p { margin: 0; }
 .sw-panel-body > button { align-self: flex-start; }
@@ -90,20 +82,8 @@ button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-acce
 
 /* Simple: a plain list, like Obsidian's own side bar lists */
 .sw-list { display: flex; flex-direction: column; }
-.sw-thing { display: flex; flex-direction: column; gap: var(--size-4-3); padding-block: var(--size-4-1); }
 .sw-thing.is-open { padding-bottom: var(--size-4-4); }
-.sw-thing-head {
-	display: flex;
-	align-items: baseline;
-	gap: var(--size-4-2);
-	padding: var(--size-4-2);
-	margin-inline: calc(-1 * var(--size-4-2));
-	border-radius: var(--radius-s);
-	cursor: var(--cursor);
-}
-.sw-thing:not(.is-graded) .sw-thing-head:hover { background: var(--background-modifier-hover); }
 .sw-thing-head:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
-.sw-thing-cue { flex: 1; min-width: 0; font-size: var(--font-ui-medium); overflow-wrap: anywhere; line-height: var(--line-height-tight); }
 .sw-thing-cue img { display: block; max-width: 100%; max-height: 180px; border-radius: var(--radius-s); }
 .sw-thing-kind { flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 .sw-thing.is-graded .sw-thing-head { cursor: default; }
@@ -179,25 +159,29 @@ a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
 
 .sw-thing.is-later .sw-thing-cue { color: var(--text-muted); }
 
-/* Add a card: suggestions under the word box, drawn like Obsidian's own suggestion list */
-.sw-add-card .sw-add-card-field textarea { width: 100%; min-height: 4em; resize: vertical; }
-.sw-add-card .sw-add-card-field { flex-wrap: wrap; }
-.sw-add-card .sw-add-card-field .setting-item-control { flex: 1 1 60%; }
-.sw-add-card-sugs:empty { display: none; }
-.sw-add-card-sugs { margin: 0 0 var(--size-4-2); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: var(--size-2-1); }
-.sw-add-card-sug { display: flex; justify-content: space-between; cursor: var(--cursor); }
-.sw-add-card-flair { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.is-mobile .sw-add-card-sug { min-height: 44px; align-items: center; }
-.is-mobile .sw-add-card textarea, .is-mobile .sw-add-card input { font-size: 16px; }
+/* New card, at the top of the side bar: plain text tabs and Obsidian's own inputs */
+.sw-new { display: flex; flex-direction: column; gap: var(--size-4-2); padding-bottom: var(--size-4-3); margin-bottom: var(--size-4-2); border-bottom: 1px solid var(--background-modifier-border); }
+.sw-new-tabs { display: flex; align-items: center; gap: var(--size-4-3); }
+button.sw-new-tab { background: none; box-shadow: none; border: none; padding: 0 0 2px; height: auto; border-radius: 0; color: var(--text-muted); font-size: var(--font-ui-small); border-bottom: 2px solid transparent; }
+button.sw-new-tab:hover { color: var(--text-normal); background: none; }
+button.sw-new-tab.is-active { color: var(--text-normal); border-bottom-color: var(--interactive-accent); }
+button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padding: 2px; }
+.sw-new textarea, .sw-new input[type="text"] { width: 100%; resize: vertical; }
+.sw-new-row { display: flex; align-items: center; gap: var(--size-4-2); }
+.sw-new-msg { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.is-mobile .sw-new textarea, .is-mobile .sw-new input[type="text"] { font-size: 16px; }
+.is-mobile button.sw-new-tab { min-height: 36px; }
 
-/* Add a card: the three kinds as plain buttons, the active one filled */
-.sw-kinds { display: flex; gap: var(--size-4-1); margin-bottom: var(--size-4-2); }
-.sw-kind { flex: 1; }
-.sw-kind.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
-.sw-kind-help { margin-bottom: var(--size-4-2); }
-.sw-add-card-done { color: var(--text-success); font-size: var(--font-ui-small); min-height: 1.4em; }
-.sw-add-card-done:empty { display: none; }
-.sw-add-card-actions { border-top: none; }
-button.sw-add-card-btn { width: auto; height: auto; padding: 2px 4px; color: var(--text-muted); }
-.is-mobile .sw-kind { min-height: 44px; }
-.is-mobile button.sw-add-card-btn { min-height: 36px; padding-inline: 8px; }
+/* Add a word: one line of meaning a row, like file paths in the Quick switcher */
+.sw-word-prompt .suggestion-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The panel uses the file list's own parts: nav-header buttons, tree-item rows, flairs, pane-empty */
+.sw-panel-body { padding-top: var(--size-4-1); }
+.sw-thing-cue { min-width: 0; overflow-wrap: anywhere; }
+.sw-thing.is-open > .tree-item-self { margin-bottom: var(--size-4-2); }
+.sw-thing.is-open { padding-bottom: var(--size-4-3); }
+.sw-thing.is-graded .tree-item-self { cursor: default; }
+.sw-thing .sw-answer, .sw-thing .sw-note, .sw-thing .sw-ai { margin-inline: var(--size-4-2); }
+.sw-idle { display: flex; flex-direction: column; align-items: center; gap: var(--size-4-3); }
+.sw-thing-cue:has(img) { white-space: normal; overflow: visible; flex: 1; }
+.sw-thing-cue img { display: block; max-width: 100%; max-height: 160px; border-radius: var(--radius-s); }

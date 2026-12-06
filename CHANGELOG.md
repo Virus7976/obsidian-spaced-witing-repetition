@@ -1,5 +1,15 @@
 # What's new
 
+## 0.8.0 (6 Dec 2026)
+
+**Looks like the rest of Obsidian, and works from the keyboard.**
+
+- The side bar now uses Obsidian's own parts: small icon buttons at the top (Start, New card, Add a note or folder, Filter), and rows like the file list.
+- No pop-out window. **New card** opens a small form at the top of the side bar: Card or Quote, two boxes, and Add. It stays open for the next one.
+- New command **Add a word** (suggested key **Alt+D**): a prompt like the Quick switcher. Type a word, even with a typo. Your saved words show first, then dictionary words with their meaning. Press Enter to save.
+- Keys: **Alt+N** opens the New card form with the cursor in it. **Tab** goes to the next box. **Ctrl+Enter** adds the card. **Esc** takes you back to your note, with the cursor where it was.
+- After the update, a notice offers to set the new keys. Click **Set keys** once.
+
 ## 0.7.0 (6 Dec 2026)
 
 **Easy to find: Add a card is one click away.**

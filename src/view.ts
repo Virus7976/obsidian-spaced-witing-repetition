@@ -1,6 +1,6 @@
 // The side bar. It lists today's questions. You write them in your own note, with your own headings.
 // Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
-import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, Scope, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import { DAY, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
 import { itemText, type ObsiItem } from "./obsi";
@@ -8,6 +8,9 @@ import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
+import { WordPrompt } from "./wordPrompt";
+
+type NewKind = "card" | "quote";
 
 export const VIEW_TYPE = "spaced-writing-panel";
 
@@ -50,6 +53,38 @@ export class SessionView extends ItemView {
 	private items: Item[] = [];
 	private headEl!: HTMLElement;
 	private bodyEl!: HTMLElement;
+	/** The "New card" form at the top: which kind is open (null: closed), what is typed, and the last result. */
+	private newKind: NewKind | null = null;
+	private newA = "";
+	private newB = "";
+	private newMsg = "";
+	/** Where you were before a key brought you here. Esc takes you back. */
+	private backTo: WorkspaceLeaf | null = null;
+	/**
+	 * Keys for the form. Obsidian runs its own hotkeys (Ctrl+Enter is one) before a text box sees the key,
+	 * so the form's keys go in a Scope that is on top while the form has focus.
+	 */
+	private formScope: Scope | null = null;
+	private formSubmit: (() => void) | null = null;
+
+	private formKeys(on: boolean) {
+		if (on && !this.formScope) {
+			const scope = new Scope(this.app.scope);
+			scope.register(["Mod"], "Enter", () => {
+				this.formSubmit?.();
+				return false;
+			});
+			scope.register([], "Escape", () => {
+				this.closeNew(true);
+				return false;
+			});
+			this.app.keymap.pushScope(scope);
+			this.formScope = scope;
+		} else if (!on && this.formScope) {
+			this.app.keymap.popScope(this.formScope);
+			this.formScope = null;
+		}
+	}
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -83,6 +118,7 @@ export class SessionView extends ItemView {
 	}
 
 	async onClose() {
+		this.formKeys(false);
 		this.contentEl.empty();
 	}
 
@@ -150,35 +186,147 @@ export class SessionView extends ItemView {
 		return true;
 	}
 
+	/** Opens the New card form at the top of the panel, with text in it when given. */
+	newCard(kind: NewKind, a = "", b = "", backTo: WorkspaceLeaf | null = null) {
+		this.newKind = kind;
+		this.newA = a;
+		this.newB = b;
+		this.newMsg = "";
+		if (backTo && backTo !== this.leaf) this.backTo = backTo;
+		this.draw();
+		this.focusNew("a");
+	}
+
+	/** Closes the New card form and goes back to the note you were in, with the cursor where it was. */
+	private closeNew(goBack: boolean) {
+		this.formKeys(false);
+		this.newKind = null;
+		this.newMsg = "";
+		this.draw();
+		const leaf = this.backTo;
+		this.backTo = null;
+		if (!goBack || !leaf || !leaf.view?.containerEl.isConnected) return;
+		this.app.workspace.setActiveLeaf(leaf, { focus: true });
+		if (leaf.view instanceof MarkdownView) leaf.view.editor.focus();
+	}
+
+	private focusNew(field: string, from?: number, to?: number) {
+		const el = this.bodyEl.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-sw-field="${field}"]`);
+		if (!el) return;
+		el.focus();
+		if (from !== undefined) el.setSelectionRange(from, to ?? from);
+	}
+
 	private draw() {
+		// A redraw must not take away the place you are typing in the New card form.
+		const ae = activeDocument.activeElement as HTMLTextAreaElement | null;
+		const field = ae && this.bodyEl?.contains(ae) ? ae.dataset.swField : undefined;
+		const sel = field ? [ae!.selectionStart ?? 0, ae!.selectionEnd ?? 0] : null;
 		this.headEl.empty();
 		this.bodyEl.empty();
+		this.drawNew(this.bodyEl);
+		this.drawRest();
+		if (field && sel) this.focusNew(field, sel[0], sel[1]);
+	}
+
+	private drawRest() {
 		if (!this.items.length) return this.drawIdle();
 		const left = this.items.filter((i) => !i.grade).length;
-		const top = this.drawTop();
+		const top = this.drawTop(false);
 		if (this.simple) {
 			this.drawListMenu(top);
-			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? "Write about these in your note. Then click one to check it." : "Done" });
 			const list = this.bodyEl.createDiv({ cls: "sw-list" });
 			const shown = this.shownItems();
 			for (const it of shown) this.drawThing(list, it);
-			if (!shown.length && left) list.createDiv({ cls: "sw-muted", text: "Nothing here with this filter." });
-			if (left) this.drawAdd(this.bodyEl, false);
+			if (!shown.length && left) list.createDiv({ cls: "pane-empty", text: "Nothing here with this filter." });
 		} else {
-			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? `${this.items.length - left} of ${this.items.length} done` : "Done" });
+			this.bodyEl.createDiv({ cls: "sw-muted", text: left ? `${this.items.length - left} of ${this.items.length} done` : "Done" });
 			this.items.forEach((it, n) => this.drawItem(it, n));
 		}
 		if (!left) this.drawDone();
 	}
 
-	/** The title row, with a + button to add a card. */
-	private drawTop(): HTMLElement {
-		const top = this.headEl.createDiv({ cls: "sw-panel-top" });
-		top.createDiv({ cls: "sw-panel-title", text: "Writing" });
-		const add = top.createEl("button", { cls: "clickable-icon sw-add-card-btn", attr: { type: "button", "aria-label": "Add a card" } });
-		setIcon(add, "plus");
-		add.addEventListener("click", () => this.plugin.openAddCard());
-		return top;
+	/** The row of icon buttons at the top, the same as above the file list. */
+	private drawTop(start: boolean): HTMLElement {
+		const bar = this.headEl.createDiv({ cls: "nav-header" }).createDiv({ cls: "nav-buttons-container" });
+		const btn = (icon: string, label: string, click: () => void, on = false) => {
+			const b = bar.createDiv({ cls: "clickable-icon nav-action-button", attr: { "aria-label": label, role: "button", tabindex: "0" } });
+			b.toggleClass("is-active", on);
+			setIcon(b, icon);
+			b.addEventListener("click", click);
+			b.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					click();
+				}
+			});
+			return b;
+		};
+		if (start) btn("play", "Start writing", () => void this.plugin.startSession());
+		btn("square-plus", "New card", () => (this.newKind ? this.closeNew(false) : this.newCard("card")), !!this.newKind);
+		btn("file-plus", "Add a note or folder to write about", () => this.plugin.openAdd());
+		return bar;
+	}
+
+	/**
+	 * "+ New card" at the top of the panel. Click it and it opens in place: Card or Quote, two boxes, and
+	 * Add. It stays open for the next one. "Word" opens the word prompt.
+	 */
+	private drawNew(el: HTMLElement) {
+		if (!this.newKind) return;
+		const card = this.newKind === "card";
+		const box = el.createDiv({ cls: "sw-new" });
+		const tabs = box.createDiv({ cls: "sw-new-tabs", attr: { role: "tablist" } });
+		const tab = (text: string, on: boolean, click: () => void) => {
+			const t = tabs.createEl("button", { cls: "sw-new-tab", text, attr: { type: "button", role: "tab", "aria-selected": String(on) } });
+			t.toggleClass("is-active", on);
+			t.addEventListener("click", click);
+		};
+		tab("Card", card, () => card || this.newCard("card", this.newA, ""));
+		tab("Quote", !card, () => !card || this.newCard("quote", this.newA, ""));
+		tab("Word…", false, () => new WordPrompt(this.plugin, this.newA.split(/\s+/).length <= 3 ? this.newA.trim() : "").open());
+		const close = tabs.createEl("button", { cls: "clickable-icon sw-new-close", attr: { type: "button", "aria-label": "Close" } });
+		setIcon(close, "x");
+		close.addEventListener("click", () => this.closeNew(false));
+
+		const a = box.createEl("textarea", { attr: { rows: "2", "data-sw-field": "a", placeholder: card ? "Front: a question or a term" : "The quote", "aria-label": card ? "Front" : "Quote" } });
+		a.value = this.newA;
+		a.addEventListener("input", () => (this.newA = a.value));
+		const b = card
+			? box.createEl("textarea", { attr: { rows: "2", "data-sw-field": "b", placeholder: "Back: the answer", "aria-label": "Back" } })
+			: box.createEl("input", { attr: { type: "text", "data-sw-field": "b", placeholder: "From: who said it, or where it is from", "aria-label": "From" } });
+		b.value = this.newB;
+		b.addEventListener("input", () => (this.newB = b.value));
+
+		const row = box.createDiv({ cls: "sw-new-row" });
+		const add = row.createEl("button", { cls: "mod-cta", text: card ? "Add card" : "Add quote", attr: { type: "button" } });
+		// The keys, until something was added: Ctrl+Enter adds, Esc goes back to your note.
+		const mod = Platform.isMacOS ? "⌘" : "Ctrl+";
+		const hint = Platform.isMobile ? "" : `${mod}Enter to add · Esc to go back`;
+		row.createSpan({ cls: "sw-new-msg", text: this.newMsg || hint, attr: { "aria-live": "polite" } });
+		const submit = async () => {
+			const x = this.newA.trim();
+			const y = this.newB.trim();
+			if (!x || (card && !y)) {
+				this.newMsg = card ? "Write the front and the back." : "Write the quote.";
+				this.draw();
+				this.focusNew(x ? "b" : "a");
+				return;
+			}
+			if (!(await (card ? this.plugin.addCardLine(x, y) : this.plugin.addQuote(x, y)))) return;
+			this.newA = "";
+			this.newB = "";
+			this.newMsg = `Added to ${this.plugin.cardsPath()}.`;
+			this.draw();
+			this.focusNew("a");
+		};
+		add.addEventListener("click", () => void submit());
+		this.formSubmit = () => void submit();
+		box.addEventListener("focusin", () => this.formKeys(true));
+		box.addEventListener("focusout", (e) => {
+			// Only when focus leaves the form, not when it moves from Front to Back.
+			if (!box.contains(e.relatedTarget as Node | null)) this.formKeys(false);
+		});
 	}
 
 	private get simple(): boolean {
@@ -187,12 +335,14 @@ export class SessionView extends ItemView {
 
 	/** Simple: one line a thing. Click it to see what it really says, then say right or wrong. */
 	private drawThing(list: HTMLElement, it: Item) {
-		const row = list.createDiv({ cls: "sw-thing" });
+		const row = list.createDiv({ cls: "sw-thing tree-item nav-file" });
 		row.toggleClass("is-open", it.open);
 		row.toggleClass("is-graded", !!it.grade);
-		const head = row.createDiv({ cls: "sw-thing-head" });
+		const head = row.createDiv({ cls: "sw-thing-head tree-item-self nav-file-title" });
+		head.toggleClass("is-clickable", !it.grade);
+		head.toggleClass("is-active", it.open);
 		const img = this.cueImage(it.topic);
-		const cue = head.createDiv({ cls: "sw-thing-cue" });
+		const cue = head.createDiv({ cls: "sw-thing-cue tree-item-inner nav-file-title-content" });
 		// A picture note shows only its picture until you check it: the name would give it away.
 		if (img && !it.open && !it.grade) cue.createEl("img", { attr: { src: img, alt: "A picture to write about" } });
 		else cue.setText(it.topic.obsi ? it.topic.obsi.word : it.topic.title);
@@ -200,7 +350,7 @@ export class SessionView extends ItemView {
 		const card = this.plugin.data.cards[it.topic.id];
 		const later = !it.grade && !!card && !isNew(card) && card.due > Date.now();
 		row.toggleClass("is-later", later);
-		head.createSpan({ cls: "sw-thing-kind", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays((card.due - Date.now()) / DAY)}` : kindLabel(it.topic, !!img) });
+		head.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "sw-thing-kind tree-item-flair", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays((card.due - Date.now()) / DAY)}` : kindLabel(it.topic, !!img) });
 		if (!it.grade) {
 			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : "Check it" });
 			const toggle = () => {
@@ -252,10 +402,9 @@ export class SessionView extends ItemView {
 		const kinds = [...new Set(this.items.map((i) => this.kindOf(i)))].sort();
 		const kind = kinds.includes(s.listKind) ? s.listKind : "";
 		const busy = !!kind || s.listSort !== "due" || s.listDesc || s.hideDone;
-		const b = top.createEl("button", { cls: "clickable-icon sw-list-menu", attr: { type: "button", "aria-label": "Filter and sort" } });
+		const b = top.createDiv({ cls: "clickable-icon nav-action-button", attr: { role: "button", tabindex: "0", "aria-label": `Filter and sort: ${kind ? kind + "s" : "all"}` } });
 		b.toggleClass("is-active", busy);
-		setIcon(b.createSpan({ cls: "sw-list-menu-icon" }), busy ? "list-filter-plus" : "list-filter");
-		b.createSpan({ cls: "sw-list-menu-text", text: kind ? kind + "s" : "All" });
+		setIcon(b, "list-filter");
 		const set = (change: () => void) => {
 			change();
 			this.plugin.saveSoon();
@@ -326,36 +475,31 @@ export class SessionView extends ItemView {
 
 	private drawIdle() {
 		const { due, fresh, total } = this.plugin.counts();
-		this.drawTop();
-		const el = this.bodyEl;
+		this.drawTop(due + fresh > 0);
+		const el = this.bodyEl.createDiv({ cls: "pane-empty sw-idle" });
 		if (!total) {
-			el.createEl("p", { cls: "sw-lead", text: "Nothing to write about yet." });
-			el.createEl("p", { cls: "sw-muted", text: `Pick a note or a whole folder. Or right-click one in the file list.` });
-			this.drawAdd(el, true);
+			el.createDiv({ text: "Nothing to write about yet. Add a note or a folder, or right-click one in the file list." });
+			this.drawAdd(el, false);
 			return;
 		}
-		el.createEl("p", { cls: "sw-lead", text: due ? `${plural(due, "topic")} to write about.` : fresh ? "Nothing due. New topics are waiting." : "Nothing to write now." });
+		const next = this.plugin.nextDueLabel();
+		el.createDiv({ text: due ? `${plural(due, "topic")} to write about.` : fresh ? "Nothing due. New topics are waiting." : `Nothing to write now.${next ? ` Next: ${next}.` : ""}` });
 		if (due || fresh) {
-			const b = el.createEl("button", { cls: "mod-cta", text: "Start", attr: { type: "button" } });
+			const b = el.createEl("button", { text: "Start", attr: { type: "button" } });
 			b.addEventListener("click", () => void this.plugin.startSession());
-		} else {
-			const next = this.plugin.nextDueLabel();
-			if (next) el.createEl("p", { cls: "sw-muted", text: `Next topic: ${next}.` });
 		}
-		this.drawAdd(el, false);
 	}
 
 	/** "Add a note or folder…": a big button when there is nothing yet, else a quiet link at the end. */
 	private drawAdd(el: HTMLElement, big: boolean) {
-		const b = el.createEl("button", { cls: big ? "mod-cta" : "sw-link-btn sw-add", attr: { type: "button" } });
-		if (!big) setIcon(b.createSpan({ cls: "sw-add-icon" }), "plus");
+		const b = el.createEl("button", { cls: big ? "mod-cta" : "", attr: { type: "button" } });
 		b.createSpan({ text: "Add a note or folder…" });
 		b.addEventListener("click", () => this.plugin.openAdd());
 	}
 
 	private drawDone() {
-		const el = this.bodyEl.createDiv({ cls: "sw-done" });
-		el.createEl("p", { cls: "sw-lead", text: `Done. You wrote about ${plural(this.items.length, "topic")}.` });
+		const el = this.bodyEl.createDiv({ cls: "pane-empty sw-idle" });
+		el.createDiv({ text: `Done. You wrote about ${plural(this.items.length, "topic")}.` });
 		const { due, fresh } = this.plugin.counts();
 		if (due || fresh) {
 			const more = el.createEl("button", { text: "Write more", attr: { type: "button" } });

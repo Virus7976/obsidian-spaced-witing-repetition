@@ -83,14 +83,41 @@ export function newWord(word: string, meaning: string, now: number): Record<stri
 	return { word: oneLine(word), status: "learning", context: "", source: "", sourceId: "", meaning: oneLine(meaning), addedAt: now, app: "Spaced Writing", at: now, gone: false, knewIt: 0, card: null, kind: "" };
 }
 
-/** The first meaning from a Datamuse "md=d" answer: "n\tshort-lived" becomes "short-lived". */
+/** One meaning from Datamuse: "n\t(uncountable) The state of…" becomes "The state of…". */
+function cleanDef(d: string): string {
+	return oneLine(d.includes("\t") ? d.slice(d.indexOf("\t") + 1) : d).replace(/^(\([^)]*\)\s*)+/, "");
+}
+
+function defsOf(w: { defs?: unknown } | null | undefined): string[] {
+	return (Array.isArray(w?.defs) ? w.defs : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map(cleanDef).filter(Boolean);
+}
+
+/** The first meaning from a Datamuse "md=d" answer. */
 export function firstMeaning(json: unknown): string {
 	const list = Array.isArray(json) ? (json as { defs?: unknown }[]) : [];
 	for (const w of list) {
-		const defs = Array.isArray(w?.defs) ? w.defs : [];
-		const d = defs.find((x): x is string => typeof x === "string" && !!x.trim());
-		// "n\t(uncountable) The state of…": no part of speech, no labels in brackets at the start.
-		if (d) return oneLine(d.includes("\t") ? d.slice(d.indexOf("\t") + 1) : d).replace(/^(\([^)]*\)\s*)+/, "");
+		const d = defsOf(w)[0];
+		if (d) return d;
 	}
 	return "";
+}
+
+export interface DictWord {
+	word: string;
+	meaning: string;
+}
+
+/**
+ * Words from a Datamuse "sp=…&md=df" answer, best first, each with its first meaning. Words with no
+ * meaning are left out: they are mostly misspellings or rare forms.
+ */
+export function dictionaryWords(json: unknown): DictWord[] {
+	const list = Array.isArray(json) ? (json as { word?: unknown; defs?: unknown }[]) : [];
+	const out: DictWord[] = [];
+	for (const w of list) {
+		const word = typeof w?.word === "string" ? oneLine(w.word) : "";
+		const meaning = defsOf(w)[0] ?? "";
+		if (word && meaning && !out.some((o) => o.word.toLowerCase() === word.toLowerCase())) out.push({ word, meaning });
+	}
+	return out;
 }

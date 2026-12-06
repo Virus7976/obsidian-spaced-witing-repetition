@@ -52,9 +52,10 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Check what I wrote | Opens the next one to check. |
 | Write about this note | Only the open note, due or not. |
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
-| Add a card | One window for a word, a card (front and back) or a quote. Words get suggestions as you type, so a typo still finds them. Also the **+** at the top of the side bar, the ribbon icon, and **Add as a card** when you right-click selected text. |
+| Add a card | Opens the New card form at the top of the side bar: a card (front and back) or a quote. **Ctrl+Enter** adds, **Esc** goes back to your note. Also the New card button in the side bar, the ribbon icon, and **Add as a card** when you right-click selected text. |
+| Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
 
-Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check and **Alt+N** to add a card. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
+Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check, **Alt+N** to add a card and **Alt+D** to add a word. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
 
 ## Scheduling
 
@@ -101,7 +102,7 @@ In the simple way, AI reads what you wrote under a heading with the thing's name
 The plugin uses the network only for two things:
 
 - The optional AI check, only after you set it up. When it looks for a model app on your own computer, it only asks `127.0.0.1`.
-- The **Add a card** window, when you type a word: it asks [Datamuse](https://www.datamuse.com/api/) (`api.datamuse.com`, free, no account) for spelling suggestions and a short meaning. Only the word you type is sent. Nothing else is sent, and nothing is sent when the window is closed.
+- The **Add a word** prompt, when you type a word: it asks [Datamuse](https://www.datamuse.com/api/) (`api.datamuse.com`, free, no account) for spelling suggestions and a short meaning. Only the word you type is sent. Nothing else is sent, and nothing is sent when the prompt is closed.
 
 ## Install by hand
 

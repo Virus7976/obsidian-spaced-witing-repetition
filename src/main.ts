@@ -9,9 +9,9 @@ import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
 import { hashId, plainText, plural } from "./text";
 import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
-import { keysFor, keyText, WelcomeModal } from "./keys";
+import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
-import { AddCardModal } from "./addCard";
+import { WordPrompt } from "./wordPrompt";
 import { appendCard, appendQuote, newWord } from "./cards";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
@@ -67,6 +67,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			},
 		});
 		this.addCommand({ id: "add-card", name: "Add a card", callback: () => this.openAddCard() });
+		this.addCommand({ id: "add-word", name: "Add a word", callback: () => new WordPrompt(this).open() });
 		this.addRibbonIcon("square-plus", "Add a card", () => this.openAddCard());
 		// Right-click selected text: add it as a word (a few words) or a quote (more), filled in.
 		this.registerEvent(
@@ -483,10 +484,21 @@ export default class SpacedWritingPlugin extends Plugin {
 		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
 	}
 
-	/** The Add a card window. Selected text comes in as a word (up to 3 words) or a quote, with the note as its source. */
-	openAddCard(text = "", from = "") {
+	/**
+	 * Add a card: the New card form at the top of the side bar. Selected text comes in as a word (up to 3
+	 * words, in the word prompt) or as a quote, with the note as where it is from.
+	 */
+	async openAddCard(text = "", from = "") {
 		const words = text.split(/\s+/).filter(Boolean).length;
-		new AddCardModal(this, text ? (words <= 3 ? { kind: "word", a: text } : { kind: "quote", a: text, b: from }) : undefined).open();
+		if (text && words <= 3) {
+			new WordPrompt(this, text).open();
+			return;
+		}
+		// Remember the note you are in, so Esc in the form takes you back to it.
+		const back = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? this.app.workspace.getMostRecentLeaf();
+		const v = await this.openView();
+		this.app.workspace.setActiveLeaf(v.leaf, { focus: true });
+		v.newCard(text ? "quote" : "card", text, text ? from : "", back);
 	}
 
 	/** Obsi/Cards.md: where new cards and quotes go. The apps read it too. */
@@ -633,6 +645,18 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.data.seenVersion = now;
 		this.saveSoon();
 		if (!fresh && was && was !== now && this.settings.showWhatsNew && compareVersions(now, was) > 0) void this.openWhatsNew(was);
+		// 0.8: two new commands. Offer their keys once, when some command has no key yet.
+		if (!fresh && was && compareVersions(was, "0.8.0") < 0 && SUGGESTED.some((a) => !this.keyLabel(a.id))) {
+			const frag = createFragment((f) => {
+				f.appendText("Spaced Writing has keys for adding cards: Alt+N for a card, Alt+D for a word. ");
+				const a = f.createEl("a", { text: "Set keys", href: "#" });
+				a.addEventListener("click", (e) => {
+					e.preventDefault();
+					void applySuggested(this).then((n) => new Notice(n ? `Set ${plural(n, "key")}.` : "Those keys are in use by other commands. Set your own in Settings, Hotkeys."));
+				});
+			});
+			new Notice(frag, 15000);
+		}
 	}
 
 	private views(): SessionView[] {

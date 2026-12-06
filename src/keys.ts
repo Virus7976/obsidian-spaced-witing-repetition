@@ -19,6 +19,7 @@ export const SUGGESTED: { id: string; keys: Hotkey[]; what: string }[] = [
 	{ id: "heading-for-next", keys: [{ modifiers: ["Alt"], key: "H" }], what: "Add a heading for the next one" },
 	{ id: "check-answer", keys: [{ modifiers: ["Alt"], key: "C" }], what: "Check the next one" },
 	{ id: "add-card", keys: [{ modifiers: ["Alt"], key: "N" }], what: "Add a card" },
+	{ id: "add-word", keys: [{ modifiers: ["Alt"], key: "D" }], what: "Add a word" },
 ];
 
 function manager(app: App): HotkeyManager | undefined {
