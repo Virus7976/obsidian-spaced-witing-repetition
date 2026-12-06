@@ -100,3 +100,24 @@ export function removeEmptyBlock(text: string, marker: string): string {
 export function safeName(name: string): string {
 	return name.replace(/[\\/:*?"<>|#^[\]]/g, "-").replace(/\s+/g, " ").trim() || "Untitled";
 }
+
+/** The line of the first heading that has name in it (any case). -1 when there is none. */
+export function headingLine(lines: string[], name: string): number {
+	const n = name.toLowerCase().trim();
+	return lines.findIndex((l) => /^#{1,6}\s/.test(l) && l.replace(/^#+\s*/, "").toLowerCase().includes(n));
+}
+
+/** What is under the heading with name in it, up to the next heading of the same level or higher. */
+export function sectionUnder(text: string, name: string): string {
+	const lines = text.replace(/\r\n/g, "\n").split("\n");
+	const at = headingLine(lines, name);
+	if (at < 0) return "";
+	const level = /^#+/.exec(lines[at])?.[0].length ?? 1;
+	const out: string[] = [];
+	for (const l of lines.slice(at + 1)) {
+		const h = /^(#{1,6})\s/.exec(l);
+		if (h && h[1].length <= level) break;
+		out.push(l);
+	}
+	return out.join("\n").trim();
+}

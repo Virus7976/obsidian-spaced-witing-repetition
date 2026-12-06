@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { counts, DAY, intervalDays, newCard, pickSession, preview, review, shortDays, daysLabel } from "../src/fsrs";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { answerRegion, cut, forAi, noteBody, questionBlock, removeEmptyBlock, safeName } from "../src/text";
+import { answerRegion, cut, forAi, headingLine, noteBody, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
 import { itemText, mergeItems, obsiRoot, parseCards, parseSync, SYNC_FILE } from "../src/obsi";
 import { parseCheck, rankModels } from "../src/ai";
 import { addressProblem } from "../src/safety";
@@ -214,4 +214,14 @@ test("Obsi: the real vocabulary files parse (read only)", () => {
 	const items = parseSync(texts);
 	assert.ok(items.length > 0);
 	for (const i of items) assert.ok(i.word && i.id.startsWith("obsi:"));
+});
+
+test("text: a heading for each thing, and what is under it", () => {
+	const note = "# Thursday\n\n## Opportunity cost\nWhat you give up.\n### More\nTime too.\n\n## Entropy\nMess goes up.\n";
+	const lines = note.split("\n");
+	assert.equal(headingLine(lines, "opportunity COST"), 2);
+	assert.equal(headingLine(lines, "Compound interest"), -1);
+	assert.equal(sectionUnder(note, "Opportunity cost"), "What you give up.\n### More\nTime too.");
+	assert.equal(sectionUnder(note, "Entropy"), "Mess goes up.");
+	assert.equal(sectionUnder(note, "Nothing"), "");
 });

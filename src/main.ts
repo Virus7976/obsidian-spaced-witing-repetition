@@ -1,4 +1,4 @@
-import { Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
+import { MarkdownView, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { counts, DAY, daysLabel, newCard, nextDue, pickSession, review, type Grade, type QueueItem } from "./fsrs";
@@ -46,6 +46,16 @@ export default class SpacedWritingPlugin extends Plugin {
 				const v = this.views()[0];
 				if (!v?.running) return false;
 				if (!checking) void v.checkCurrent(this.app.workspace.getActiveFile());
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "heading-for-next",
+			name: "Add a heading for the next one",
+			editorCheckCallback: (checking, _editor, ctx) => {
+				const v = this.views()[0];
+				if (!v?.running || !(ctx instanceof MarkdownView)) return false;
+				if (!checking) void v.headingForNext(ctx).then((ok) => ok || new Notice("Each one has a heading in this note."));
 				return true;
 			},
 		});

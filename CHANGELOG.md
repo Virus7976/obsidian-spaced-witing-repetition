@@ -1,5 +1,13 @@
 # What's new
 
+## 0.2.1 (6 Dec 2026)
+
+**A heading for the next one.**
+
+- New command: **Add a heading for the next one**. It puts the next name from the side bar into your note as a heading, with the cursor under it. Suggested key: Alt+H.
+- A picture gets the heading "Picture", so its name stays hidden.
+- The AI check reads what you wrote under that heading.
+
 ## 0.2.0 (6 Dec 2026)
 
 **Simpler: a list in the side bar, and you write in your own note.**

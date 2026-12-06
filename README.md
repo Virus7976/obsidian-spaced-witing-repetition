@@ -10,7 +10,7 @@ Writing about an idea in your own words teaches the idea, not one card.
 
 1. Add the tag `#write` to a note. That note is now an idea to write about. (Or run **Add or remove this note as a topic**.)
 2. Click the pen icon, or run **Start writing**. The side bar lists a few things.
-3. Write about them in any note, with your own headings.
+3. Write about them in any note, with your own headings. Or run **Add a heading for the next one** (Alt+H): it puts the next name in as a heading.
 4. Click one in the side bar. It shows what the note really says.
 5. Click **Right** or **Wrong** (keys 2 and 1). It comes back when you are about to forget it.
 
@@ -34,11 +34,12 @@ Writing about an idea in your own words teaches the idea, not one card.
 | Command | What it does |
 | --- | --- |
 | Start writing | Due ones first, then new ones. |
+| Add a heading for the next one | Puts the next name into your note as a heading. A picture gets "Picture". |
 | Check what I wrote | Opens the next one to check. |
 | Write about this note | Only the open note, due or not. |
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
 
-Suggested keys: **Alt+W** to start and **Alt+C** to check. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
+Suggested keys: **Alt+W** to start, **Alt+H** for a heading and **Alt+C** to check. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
 
 ## Scheduling
 

@@ -16,6 +16,7 @@ type AppInternals = App & { hotkeyManager?: HotkeyManager };
 
 export const SUGGESTED: { id: string; keys: Hotkey[]; what: string }[] = [
 	{ id: "start-session", keys: [{ modifiers: ["Alt"], key: "W" }], what: "Start writing" },
+	{ id: "heading-for-next", keys: [{ modifiers: ["Alt"], key: "H" }], what: "Add a heading for the next one" },
 	{ id: "check-answer", keys: [{ modifiers: ["Alt"], key: "C" }], what: "Check the next one" },
 ];
 

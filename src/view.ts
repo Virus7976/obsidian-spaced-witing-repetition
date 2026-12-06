@@ -6,7 +6,7 @@ import { daysLabel, newCard, preview, shortDays, type Grade } from "./fsrs";
 import { itemText, type ObsiItem } from "./obsi";
 import type { Prompt } from "./prompts";
 import type { AiCheck } from "./settings";
-import { answerRegion, noteBody, plural, removeEmptyBlock } from "./text";
+import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, insertQuestion, liveText } from "./vaultParts";
 
 export const VIEW_TYPE = "spaced-writing-panel";
@@ -189,29 +189,47 @@ export class SessionView extends ItemView {
 		return dest && /^(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(dest.extension) ? this.app.vault.getResourcePath(dest) : null;
 	}
 
-	/**
-	 * Simple: what you wrote about a thing, for AI. The part under a heading with its name, in the note
-	 * you last wrote in. "" when there is no such heading.
-	 */
-	private async writingAbout(t: Topic): Promise<string> {
-		const name = (t.obsi ? t.obsi.word : t.title).toLowerCase();
-		const view = this.app.workspace
+	/** The heading a thing gets in your note: its name, or "Picture 2" for a picture, so the name stays hidden. */
+	private headingName(it: Item): string {
+		if (!this.cueImage(it.topic)) return it.topic.obsi ? it.topic.obsi.word : it.topic.title;
+		const pics = this.items.filter((i) => this.cueImage(i.topic));
+		return pics.length > 1 ? `Picture ${pics.indexOf(it) + 1}` : "Picture";
+	}
+
+	/** The note you last wrote in: the newest open note that is not the thing's own note. */
+	private lastNote(not: TFile | null): MarkdownView | null {
+		const views = this.app.workspace
 			.getLeavesOfType("markdown")
 			.map((l) => l.view)
-			.filter((v): v is MarkdownView => v instanceof MarkdownView && !!v.file && v.file !== t.file)
-			.sort((a, b) => ((b.leaf as unknown as { activeTime?: number }).activeTime ?? 0) - ((a.leaf as unknown as { activeTime?: number }).activeTime ?? 0))[0];
-		if (!view) return "";
-		const lines = view.editor.getValue().split("\n");
-		const at = lines.findIndex((l) => /^#{1,6}\s/.test(l) && l.replace(/^#+\s*/, "").toLowerCase().includes(name));
-		if (at < 0) return "";
-		const level = /^#+/.exec(lines[at])?.[0].length ?? 1;
-		const out: string[] = [];
-		for (const l of lines.slice(at + 1)) {
-			const h = /^(#{1,6})\s/.exec(l);
-			if (h && h[1].length <= level) break;
-			out.push(l);
-		}
-		return out.join("\n").trim();
+			.filter((v): v is MarkdownView => v instanceof MarkdownView && !!v.file && v.file !== not);
+		const time = (v: MarkdownView) => (v.leaf as unknown as { activeTime?: number }).activeTime ?? 0;
+		return views.sort((a, b) => time(b) - time(a))[0] ?? null;
+	}
+
+	/** Simple: what you wrote about a thing, for AI. The part under its heading in the note you last wrote in. */
+	private writingAbout(it: Item): string {
+		const view = this.lastNote(it.topic.file);
+		return view ? sectionUnder(view.editor.getValue(), this.headingName(it)) : "";
+	}
+
+	/**
+	 * Puts a heading for the next thing with no heading yet into the note, on its own line at the cursor,
+	 * with the cursor under it. Guided: puts the next question in instead. False when every one has one.
+	 */
+	async headingForNext(view: MarkdownView): Promise<boolean> {
+		if (!this.simple) return this.writeNext();
+		const editor = view.editor;
+		const next = this.items.find((i) => !i.grade && headingLine(editor.getValue().split("\n"), this.headingName(i)) < 0);
+		if (!next) return false;
+		const cur = editor.getCursor();
+		const line = editor.getLine(cur.line);
+		// An empty line: the heading goes on it. Else on a new line after this one, with a blank line between.
+		const from = line.trim() ? { line: cur.line, ch: line.length } : { line: cur.line, ch: 0 };
+		const head = `${line.trim() ? "\n\n" : ""}## ${this.headingName(next)}\n`;
+		editor.replaceRange(head, from, { line: cur.line, ch: line.length });
+		editor.setCursor(editor.offsetToPos(editor.posToOffset(from) + head.length));
+		editor.focus();
+		return true;
 	}
 
 	private drawIdle() {
@@ -376,7 +394,7 @@ export class SessionView extends ItemView {
 	private async check(it: Item) {
 		if (it.grade) return;
 		for (const o of this.items) o.open = false;
-		it.answer = this.simple ? await this.writingAbout(it.topic) : it.file ? answerRegion(await liveText(this.app, it.file), it.marker) : "";
+		it.answer = this.simple ? this.writingAbout(it) : it.file ? answerRegion(await liveText(this.app, it.file), it.marker) : "";
 		it.noteText = it.topic.file ? await this.app.vault.cachedRead(it.topic.file) : it.topic.obsi ? itemText(it.topic.obsi) : "";
 		it.ai = it.answer ? this.plugin.ai.kept(it.prompt.text, it.noteText, it.answer) : null;
 		it.open = true;
