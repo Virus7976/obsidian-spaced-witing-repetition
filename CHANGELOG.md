@@ -1,5 +1,14 @@
 # What's new
 
+## 0.3.0 (6 Dec 2026)
+
+**Shares reviews with the Obsi apps, and tags show as pills.**
+
+- A word you check here now counts as reviewed in your Obsi apps too. A word you review in an app does not come up here too soon.
+- Spaced Writing writes only its own file in each app's Sync folder. The apps read it like a file from another device. The apps' own files never change.
+- Choose in **Settings → Obsi apps → Share reviews with the apps**: Both ways, Read only, or Off.
+- More than one tag: notes with any of them count. Tags and folders show as pills in **Settings → Topics**, and the box suggests tags and folders you already have as you type.
+
 ## 0.2.2 (6 Dec 2026)
 
 **Easy to add things to write about.**

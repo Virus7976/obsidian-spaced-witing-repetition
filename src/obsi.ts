@@ -2,6 +2,7 @@
 // The apps keep one vocabulary for every app and device in the vault, in Obsi/<App>/Sync/vocabulary-<device>.json.
 // Cards you write on a computer are in Obsi/Cards.md. This file only reads them, never writes.
 // No Obsidian parts, so it can be tested on its own.
+import type { CardState } from "./fsrs";
 
 export type ObsiKind = "word" | "card" | "quote";
 
@@ -19,6 +20,30 @@ export interface ObsiItem {
 	source: string;
 	/** You marked it Known in the app. */
 	known: boolean;
+	/** The whole word as the apps keep it, newest copy. Only for words from the sync files. */
+	data?: Record<string, unknown>;
+	/** Its schedule in the apps' Review, when it has one. */
+	card?: AppCard;
+}
+
+/** A word's place in the apps' Review (ReviewCard in the apps). Every field may be missing. */
+export interface AppCard {
+	id?: string;
+	due?: number;
+	/** How many times you knew it. */
+	step?: number;
+	dropped?: boolean;
+	/** FSRS. 0: not set yet. */
+	stability?: number;
+	difficulty?: number;
+	lastAt?: number;
+	/** 0 new, 1 learning, 2 review, 3 learning it again. */
+	state?: number;
+	learnStep?: number;
+	lapses?: number;
+	firstAt?: number;
+	buriedUntil?: number;
+	chosen?: boolean;
 }
 
 /** A sync file path, like "Obsi/ObsiRead/Sync/vocabulary-20409300.json". */
@@ -40,6 +65,8 @@ interface RawWord {
 	kind?: unknown;
 	at?: unknown;
 	addedAt?: unknown;
+	card?: unknown;
+	knewIt?: unknown;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
@@ -83,7 +110,8 @@ export function parseSync(texts: string[]): ObsiItem[] {
 		if (!w || w.gone === true) continue;
 		const word = str(w.word);
 		if (!word) continue;
-		out.push({ id: "obsi:" + key, kind: kindOf(w.kind), word, meaning: str(w.meaning), context: str(w.context), source: str(w.source), known: w.status === "mastered" });
+		const card = w.card && typeof w.card === "object" ? (w.card as AppCard) : undefined;
+		out.push({ id: "obsi:" + key, kind: kindOf(w.kind), word, meaning: str(w.meaning), context: str(w.context), source: str(w.source), known: w.status === "mastered", data: { ...(w as Record<string, unknown>) }, card });
 	}
 	return out;
 }
@@ -175,4 +203,68 @@ export function itemText(o: ObsiItem): string {
 /** The name shown for an item: the word, or the start of a long quote. */
 export function itemTitle(o: ObsiItem): string {
 	return o.word.length > 80 ? o.word.slice(0, 77).trimEnd() + "…" : o.word;
+}
+
+/** The id the apps use for a word in Review: "vocab:" and the word in lower case. */
+export function appCardId(o: ObsiItem): string {
+	return "vocab:" + o.word.toLowerCase();
+}
+
+/**
+ * The apps' schedule as one of ours. Null when the apps have not reviewed it yet.
+ * An older card with no FSRS memory keeps only its due date.
+ */
+export function fromAppCard(c: AppCard | undefined, now: number): CardState | null {
+	const last = num(c?.lastAt);
+	if (!c || !last || c.dropped) return null;
+	const stability = num(c.stability);
+	return {
+		stability,
+		difficulty: stability > 0 ? num(c.difficulty) || 5 : 0,
+		due: num(c.due) || now,
+		last,
+		reps: Math.max(1, num(c.step)),
+		lapses: num(c.lapses),
+		recent: [],
+	};
+}
+
+/** The word as the apps keep it, after you checked it here: its Review card moved on, and changed now. */
+export function reviewedWord(o: ObsiItem, s: CardState, right: boolean, now: number): Record<string, unknown> {
+	const old = o.card ?? {};
+	const card: AppCard = {
+		...old,
+		id: appCardId(o),
+		due: s.due,
+		step: num(old.step) + (right ? 1 : 0),
+		dropped: false,
+		stability: s.stability,
+		difficulty: s.difficulty,
+		lastAt: now,
+		// The apps' "review" or "learning it again". Our gaps are whole days, so no learning steps.
+		state: right ? 2 : num(old.state) >= 2 ? 3 : 1,
+		learnStep: 0,
+		lapses: s.lapses,
+		firstAt: num(old.firstAt) || now,
+		chosen: true,
+	};
+	const data = { ...(o.data ?? { word: o.word }) };
+	if (right) data.knewIt = num(data.knewIt) + 1;
+	return { ...data, card, at: now };
+}
+
+/**
+ * This plugin's own sync file, with one word put in or changed. The apps read it like another device's
+ * file: per word the newest change wins. Only words checked here are in it.
+ */
+export function ownSyncFile(existing: string | null, device: string, word: Record<string, unknown>, now: number): string {
+	let file: { v: number; device: string; name: string; at: number; items: Record<string, { at: number; data: unknown }>; gone: Record<string, number> };
+	try {
+		const j = JSON.parse(existing ?? "") as typeof file;
+		file = { v: 1, device, name: "Spaced Writing", at: now, items: j.items && typeof j.items === "object" ? j.items : {}, gone: {} };
+	} catch {
+		file = { v: 1, device, name: "Spaced Writing", at: now, items: {}, gone: {} };
+	}
+	file.items[str(word.word).toLowerCase()] = { at: now, data: word };
+	return JSON.stringify(file);
 }

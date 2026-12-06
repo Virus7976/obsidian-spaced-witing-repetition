@@ -1,10 +1,11 @@
-import { Notice, PluginSettingTab, type App, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
+import { normalizePath, Notice, PluginSettingTab, TFolder, getAllTags, type App, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import { applySuggested, keyText, SUGGESTED } from "./keys";
 import { KINDS } from "./prompts";
-import { PROVIDERS } from "./settings";
+import { cleanTags, PROVIDERS } from "./settings";
+import { pillRow } from "./pills";
 import { plural } from "./text";
-import { inFolders, topicFiles } from "./vaultParts";
+import { inFolders } from "./vaultParts";
 
 type Obj = Record<string, unknown>;
 
@@ -28,6 +29,12 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 		o[parts[parts.length - 1]] = value;
 		await this.plugin.saveNow();
 		this.plugin.settingChanged(key);
+	}
+
+	private async setTags(tags: string[]) {
+		this.plugin.settings.tags = cleanTags(tags);
+		await this.plugin.saveNow();
+		this.plugin.settingChanged("tags");
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
@@ -65,33 +72,49 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 						type: "page",
 						name: "Topics",
 						desc: "Which notes you write about, and how many at a time.",
-						displayValue: () => `#${this.plugin.tagName()}${s.folders.length ? " + " + plural(s.folders.length, "folder") : ""} · ${plural(s.sessionSize, "topic")} a session`,
+						displayValue: () => `${s.tags.map((t) => "#" + t).join(" ")}${s.folders.length ? " + " + plural(s.folders.length, "folder") : ""} · ${plural(s.sessionSize, "topic")} a session`,
 						items: [
 							{
 								type: "group",
 								items: [
 									{
-										name: "Topic tag",
-										desc: "Notes with this tag are topics. A tag inside it counts too, like #write/history.",
-										control: {
-											type: "text",
-											key: "tag",
-											placeholder: "write",
-											validate: (v: string) => (v.trim().replace(/^#+/, "") && !/\s/.test(v.trim()) ? undefined : "One word, with no spaces."),
-										},
+										name: "Tags",
+										desc: "Notes with any of these tags are topics. A tag inside one counts too, like #write/history. A note you add gets the first one.",
+										render: (setting) =>
+											pillRow(this.app, setting, {
+												values: () => s.tags,
+												label: (t) => "#" + t,
+												placeholder: "Add a tag",
+												suggest: (q) => vaultTags(this.app, q),
+												clean: (t) => {
+													const x = t.trim().replace(/^#+/, "").toLowerCase();
+													return x && !/\s/.test(x) ? x : null;
+												},
+												add: (t) => this.setTags([...s.tags, t]),
+												// The last tag cannot go: with no tag, nothing would mark a topic.
+												remove: (t) => (s.tags.length > 1 ? this.setTags(s.tags.filter((x) => x !== t)) : void new Notice("Keep at least one tag.")),
+											}),
+									},
+									{
+										name: "Folders",
+										desc: "Every note in these folders is a topic.",
+										render: (setting) =>
+											pillRow(this.app, setting, {
+												values: () => s.folders,
+												icon: "folder",
+												placeholder: "Add a folder",
+												suggest: (q) => vaultFolders(this.plugin, q),
+												clean: (f) => {
+													const path = normalizePath(f.trim());
+													if (this.app.vault.getAbstractFileByPath(path) instanceof TFolder) return path;
+													new Notice(`There is no folder "${path}".`);
+													return null;
+												},
+												add: (f) => this.plugin.addFolder(f, false),
+												remove: (f) => this.plugin.removeFolder(f, false),
+											}),
 									},
 								],
-							},
-							{
-								type: "list",
-								heading: "Folders",
-								emptyState: "No folders yet. Every note in a folder you add is a topic.",
-								addItem: { name: "Add a folder", action: () => this.plugin.openAdd(true) },
-								onDelete: (i: number) => void this.plugin.removeFolder(s.folders[i]),
-								items: s.folders.map((f) => ({
-									name: f,
-									desc: plural(topicFiles(this.app, s).filter((t) => inFolders(t.path, [f])).length, "note"),
-								})),
 							},
 							{
 								type: "group",
@@ -226,6 +249,11 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									slider("A session", "How many words, cards and quotes come in each session, after your topic notes. 0: none.", "obsiPerSession", 0, 10),
 									{ ...toggle("Words", `${plural(obsiCount("word"), "word")} from the apps' vocabulary. You write with the word, not only say what it means.`, "obsiWords"), visible: () => obsiCount("word") > 0 },
 									{ ...toggle("Cards and quotes", `${plural(obsiCount("card") + obsiCount("quote"), "card")} and quotes, from the apps and ${this.plugin.obsiFolder || "Obsi"}/Cards.md.`, "obsiCards"), visible: () => obsiCount("card") + obsiCount("quote") > 0 },
+									{
+										name: "Share reviews with the apps",
+										desc: "Both ways: a word you check here counts as reviewed in the apps too, and a word you review in an app is not asked here too soon. Spaced Writing writes only its own file in each app's Sync folder. Read only: it uses the apps' schedule and writes nothing.",
+										control: { type: "dropdown", key: "obsiSync", options: { both: "Both ways", read: "Read only", off: "Off" } },
+									},
 									toggle("Words you know", "Also words marked Known in the apps.", "obsiKnown"),
 									{ name: "Read them again", desc: "The apps' files are read when they change. This reads them now.", action: () => void this.plugin.loadObsi() },
 								],
@@ -276,4 +304,32 @@ export function aiLabel(plugin: SpacedWritingPlugin): string {
 	const a = plugin.settings.ai;
 	if (a.provider === "local" || a.provider === "network") return `${a.model} in ${a.app || "a model app"}`;
 	return `${a.model} on ${a.app || PROVIDERS[a.provider].name}`;
+}
+
+/** The tags in the vault that have the typed text in them, the most used first. No "#". */
+export function vaultTags(app: App, query: string): string[] {
+	const counts = new Map<string, number>();
+	for (const f of app.vault.getMarkdownFiles()) {
+		const cache = app.metadataCache.getFileCache(f);
+		if (!cache) continue;
+		for (const t of new Set((getAllTags(cache) ?? []).map((x) => x.slice(1).toLowerCase()))) counts.set(t, (counts.get(t) ?? 0) + 1);
+	}
+	const q = query.replace(/^#+/, "").toLowerCase();
+	return [...counts.entries()]
+		.filter(([t]) => t.includes(q))
+		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+		.map(([t]) => t);
+}
+
+/** The folders with notes in them that have the typed text in their path. Not the Obsi apps' folder. */
+export function vaultFolders(plugin: SpacedWritingPlugin, query: string): string[] {
+	const q = query.toLowerCase();
+	const skip = [plugin.obsiFolder, plugin.settings.saveFolder].filter((f) => f.trim());
+	const notes = plugin.app.vault.getMarkdownFiles();
+	return plugin.app.vault
+		.getAllLoadedFiles()
+		.filter((f): f is TFolder => f instanceof TFolder && !f.isRoot() && !f.path.startsWith(".") && f.path.toLowerCase().includes(q))
+		.filter((f) => !skip.includes(f.path) && !inFolders(f.path, skip) && notes.some((n) => inFolders(n.path, [f.path])))
+		.map((f) => f.path)
+		.sort((a, b) => a.localeCompare(b));
 }

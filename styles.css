@@ -162,3 +162,10 @@ a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-pick-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .sw-pick-flair { float: right; display: inline-flex; align-items: center; gap: 2px; color: var(--text-faint); }
 .sw-pick-flair svg { width: 14px; height: 14px; }
+
+/* Pills in Settings, like tags in Properties */
+.sw-pill-setting .setting-item-control { flex: 1 1 50%; min-width: 0; }
+.sw-pills { width: 100%; }
+.sw-pills .multi-select-input, .sw-pills .multi-select-input:focus, .sw-pills .multi-select-input:hover { flex: 1; min-width: 8em; border: none; background: none; box-shadow: none; padding-inline: 4px; height: auto; }
+.sw-pill-icon { display: inline-flex; margin-inline-end: 4px; vertical-align: -2px; }
+.sw-pill-icon svg { width: 12px; height: 12px; }

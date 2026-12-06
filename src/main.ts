@@ -1,13 +1,13 @@
 import { MarkdownView, Notice, Platform, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
-import { counts, DAY, daysLabel, newCard, nextDue, pickSession, review, type Grade, type QueueItem } from "./fsrs";
-import { itemTitle, mergeItems, obsiRoot, parseCards, parseSync, SYNC_FILE, type ObsiItem } from "./obsi";
+import { counts, DAY, daysLabel, newCard, nextDue, pickSession, review, type CardState, type Grade, type QueueItem } from "./fsrs";
+import { fromAppCard, itemTitle, mergeItems, obsiRoot, ownSyncFile, parseCards, parseSync, reviewedWord, SYNC_FILE, type ObsiItem } from "./obsi";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
 import { plural } from "./text";
-import { hasTag, inFolders, tagOf, toggleTopic, topicFiles } from "./vaultParts";
+import { hasAnyTag, inFolders, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { keysFor, keyText, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
@@ -96,7 +96,7 @@ export default class SpacedWritingPlugin extends Plugin {
 				}
 				// A note in an added folder: the folder decides, so there is nothing to change here.
 				if (!(file instanceof TFile) || file.extension !== "md" || inFolders(file.path, this.settings.folders)) return;
-				const on = hasTag(this.app, file, this.settings.tag);
+				const on = hasAnyTag(this.app, file, this.settings.tags);
 				menu.addItem((i) =>
 					i
 						.setTitle(on ? "Stop writing about this" : "Write about this later")
@@ -182,6 +182,7 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** A setting changed in Settings. */
 	settingChanged(key: string) {
+		if (key === "obsiSync") this.takeAppSchedules();
 		if (key === "statusBar") {
 			if (this.settings.statusBar && !Platform.isMobile) this.makeStatus();
 			else this.removeStatus();
@@ -191,7 +192,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	tagName(): string {
-		return tagOf(this.settings.tag).slice(1);
+		return tagOf(this.settings.tags[0] ?? "write").slice(1);
 	}
 
 	/** Reads the Obsi apps' vocabulary and Cards.md. Only reads: never writes to them. */
@@ -203,6 +204,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		const texts = await Promise.all(files.map((f) => this.app.vault.cachedRead(f).catch(() => "")));
 		const cards = cardsFile instanceof TFile ? parseCards(await this.app.vault.cachedRead(cardsFile)) : [];
 		this.obsiAll = mergeItems(parseSync(texts), cards);
+		this.syncFolders = [...new Set(files.map((f) => f.parent?.path ?? "").filter(Boolean))];
+		this.takeAppSchedules();
 		this.updateStatus();
 		this.settingTab.update();
 		for (const v of this.views()) v.refresh();
@@ -294,43 +297,97 @@ export default class SpacedWritingPlugin extends Plugin {
 		v.start([this.turnFor({ id: file.path, title: file.basename, file, obsi: null }, notes)]);
 	}
 
+	/** The Sync folders of the Obsi apps in this vault, like "Obsi/ObsiRead/Sync". */
+	private syncFolders: string[] = [];
+
+	/**
+	 * Uses the apps' schedule for a word when the apps reviewed it after this plugin did. So a word you
+	 * practised in an app does not come up here too soon, and the other way round.
+	 */
+	private takeAppSchedules() {
+		if (this.settings.obsiSync === "off") return;
+		const now = Date.now();
+		let changed = false;
+		for (const o of this.obsiAll) {
+			const theirs = fromAppCard(o.card, now);
+			const mine = this.data.cards[o.id];
+			if (!theirs || (mine && mine.last >= theirs.last)) continue;
+			this.data.cards[o.id] = { ...theirs, recent: mine?.recent ?? [] };
+			changed = true;
+		}
+		if (changed) this.saveSoon();
+	}
+
+	/** This device's name in the apps' sync files. Made once, kept on this device only. */
+	private syncDevice(): string {
+		const key = "spaced-writing-device";
+		let id = this.app.loadLocalStorage(key) as string | null;
+		if (!id) {
+			id = "sw" + Math.random().toString(36).slice(2, 8);
+			this.app.saveLocalStorage(key, id);
+		}
+		return id;
+	}
+
+	/**
+	 * Tells the apps you checked a word: it goes into this plugin's own file in each app's Sync folder.
+	 * The apps' own files are never changed. Each app reads it like a file from another device.
+	 */
+	private async tellApps(o: ObsiItem, s: CardState, right: boolean, now: number) {
+		const word = reviewedWord(o, s, right, now);
+		o.data = word;
+		o.card = word.card as ObsiItem["card"];
+		const device = this.syncDevice();
+		for (const dir of this.syncFolders) {
+			const path = `${dir}/vocabulary-${device}.json`;
+			try {
+				const f = this.app.vault.getAbstractFileByPath(path);
+				if (f instanceof TFile) await this.app.vault.process(f, (old) => ownSyncFile(old, device, word, now));
+				else await this.app.vault.create(path, ownSyncFile(null, device, word, now));
+			} catch (e) {
+				console.error("Spaced Writing: could not write", path, e);
+			}
+		}
+	}
+
 	/** Opens the search to pick a note or a folder to write about. */
 	openAdd(foldersOnly = false) {
 		new AddNoteModal(this, foldersOnly).open();
 	}
 
 	/** Every note in this folder becomes a topic. */
-	async addFolder(path: string) {
+	async addFolder(path: string, tell = true) {
 		if (!this.settings.folders.includes(path)) this.settings.folders.push(path);
 		await this.saveNow();
 		const n = topicFiles(this.app, this.settings).filter((f) => inFolders(f.path, [path])).length;
-		new Notice(`Writing about ${plural(n, "note")} in "${path}".`);
-		this.foldersChanged();
+		if (tell) new Notice(`Writing about ${plural(n, "note")} in "${path}".`);
+		this.foldersChanged(tell);
 	}
 
-	async removeFolder(path: string) {
+	async removeFolder(path: string, tell = true) {
 		this.settings.folders = this.settings.folders.filter((f) => f !== path);
 		await this.saveNow();
-		new Notice(`Not writing about "${path}" now. Progress is kept.`);
-		this.foldersChanged();
+		if (tell) new Notice(`Not writing about "${path}" now. Progress is kept.`);
+		this.foldersChanged(tell);
 	}
 
-	private foldersChanged() {
+	/** Settings draws again only when the change came from outside it. */
+	private foldersChanged(redrawSettings: boolean) {
 		this.updateStatus();
 		for (const v of this.views()) v.refresh();
-		this.settingTab.update();
+		if (redrawSettings) this.settingTab.update();
 	}
 
 	/** Makes a note a topic. Nothing happens when it already is one. */
 	async addTopic(file: TFile) {
-		if (!hasTag(this.app, file, this.settings.tag)) await this.toggle(file);
+		if (!hasAnyTag(this.app, file, this.settings.tags)) await this.toggle(file);
 	}
 
 	private async toggle(file: TFile) {
-		const added = await toggleTopic(this.app, file, this.settings.tag);
+		const added = await toggleTopic(this.app, file, this.tagName());
 		// The tag may also be in the note's text, which only the note's own text can change.
 		window.setTimeout(() => {
-			const still = hasTag(this.app, file, this.settings.tag);
+			const still = hasAnyTag(this.app, file, this.settings.tags);
 			if (added) new Notice(`"${file.basename}" is a topic now.`);
 			else if (still) new Notice(`"${file.basename}" still has #${this.tagName()} in its text. Remove it there to stop.`);
 			else new Notice(`"${file.basename}" is not a topic now. Its progress is kept.`);
@@ -346,6 +403,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		const next = review(card, g, now, this.settings.retention / 100, this.settings.maxDays);
 		next.recent = remember(card.recent, kind);
 		this.data.cards[id] = next;
+		const word = this.obsiAll.find((o) => o.id === id);
+		if (word?.data && this.settings.obsiSync === "both") void this.tellApps(word, next, g >= 3, now);
 		this.saveSoon();
 		this.updateStatus();
 		return Math.round((next.due - now) / DAY);

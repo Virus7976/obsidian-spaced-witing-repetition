@@ -23,10 +23,13 @@ export type WriteIn = "open" | "day" | "topic";
 /** Simple: a plain list of things, you write in your own note. Guided: a question for each, put in your note. */
 export type Style = "simple" | "guided";
 
+/** Both: a word you check here counts in the apps too. Read: use the apps' schedule, write nothing. */
+export type ObsiSync = "both" | "read" | "off";
+
 export interface Settings {
 	style: Style;
-	/** Notes with this tag are topics. No "#". */
-	tag: string;
+	/** Notes with any of these tags are topics. No "#". The first one is put on a note you add. */
+	tags: string[];
 	/** Every note in these folders is a topic too. */
 	folders: string[];
 	/** Topics in one session. */
@@ -56,12 +59,14 @@ export interface Settings {
 	obsiCards: boolean;
 	/** Also words marked Known in the apps. */
 	obsiKnown: boolean;
+	/** Share word reviews with the apps: both ways, only read theirs, or not at all. */
+	obsiSync: ObsiSync;
 	ai: AiSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
 	style: "simple",
-	tag: "write",
+	tags: ["write"],
 	folders: [],
 	sessionSize: 3,
 	kinds: Object.fromEntries(KINDS.map((k) => [k.id, true])),
@@ -79,6 +84,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	obsiWords: true,
 	obsiCards: true,
 	obsiKnown: false,
+	obsiSync: "both",
 	ai: {
 		on: false,
 		provider: "openrouter",
@@ -153,6 +159,9 @@ export function mergeData(raw: unknown): PluginData {
 			...s,
 			// 0.1 had only the guided way. A new install, and every old one, starts simple.
 			style: s.style === "guided" ? "guided" : "simple",
+			// 0.2: one tag, "tag". Now a list.
+			tags: cleanTags(Array.isArray(s.tags) ? s.tags : [(s as { tag?: unknown }).tag ?? "write"]),
+			obsiSync: s.obsiSync === "read" || s.obsiSync === "off" ? s.obsiSync : "both",
 			folders: Array.isArray(s.folders) ? s.folders.filter((f): f is string => typeof f === "string" && !!f.trim()) : [],
 			kinds: { ...DEFAULT_SETTINGS.kinds, ...(s.kinds ?? {}) },
 			// 0.1: "saveTo" was where answers were saved. Now you write in the note itself.
@@ -164,4 +173,11 @@ export function mergeData(raw: unknown): PluginData {
 		seenVersion: d.seenVersion ?? "",
 		welcomed: d.welcomed ?? false,
 	};
+}
+
+/** Tags with no "#", no spaces, no doubles, in lower case. At least "write". */
+export function cleanTags(list: unknown[]): string[] {
+	const out = list.map((t) => (typeof t === "string" ? t.trim().replace(/^#+/, "").toLowerCase() : "")).filter((t) => t && !/\s/.test(t));
+	const unique = [...new Set(out)];
+	return unique.length ? unique : ["write"];
 }

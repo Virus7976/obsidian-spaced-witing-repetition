@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { counts, DAY, intervalDays, newCard, pickSession, preview, review, shortDays, daysLabel } from "../src/fsrs";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, headingLine, noteBody, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
-import { itemText, mergeItems, obsiRoot, parseCards, parseSync, SYNC_FILE } from "../src/obsi";
+import { fromAppCard, itemText, mergeItems, obsiRoot, ownSyncFile, parseCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, rankModels } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
@@ -161,7 +161,9 @@ test("AI: a key never goes over plain http to another computer", () => {
 
 test("settings: old or broken data still loads", () => {
 	const d = mergeData({ settings: { tag: "learn", kinds: { child: false }, ai: { provider: "nope" } } });
-	assert.equal(d.settings.tag, "learn");
+	assert.deepEqual(d.settings.tags, ["learn"]);
+	assert.deepEqual(mergeData({ settings: { tags: ["#Write", "write", "two words", "idea"] } }).settings.tags, ["write", "idea"]);
+	assert.deepEqual(mergeData({ settings: { tags: [] } }).settings.tags, ["write"]);
 	assert.equal(d.settings.kinds.child, false);
 	assert.equal(d.settings.kinds.explain, true);
 	assert.equal(d.settings.ai.provider, "openrouter");
@@ -231,4 +233,34 @@ test("folders: a note in an added folder is a topic, at any depth", () => {
 	assert.equal(inFolders("Notebook/x.md", ["Notes"]), false);
 	assert.equal(inFolders("x.md", ["/"]), false);
 	assert.deepEqual(mergeData({ settings: { folders: ["A", 3, " "] } }).settings.folders, ["A"]);
+});
+
+test("Obsi sync: the apps' schedule comes in, a checked word goes out", () => {
+	const sync = JSON.stringify({ v: 1, device: "phone", at: 1, items: { ephemeral: { at: 50, data: { word: "ephemeral", status: "learning", meaning: "short", at: 50, knewIt: 2, card: { id: "vocab:ephemeral", due: 5000, step: 2, stability: 4, difficulty: 6, lastAt: 40, state: 2, lapses: 1 } } } }, gone: {} });
+	const [w] = parseSync([sync]);
+	assert.equal(w.card?.stability, 4);
+	const theirs = fromAppCard(w.card, 100);
+	assert.deepEqual(theirs, { stability: 4, difficulty: 6, due: 5000, last: 40, reps: 2, lapses: 1, recent: [] });
+	assert.equal(fromAppCard(undefined, 1), null);
+	assert.equal(fromAppCard({ lastAt: 5, dropped: true }, 1), null);
+
+	const after = reviewedWord(w, { stability: 9, difficulty: 5.5, due: 9000, last: 200, reps: 3, lapses: 1, recent: [] }, true, 200);
+	const card = after.card as Record<string, unknown>;
+	assert.equal(after.at, 200);
+	assert.equal(after.knewIt, 3);
+	assert.equal(after.meaning, "short");
+	assert.equal(card.step, 3);
+	assert.equal(card.due, 9000);
+	assert.equal(card.lastAt, 200);
+	assert.equal(card.state, 2);
+	assert.equal(card.chosen, true);
+
+	// Our own file: other words stay, this one is put in, and the apps read it as newest.
+	const file1 = ownSyncFile(null, "swabc", after, 200);
+	const file2 = ownSyncFile(file1, "swabc", { ...after, word: "laconic" }, 300);
+	const j = JSON.parse(file2) as { device: string; items: Record<string, { at: number }> };
+	assert.equal(j.device, "swabc");
+	assert.deepEqual(Object.keys(j.items).sort(), ["ephemeral", "laconic"]);
+	const merged = parseSync([sync, file2]);
+	assert.equal(merged.find((m) => m.word === "ephemeral")?.card?.lastAt, 200);
 });

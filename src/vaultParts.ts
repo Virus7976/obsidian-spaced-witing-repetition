@@ -20,6 +20,11 @@ export function hasTag(app: App, file: TFile, tag: string): boolean {
 	});
 }
 
+/** Does this note carry any of these tags? */
+export function hasAnyTag(app: App, file: TFile, tags: string[]): boolean {
+	return tags.some((t) => tagOf(t) !== "#" && hasTag(app, file, t));
+}
+
 /** Is the note inside one of these folders, at any depth? */
 export function inFolders(path: string, folders: string[]): boolean {
 	return folders.some((f) => {
@@ -35,7 +40,7 @@ export function inFolders(path: string, folders: string[]): boolean {
 export function isTopic(app: App, s: Settings, file: TFile): boolean {
 	if (file.extension !== "md" || file.path.endsWith(".excalidraw.md")) return false;
 	if (s.saveFolder.trim() && inFolders(file.path, [s.saveFolder])) return false;
-	return inFolders(file.path, s.folders) || (tagOf(s.tag) !== "#" && hasTag(app, file, s.tag));
+	return inFolders(file.path, s.folders) || hasAnyTag(app, file, s.tags);
 }
 
 /** Every topic note. */
