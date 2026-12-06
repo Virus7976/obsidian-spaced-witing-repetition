@@ -155,8 +155,7 @@ export class SessionView extends ItemView {
 		this.bodyEl.empty();
 		if (!this.items.length) return this.drawIdle();
 		const left = this.items.filter((i) => !i.grade).length;
-		const top = this.headEl.createDiv({ cls: "sw-panel-top" });
-		top.createDiv({ cls: "sw-panel-title", text: "Writing" });
+		const top = this.drawTop();
 		if (this.simple) {
 			this.drawListMenu(top);
 			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? "Write about these in your note. Then click one to check it." : "Done" });
@@ -170,6 +169,16 @@ export class SessionView extends ItemView {
 			this.items.forEach((it, n) => this.drawItem(it, n));
 		}
 		if (!left) this.drawDone();
+	}
+
+	/** The title row, with a + button to add a card. */
+	private drawTop(): HTMLElement {
+		const top = this.headEl.createDiv({ cls: "sw-panel-top" });
+		top.createDiv({ cls: "sw-panel-title", text: "Writing" });
+		const add = top.createEl("button", { cls: "clickable-icon sw-add-card-btn", attr: { type: "button", "aria-label": "Add a card" } });
+		setIcon(add, "plus");
+		add.addEventListener("click", () => this.plugin.openAddCard());
+		return top;
 	}
 
 	private get simple(): boolean {
@@ -317,7 +326,7 @@ export class SessionView extends ItemView {
 
 	private drawIdle() {
 		const { due, fresh, total } = this.plugin.counts();
-		this.headEl.createDiv({ cls: "sw-panel-title", text: "Writing" });
+		this.drawTop();
 		const el = this.bodyEl;
 		if (!total) {
 			el.createEl("p", { cls: "sw-lead", text: "Nothing to write about yet." });

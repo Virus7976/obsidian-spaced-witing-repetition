@@ -189,3 +189,15 @@ a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-add-card-flair { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .is-mobile .sw-add-card-sug { min-height: 44px; align-items: center; }
 .is-mobile .sw-add-card textarea, .is-mobile .sw-add-card input { font-size: 16px; }
+
+/* Add a card: the three kinds as plain buttons, the active one filled */
+.sw-kinds { display: flex; gap: var(--size-4-1); margin-bottom: var(--size-4-2); }
+.sw-kind { flex: 1; }
+.sw-kind.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.sw-kind-help { margin-bottom: var(--size-4-2); }
+.sw-add-card-done { color: var(--text-success); font-size: var(--font-ui-small); min-height: 1.4em; }
+.sw-add-card-done:empty { display: none; }
+.sw-add-card-actions { border-top: none; }
+button.sw-add-card-btn { width: auto; height: auto; padding: 2px 4px; color: var(--text-muted); }
+.is-mobile .sw-kind { min-height: 44px; }
+.is-mobile button.sw-add-card-btn { min-height: 36px; padding-inline: 8px; }

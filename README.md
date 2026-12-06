@@ -52,7 +52,7 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Check what I wrote | Opens the next one to check. |
 | Write about this note | Only the open note, due or not. |
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
-| Add a card | One window for a word, a card (front and back) or a quote. Words get suggestions as you type, so a typo still finds them. |
+| Add a card | One window for a word, a card (front and back) or a quote. Words get suggestions as you type, so a typo still finds them. Also the **+** at the top of the side bar, the ribbon icon, and **Add as a card** when you right-click selected text. |
 
 Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check and **Alt+N** to add a card. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
 

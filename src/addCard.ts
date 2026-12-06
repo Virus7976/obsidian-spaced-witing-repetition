@@ -4,7 +4,20 @@ import { Modal, Notice, requestUrl, Setting, type TextAreaComponent, type TextCo
 import type SpacedWritingPlugin from "./main";
 import { firstMeaning, looseMatch } from "./cards";
 
-type Kind = "word" | "card" | "quote";
+export type Kind = "word" | "card" | "quote";
+
+/** What to put in the boxes when the window opens, for example the text you selected. */
+export interface Start {
+	kind: Kind;
+	a?: string;
+	b?: string;
+}
+
+const KIND_HELP: Record<Kind, string> = {
+	word: "A word to learn, with what it means.",
+	card: "A question on the front, the answer on the back.",
+	quote: "Words to remember, and who said them.",
+};
 
 interface Suggestion {
 	word: string;
@@ -14,26 +27,28 @@ interface Suggestion {
 export class AddCardModal extends Modal {
 	private kind: Kind = "word";
 	private formEl!: HTMLElement;
+	private kindsEl!: HTMLElement;
+	/** The line under the form: where the last one went. */
+	private doneEl!: HTMLElement;
+	private start: Start | null;
 	private timer = 0;
 	/** Only the newest lookup may change the window. */
 	private ask = 0;
 
-	constructor(private plugin: SpacedWritingPlugin) {
+	constructor(
+		private plugin: SpacedWritingPlugin,
+		start?: Start,
+	) {
 		super(plugin.app);
+		this.start = start ?? null;
+		if (start) this.kind = start.kind;
 	}
 
 	onOpen() {
 		this.setTitle("Add a card");
 		this.modalEl.addClass("sw-add-card");
-		new Setting(this.contentEl).setName("Kind").addDropdown((d) =>
-			d
-				.addOptions({ word: "Word", card: "Card", quote: "Quote" })
-				.setValue(this.kind)
-				.onChange((v) => {
-					this.kind = v as Kind;
-					this.drawForm();
-				}),
-		);
+		// Three plain buttons, so every kind can be seen at once.
+		this.kindsEl = this.contentEl.createDiv({ cls: "sw-kinds", attr: { role: "group", "aria-label": "Kind" } });
 		this.formEl = this.contentEl.createDiv();
 		this.drawForm();
 	}
@@ -48,8 +63,21 @@ export class AddCardModal extends Modal {
 		// A new box each time, so no old key handler stays.
 		this.formEl.remove();
 		this.formEl = this.contentEl.createDiv();
+		this.kindsEl.empty();
+		for (const k of ["word", "card", "quote"] as Kind[]) {
+			const b = this.kindsEl.createEl("button", { cls: "sw-kind", text: k === "word" ? "Word" : k === "card" ? "Card" : "Quote", attr: { type: "button", "aria-pressed": String(k === this.kind) } });
+			b.toggleClass("is-active", k === this.kind);
+			b.addEventListener("click", () => {
+				if (this.kind === k) return;
+				this.kind = k;
+				this.start = null;
+				this.drawForm();
+			});
+		}
+		this.formEl.createDiv({ cls: "setting-item-description sw-kind-help", text: KIND_HELP[this.kind] });
 		if (this.kind === "word") this.drawWord();
 		else this.drawTwo();
+		this.doneEl = this.formEl.createDiv({ cls: "sw-add-card-done", attr: { "aria-live": "polite" } });
 	}
 
 	/** Card: front and back. Quote: the text and where it is from. */
@@ -65,6 +93,7 @@ export class AddCardModal extends Modal {
 				return;
 			}
 			if (await (card ? this.plugin.addCardLine(a, b) : this.plugin.addQuote(a, b))) {
+				this.done(`Added "${short(a)}" to ${this.plugin.cardsPath()}. Add another, or close.`);
 				one.setValue("");
 				two.setValue("");
 				one.inputEl.focus();
@@ -90,7 +119,11 @@ export class AddCardModal extends Modal {
 				two = t;
 				t.setPlaceholder("Socrates");
 			});
-		this.drawAdd(add, card ? "Saved to Cards.md as Front :: Back." : "Saved to Cards.md.");
+		this.drawAdd(add);
+		if (this.start) {
+			one.setValue(this.start.a ?? "");
+			two.setValue(this.start.b ?? "");
+		}
 		// Ctrl+Enter adds from any box.
 		this.formEl.addEventListener("keydown", (e) => {
 			if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -191,7 +224,9 @@ export class AddCardModal extends Modal {
 				new Notice("Write a word.");
 				return;
 			}
+			const where = this.plugin.wordsGoTo();
 			if (await this.plugin.addWord(w, meaning.getValue().trim())) {
+				this.done(`Added "${short(w)}" ${where}. Add another, or close.`);
 				word.setValue("");
 				meaning.setValue("");
 				list = [];
@@ -199,13 +234,22 @@ export class AddCardModal extends Modal {
 				word.inputEl.focus();
 			}
 		};
-		this.drawAdd(add, this.plugin.wordsGoTo());
+		this.drawAdd(add);
+		if (this.start?.a) {
+			word.setValue(this.start.a);
+			search(this.start.a);
+		}
 		window.setTimeout(() => word.inputEl.focus(), 0);
 	}
 
-	private drawAdd(add: () => Promise<void>, where: string) {
+	/** One line under the form, for the last thing added. */
+	private done(text: string) {
+		this.doneEl.setText(text);
+	}
+
+	private drawAdd(add: () => Promise<void>) {
 		new Setting(this.formEl)
-			.setDesc(where)
+			.setClass("sw-add-card-actions")
 			.addButton((b) =>
 				b
 					.setButtonText("Add")
@@ -214,6 +258,8 @@ export class AddCardModal extends Modal {
 			);
 	}
 }
+
+const short = (s: string) => (s.length > 40 ? s.slice(0, 39).trimEnd() + "…" : s);
 
 /** Spelling suggestions from Datamuse: "ephemral" gives "ephemeral". Empty when offline. */
 async function spelling(typed: string): Promise<string[]> {

@@ -1,5 +1,14 @@
 # What's new
 
+## 0.7.0 (6 Dec 2026)
+
+**Easy to find: Add a card is one click away.**
+
+- A **+** button at the top of the side bar opens **Add a card**. There is also an **Add a card** icon in the left ribbon.
+- Select text in a note, right-click, and pick **Add as a card**. A few words come in as a Word. Longer text comes in as a Quote, with the note's name as where it is from.
+- The window shows the three kinds as buttons (Word, Card, Quote), with one line that says what each is.
+- After you add one, a line in the window says where it went. The window stays open for the next one.
+
 ## 0.6.0 (6 Dec 2026)
 
 **Add a card from your computer.**

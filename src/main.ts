@@ -66,7 +66,21 @@ export default class SpacedWritingPlugin extends Plugin {
 				return true;
 			},
 		});
-		this.addCommand({ id: "add-card", name: "Add a card", callback: () => new AddCardModal(this).open() });
+		this.addCommand({ id: "add-card", name: "Add a card", callback: () => this.openAddCard() });
+		this.addRibbonIcon("square-plus", "Add a card", () => this.openAddCard());
+		// Right-click selected text: add it as a word (a few words) or a quote (more), filled in.
+		this.registerEvent(
+			this.app.workspace.on("editor-menu", (menu, editor, info) => {
+				const text = editor.getSelection().trim();
+				if (!text) return;
+				menu.addItem((i) =>
+					i
+						.setTitle("Add as a card")
+						.setIcon("square-plus")
+						.onClick(() => this.openAddCard(text, info.file?.basename ?? "")),
+				);
+			}),
+		);
 		this.addCommand({
 			id: "write-about-note",
 			name: "Write about this note",
@@ -469,12 +483,18 @@ export default class SpacedWritingPlugin extends Plugin {
 		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
 	}
 
+	/** The Add a card window. Selected text comes in as a word (up to 3 words) or a quote, with the note as its source. */
+	openAddCard(text = "", from = "") {
+		const words = text.split(/\s+/).filter(Boolean).length;
+		new AddCardModal(this, text ? (words <= 3 ? { kind: "word", a: text } : { kind: "quote", a: text, b: from }) : undefined).open();
+	}
+
 	/** Obsi/Cards.md: where new cards and quotes go. The apps read it too. */
-	private cardsPath(): string {
+	cardsPath(): string {
 		return `${this.obsiFolder || "Obsi"}/Cards.md`;
 	}
 
-	private async changeCards(change: (old: string) => string, what: string): Promise<boolean> {
+	private async changeCards(change: (old: string) => string): Promise<boolean> {
 		const path = this.cardsPath();
 		try {
 			const f = this.app.vault.getAbstractFileByPath(path);
@@ -487,22 +507,21 @@ export default class SpacedWritingPlugin extends Plugin {
 			new Notice(`Could not save to ${path}: ${e instanceof Error ? e.message : String(e)}`);
 			return false;
 		}
-		new Notice(`Added ${what}.`);
 		this.loadObsiSoon();
 		return true;
 	}
 
 	addCardLine(front: string, back: string): Promise<boolean> {
-		return this.changeCards((old) => appendCard(old, front, back), `"${front.length > 40 ? front.slice(0, 39) + "…" : front}"`);
+		return this.changeCards((old) => appendCard(old, front, back));
 	}
 
 	addQuote(quote: string, from: string): Promise<boolean> {
-		return this.changeCards((old) => appendQuote(old, quote, from), "the quote");
+		return this.changeCards((old) => appendQuote(old, quote, from));
 	}
 
 	/** Where a new word is saved, for the Add a card window. */
 	wordsGoTo(): string {
-		return this.syncFolders.length ? "Saved to your words, for every Obsi app." : `Saved to ${this.cardsPath()} as word :: meaning.`;
+		return this.syncFolders.length ? "to your words in the Obsi apps" : `to ${this.cardsPath()}`;
 	}
 
 	/**
@@ -520,7 +539,6 @@ export default class SpacedWritingPlugin extends Plugin {
 		const data = newWord(word, meaning, now);
 		const put = { [word.trim().toLowerCase()]: { at: now, data } };
 		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
-		new Notice(`Added "${word}".`);
 		// Its own file is not watched, so read again now.
 		await this.loadObsi();
 		return true;
