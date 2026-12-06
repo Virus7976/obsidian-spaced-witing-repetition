@@ -134,6 +134,7 @@ export class SessionView extends ItemView {
 			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? "Write about these in your note. Then click one to check it." : "Done" });
 			const list = this.bodyEl.createDiv({ cls: "sw-list" });
 			for (const it of this.items) this.drawThing(list, it);
+			if (left) this.drawAdd(this.bodyEl, false);
 		} else {
 			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? `${this.items.length - left} of ${this.items.length} done` : "Done" });
 			this.items.forEach((it, n) => this.drawItem(it, n));
@@ -237,7 +238,9 @@ export class SessionView extends ItemView {
 		this.headEl.createDiv({ cls: "sw-panel-title", text: "Writing" });
 		const el = this.bodyEl;
 		if (!total) {
-			el.createEl("p", { cls: "sw-muted", text: `Add #${this.plugin.tagName()} to a note to make it a topic. Or run "Add or remove this note as a topic" in it.` });
+			el.createEl("p", { cls: "sw-lead", text: "Nothing to write about yet." });
+			el.createEl("p", { cls: "sw-muted", text: `Pick a note or a whole folder. Or right-click one in the file list.` });
+			this.drawAdd(el, true);
 			return;
 		}
 		el.createEl("p", { cls: "sw-lead", text: due ? `${plural(due, "topic")} to write about.` : fresh ? "Nothing due. New topics are waiting." : "Nothing to write now." });
@@ -248,6 +251,15 @@ export class SessionView extends ItemView {
 			const next = this.plugin.nextDueLabel();
 			if (next) el.createEl("p", { cls: "sw-muted", text: `Next topic: ${next}.` });
 		}
+		this.drawAdd(el, false);
+	}
+
+	/** "Add a note or folder…": a big button when there is nothing yet, else a quiet link at the end. */
+	private drawAdd(el: HTMLElement, big: boolean) {
+		const b = el.createEl("button", { cls: big ? "mod-cta" : "sw-link-btn sw-add", attr: { type: "button" } });
+		if (!big) setIcon(b.createSpan({ cls: "sw-add-icon" }), "plus");
+		b.createSpan({ text: "Add a note or folder…" });
+		b.addEventListener("click", () => this.plugin.openAdd());
 	}
 
 	private drawDone() {

@@ -4,6 +4,7 @@ import { applySuggested, keyText, SUGGESTED } from "./keys";
 import { KINDS } from "./prompts";
 import { PROVIDERS } from "./settings";
 import { plural } from "./text";
+import { inFolders, topicFiles } from "./vaultParts";
 
 type Obj = Record<string, unknown>;
 
@@ -64,7 +65,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 						type: "page",
 						name: "Topics",
 						desc: "Which notes you write about, and how many at a time.",
-						displayValue: () => `#${this.plugin.tagName()} · ${plural(s.sessionSize, "topic")} a session`,
+						displayValue: () => `#${this.plugin.tagName()}${s.folders.length ? " + " + plural(s.folders.length, "folder") : ""} · ${plural(s.sessionSize, "topic")} a session`,
 						items: [
 							{
 								type: "group",
@@ -79,6 +80,22 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 											validate: (v: string) => (v.trim().replace(/^#+/, "") && !/\s/.test(v.trim()) ? undefined : "One word, with no spaces."),
 										},
 									},
+								],
+							},
+							{
+								type: "list",
+								heading: "Folders",
+								emptyState: "No folders yet. Every note in a folder you add is a topic.",
+								addItem: { name: "Add a folder", action: () => this.plugin.openAdd(true) },
+								onDelete: (i: number) => void this.plugin.removeFolder(s.folders[i]),
+								items: s.folders.map((f) => ({
+									name: f,
+									desc: plural(topicFiles(this.app, s).filter((t) => inFolders(t.path, [f])).length, "note"),
+								})),
+							},
+							{
+								type: "group",
+								items: [
 									slider("Topics a session", "Topics due first, the most overdue first. Then new topics. Keep it small: 3 topics is about 5 minutes.", "sessionSize", 1, 10),
 									toggle("Show the note after you write", "The note's text shows under your answer, so you can see what you missed. Off: only a link to open it.", "showNote"),
 								],

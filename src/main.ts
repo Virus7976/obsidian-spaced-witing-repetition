@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Platform, Plugin, TFile, type WorkspaceLeaf } from "obsidian";
+import { MarkdownView, Notice, Platform, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { counts, DAY, daysLabel, newCard, nextDue, pickSession, review, type Grade, type QueueItem } from "./fsrs";
@@ -7,8 +7,9 @@ import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
 import { plural } from "./text";
-import { hasTag, tagOf, toggleTopic, topicFiles } from "./vaultParts";
+import { hasTag, inFolders, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { keysFor, keyText, WelcomeModal } from "./keys";
+import { AddNoteModal } from "./addModal";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
 
@@ -79,6 +80,31 @@ export default class SpacedWritingPlugin extends Plugin {
 				return true;
 			},
 		});
+
+		// Right-click a note: add it, or stop writing about it.
+		this.registerEvent(
+			this.app.workspace.on("file-menu", (menu, file) => {
+				if (file instanceof TFolder && !file.isRoot()) {
+					const added = this.settings.folders.includes(file.path);
+					menu.addItem((i) =>
+						i
+							.setTitle(added ? "Stop writing about this folder" : "Write about the notes in this folder")
+							.setIcon("pen-line")
+							.onClick(() => void (added ? this.removeFolder(file.path) : this.addFolder(file.path))),
+					);
+					return;
+				}
+				// A note in an added folder: the folder decides, so there is nothing to change here.
+				if (!(file instanceof TFile) || file.extension !== "md" || inFolders(file.path, this.settings.folders)) return;
+				const on = hasTag(this.app, file, this.settings.tag);
+				menu.addItem((i) =>
+					i
+						.setTitle(on ? "Stop writing about this" : "Write about this later")
+						.setIcon("pen-line")
+						.onClick(() => void this.toggle(file)),
+				);
+			}),
+		);
 
 		this.registerEvent(
 			this.app.vault.on("rename", (f, old) => {
@@ -268,6 +294,38 @@ export default class SpacedWritingPlugin extends Plugin {
 		v.start([this.turnFor({ id: file.path, title: file.basename, file, obsi: null }, notes)]);
 	}
 
+	/** Opens the search to pick a note or a folder to write about. */
+	openAdd(foldersOnly = false) {
+		new AddNoteModal(this, foldersOnly).open();
+	}
+
+	/** Every note in this folder becomes a topic. */
+	async addFolder(path: string) {
+		if (!this.settings.folders.includes(path)) this.settings.folders.push(path);
+		await this.saveNow();
+		const n = topicFiles(this.app, this.settings).filter((f) => inFolders(f.path, [path])).length;
+		new Notice(`Writing about ${plural(n, "note")} in "${path}".`);
+		this.foldersChanged();
+	}
+
+	async removeFolder(path: string) {
+		this.settings.folders = this.settings.folders.filter((f) => f !== path);
+		await this.saveNow();
+		new Notice(`Not writing about "${path}" now. Progress is kept.`);
+		this.foldersChanged();
+	}
+
+	private foldersChanged() {
+		this.updateStatus();
+		for (const v of this.views()) v.refresh();
+		this.settingTab.update();
+	}
+
+	/** Makes a note a topic. Nothing happens when it already is one. */
+	async addTopic(file: TFile) {
+		if (!hasTag(this.app, file, this.settings.tag)) await this.toggle(file);
+	}
+
 	private async toggle(file: TFile) {
 		const added = await toggleTopic(this.app, file, this.settings.tag);
 		// The tag may also be in the note's text, which only the note's own text can change.
@@ -277,6 +335,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			else if (still) new Notice(`"${file.basename}" still has #${this.tagName()} in its text. Remove it there to stop.`);
 			else new Notice(`"${file.basename}" is not a topic now. Its progress is kept.`);
 			this.updateStatus();
+			for (const v of this.views()) v.refresh();
 		}, 300);
 	}
 

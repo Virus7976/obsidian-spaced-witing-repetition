@@ -9,7 +9,7 @@ import { itemText, mergeItems, obsiRoot, parseCards, parseSync, SYNC_FILE } from
 import { parseCheck, rankModels } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
-import { notePath, tagOf } from "../src/vaultParts";
+import { inFolders, notePath, tagOf } from "../src/vaultParts";
 import { compareVersions } from "../src/whatsNew";
 import { TFile } from "./obsidian-stub";
 
@@ -224,4 +224,11 @@ test("text: a heading for each thing, and what is under it", () => {
 	assert.equal(sectionUnder(note, "Opportunity cost"), "What you give up.\n### More\nTime too.");
 	assert.equal(sectionUnder(note, "Entropy"), "Mess goes up.");
 	assert.equal(sectionUnder(note, "Nothing"), "");
+});
+
+test("folders: a note in an added folder is a topic, at any depth", () => {
+	assert.equal(inFolders("Notes/Physics/Entropy.md", ["Notes"]), true);
+	assert.equal(inFolders("Notebook/x.md", ["Notes"]), false);
+	assert.equal(inFolders("x.md", ["/"]), false);
+	assert.deepEqual(mergeData({ settings: { folders: ["A", 3, " "] } }).settings.folders, ["A"]);
 });

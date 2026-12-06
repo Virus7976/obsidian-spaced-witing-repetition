@@ -8,7 +8,7 @@ Writing about an idea in your own words teaches the idea, not one card.
 
 ## How to use it
 
-1. Add the tag `#write` to a note. That note is now an idea to write about. (Or run **Add or remove this note as a topic**.)
+1. Click **Add a note or folder…** in the side bar and pick one. Or right-click a note or folder and choose **Write about this later**. (A note with the tag `#write` counts too.)
 2. Click the pen icon, or run **Start writing**. The side bar lists a few things.
 3. Write about them in any note, with your own headings. Or run **Add a heading for the next one** (Alt+H): it puts the next name in as a heading.
 4. Click one in the side bar. It shows what the note really says.

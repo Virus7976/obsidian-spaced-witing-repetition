@@ -20,11 +20,27 @@ export function hasTag(app: App, file: TFile, tag: string): boolean {
 	});
 }
 
-/** Every topic note. Notes in the answers folder never count, so saved answers are not topics. */
+/** Is the note inside one of these folders, at any depth? */
+export function inFolders(path: string, folders: string[]): boolean {
+	return folders.some((f) => {
+		const p = normalizePath(f);
+		return p !== "/" && !!p && path.startsWith(p + "/");
+	});
+}
+
+/**
+ * A topic: a note with the tag, or a note in a folder you added. Notes in the writing folder never
+ * count, so what you write is not a topic. Excalidraw drawings never count.
+ */
+export function isTopic(app: App, s: Settings, file: TFile): boolean {
+	if (file.extension !== "md" || file.path.endsWith(".excalidraw.md")) return false;
+	if (s.saveFolder.trim() && inFolders(file.path, [s.saveFolder])) return false;
+	return inFolders(file.path, s.folders) || (tagOf(s.tag) !== "#" && hasTag(app, file, s.tag));
+}
+
+/** Every topic note. */
 export function topicFiles(app: App, s: Settings): TFile[] {
-	if (tagOf(s.tag) === "#") return [];
-	const skip = s.saveFolder.trim() ? normalizePath(s.saveFolder) + "/" : null;
-	return app.vault.getMarkdownFiles().filter((f) => (!skip || !f.path.startsWith(skip)) && hasTag(app, f, s.tag));
+	return app.vault.getMarkdownFiles().filter((f) => isTopic(app, s, f));
 }
 
 /**

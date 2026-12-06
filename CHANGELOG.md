@@ -1,5 +1,14 @@
 # What's new
 
+## 0.2.2 (6 Dec 2026)
+
+**Easy to add things to write about.**
+
+- New **Add a note or folder…** button in the side bar. Search, pick, done.
+- Add a whole folder: every note in it is something to write about. See them in **Settings → Topics → Folders**.
+- Right-click a note: **Write about this later**. Right-click a folder: **Write about the notes in this folder**.
+- Excalidraw drawings never count.
+
 ## 0.2.1 (6 Dec 2026)
 
 **A heading for the next one.**

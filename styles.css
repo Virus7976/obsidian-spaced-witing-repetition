@@ -68,6 +68,10 @@ button.sw-link-btn {
 	cursor: var(--cursor-link);
 }
 button.sw-link-btn:hover { text-decoration: underline; background: none; }
+button.sw-add { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--size-4-1); color: var(--text-muted); font-size: var(--font-ui-small); margin-top: var(--size-4-3); }
+button.sw-add:hover { color: var(--text-normal); }
+.sw-add-icon { display: inline-flex; }
+.sw-add-icon svg { width: 14px; height: 14px; }
 
 /* Right or wrong: two quiet buttons on one line */
 .sw-answer { display: flex; align-items: center; gap: var(--size-4-2); flex-wrap: wrap; }
@@ -156,3 +160,5 @@ a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
 
 .sw-pick-row { display: flex; flex-direction: column; }
 .sw-pick-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.sw-pick-flair { float: right; display: inline-flex; align-items: center; gap: 2px; color: var(--text-faint); }
+.sw-pick-flair svg { width: 14px; height: 14px; }
