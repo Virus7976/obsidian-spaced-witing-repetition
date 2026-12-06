@@ -1,0 +1,260 @@
+// Optional AI check. Off until set up. It sends a short piece of the note and your answer,
+// asks for a short answer, and keeps it, so the same answer is never asked twice.
+import { requestUrl, type App } from "obsidian";
+import { addressProblem } from "./safety";
+import { PROVIDERS, type AiCheck, type AiSettings, type PluginData } from "./settings";
+import { cut, forAi, hashId } from "./text";
+
+/** How much of the note and the answer AI sees, in letters. About 4 letters a token. */
+const NOTE_MAX = 2400;
+const ANSWER_MAX = 1400;
+const MAX_TOKENS = 220;
+const MAX_MEMO = 300;
+
+/** What one call needs: where it goes and which model. */
+export type AiTarget = Pick<AiSettings, "provider" | "app" | "baseUrl" | "model">;
+
+const SYSTEM =
+	"You check a learner's short written answer against their own note on the topic. " +
+	"Judge understanding, not wording or style. The note may hold more than the question asks: only judge what the question needs. " +
+	"Grade: 1 = wrong or mostly missing, 2 = partly right with real gaps, 3 = right, small gaps, 4 = clear and complete. " +
+	"right: up to 3 things the answer got right. missed: up to 3 things wrong or missing that matter, most important first. " +
+	"Each item under 15 words, plain English. Use the note's facts. " +
+	'Answer with JSON only: {"grade": n, "right": ["..."], "missed": ["..."]}';
+
+export class Ai {
+	/** Set when the last call failed, for the view and Settings to explain. */
+	lastError = "";
+	private busy = new Map<string, Promise<AiCheck | null>>();
+
+	constructor(
+		private app: App,
+		private data: () => PluginData,
+		private save: () => void,
+	) {}
+
+	private get s() {
+		return this.data().settings.ai;
+	}
+
+	/** The key for the service. Never kept in data.json. */
+	key(): string {
+		if (!PROVIDERS[this.s.provider]?.key) return "";
+		return this.savedKey();
+	}
+
+	savedKey(): string {
+		try {
+			return this.app.secretStorage.getSecret(this.s.keyName) ?? "";
+		} catch {
+			return "";
+		}
+	}
+
+	/** Ready to use: turned on, a safe address, a model, and a key when it needs one. */
+	usable(): boolean {
+		const s = this.s;
+		if (!s.on || !s.baseUrl.trim() || !s.model.trim()) return false;
+		const key = this.key();
+		if (PROVIDERS[s.provider]?.key !== false && !key) return false;
+		return addressProblem(s.baseUrl, key !== "") === null;
+	}
+
+	/** A check kept from before, or null. Costs nothing. */
+	kept(prompt: string, note: string, answer: string): AiCheck | null {
+		return this.data().memo[memoKey(prompt, note, answer)] ?? null;
+	}
+
+	/** AI's grade, what was right and what was missed. Null when AI did not answer (see lastError). */
+	async checkAnswer(prompt: string, note: string, answer: string): Promise<AiCheck | null> {
+		const key = memoKey(prompt, note, answer);
+		const memo = this.data().memo;
+		if (memo[key]) return memo[key];
+		if (!this.usable()) return null;
+		const running = this.busy.get(key);
+		if (running) return running;
+		const job = (async () => {
+			const user = `Question: ${prompt}\n\nNote:\n${forAi(note, NOTE_MAX)}\n\nAnswer:\n${cut(answer.trim(), ANSWER_MAX)}`;
+			const text = await this.call(this.s, this.key(), SYSTEM, user, MAX_TOKENS);
+			const out = parseCheck(text);
+			if (!out) {
+				if (text) this.lastError = "AI's answer could not be read. Try again, or pick another model.";
+				return null;
+			}
+			memo[key] = out;
+			const keys = Object.keys(memo);
+			if (keys.length > MAX_MEMO) for (const k of keys.slice(0, keys.length - MAX_MEMO)) delete memo[k];
+			this.save();
+			return out;
+		})().finally(() => this.busy.delete(key));
+		this.busy.set(key, job);
+		return job;
+	}
+
+	/** Tries a setup before it is saved. Returns null when it answers, else the reason in plain words. */
+	async check(cfg: AiTarget, key: string): Promise<string | null> {
+		const answer = await this.call(cfg, key, "Answer with the single word: ready", "Are you there?", 8);
+		return answer ? null : this.lastError || "No answer came back.";
+	}
+
+	private headers(s: AiTarget, key: string): Record<string, string> {
+		const h: Record<string, string> = { "Content-Type": "application/json" };
+		if (PROVIDERS[s.provider]?.style === "anthropic") {
+			if (key) h["x-api-key"] = key;
+			h["anthropic-version"] = "2023-06-01";
+		} else if (key) h.Authorization = `Bearer ${key}`;
+		if (s.provider === "openrouter") {
+			h["HTTP-Referer"] = "https://github.com/Virus7976/obsidian-spaced-witing-repetition";
+			h["X-Title"] = "Spaced Writing";
+		}
+		return h;
+	}
+
+	private async call(s: AiTarget, key: string, system: string, user: string, maxTokens: number): Promise<string> {
+		this.lastError = "";
+		// Checked at each call: a key never goes to an address that could be read on the way.
+		const problem = addressProblem(s.baseUrl, key !== "");
+		if (problem) {
+			this.lastError = problem;
+			return "";
+		}
+		const anthropic = PROVIDERS[s.provider]?.style === "anthropic";
+		const base = s.baseUrl.replace(/\/+$/, "");
+		const own = s.provider === "local" || s.provider === "network";
+		try {
+			const res = await requestUrl({
+				url: base + (anthropic ? "/messages" : "/chat/completions"),
+				method: "POST",
+				headers: this.headers(s, key),
+				body: JSON.stringify(
+					anthropic
+						? { model: s.model, max_tokens: maxTokens, temperature: 0.2, system, messages: [{ role: "user", content: user }] }
+						: {
+								model: s.model,
+								temperature: 0.2,
+								max_tokens: maxTokens,
+								// Thinking models in Ollama would spend every token thinking. This job is small.
+								...(own ? { reasoning_effort: "none" } : {}),
+								messages: [
+									{ role: "system", content: system },
+									{ role: "user", content: user },
+								],
+							},
+				),
+				throw: false,
+			});
+			let json: unknown = null;
+			try {
+				json = res.json as unknown;
+			} catch {
+				json = null;
+			}
+			if (res.status === 401 || res.status === 403) {
+				this.lastError = own ? `${s.app || "The model app"} asked for a key.` : "The key was not accepted.";
+				return "";
+			}
+			if (res.status >= 400) {
+				const msg = (json as { error?: { message?: string } | string } | null)?.error;
+				const text = typeof msg === "string" ? msg : msg?.message;
+				this.lastError = `The service said ${res.status}${text ? ": " + text.slice(0, 160) : ""}`;
+				return "";
+			}
+			const text = anthropic
+				? ((json as { content?: { type?: string; text?: string }[] } | null)?.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("")
+				: ((json as { choices?: { message?: { content?: string } }[] } | null)?.choices?.[0]?.message?.content ?? "");
+			const answer = text.replace(/<think>[\s\S]*?(<\/think>|$)/gi, "").trim();
+			this.lastError = answer ? "" : "This model gave no answer. A small model that does not think first works best.";
+			return answer;
+		} catch (e) {
+			this.lastError = own
+				? `${s.app || "The model app"} is not running${s.provider === "network" ? " on that computer, or it does not let other computers in" : ""}.`
+				: e instanceof Error
+					? e.message
+					: "Could not reach the service";
+			return "";
+		}
+	}
+
+	/** The models a service offers, small and fast first. Null with lastError set when the list could not be read. */
+	async listModels(s: AiTarget, key: string): Promise<ServiceModel[] | null> {
+		const problem = addressProblem(s.baseUrl, key !== "");
+		if (problem) {
+			this.lastError = problem;
+			return null;
+		}
+		try {
+			const res = await requestUrl({ url: s.baseUrl.replace(/\/+$/, "") + "/models", method: "GET", headers: this.headers(s, key), throw: false });
+			if (res.status === 401 || res.status === 403) {
+				this.lastError = "The key was not accepted.";
+				return null;
+			}
+			if (res.status >= 400) {
+				this.lastError = `The service said ${res.status}`;
+				return null;
+			}
+			const raw = (res.json as { data?: unknown[]; models?: unknown[] } | null) ?? {};
+			return rankModels((raw.data ?? raw.models ?? []) as RawModel[]);
+		} catch (e) {
+			this.lastError = e instanceof Error ? e.message : "Could not reach the service";
+			return null;
+		}
+	}
+}
+
+function memoKey(prompt: string, note: string, answer: string): string {
+	return hashId(prompt + "\u0000" + forAi(note, NOTE_MAX) + "\u0000" + answer.trim());
+}
+
+/** Reads AI's JSON. Null when it is not there or not right. */
+export function parseCheck(text: string): AiCheck | null {
+	const m = /\{[\s\S]*\}/.exec(text);
+	if (!m) return null;
+	let j: unknown;
+	try {
+		j = JSON.parse(m[0]);
+	} catch {
+		return null;
+	}
+	const o = j as { grade?: unknown; right?: unknown; missed?: unknown };
+	const g = typeof o.grade === "number" ? o.grade : parseInt(String(o.grade), 10);
+	if (!(g >= 1 && g <= 4)) return null;
+	const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim().slice(0, 200)).slice(0, 3) : []);
+	return { grade: Math.round(g) as AiCheck["grade"], right: list(o.right), missed: list(o.missed) };
+}
+
+export interface ServiceModel {
+	id: string;
+	/** Price or a short note, for the picker. */
+	hint: string;
+}
+
+interface RawModel {
+	id?: string;
+	name?: string;
+	pricing?: { prompt?: string; completion?: string };
+	architecture?: { output_modalities?: string[] };
+}
+
+const THINKS = /(^|[/-])(o\d|r1|qwq)\b|think|reason/i;
+const NOT_TEXT = /embed|whisper|tts|dall-e|image|audio|realtime|moderation|transcribe|search|vision-preview|guard|rerank|veo|imagen|aqa/i;
+const SMALL = /mini|nano|lite|flash|haiku|small|8b|instant|tiny|3b|1b|ministral|chat$/i;
+
+/** Text models only, the small fast ones first, models that think first last. */
+export function rankModels(list: RawModel[]): ServiceModel[] {
+	const out: (ServiceModel & { score: number; price: number })[] = [];
+	const seen = new Set<string>();
+	for (const m of list) {
+		const id = (m.id ?? m.name ?? "").replace(/^models\//, "");
+		if (!id || seen.has(id) || NOT_TEXT.test(id)) continue;
+		if (m.architecture?.output_modalities && !m.architecture.output_modalities.includes("text")) continue;
+		seen.add(id);
+		const thinks = THINKS.test(id);
+		const inP = parseFloat(m.pricing?.prompt ?? "");
+		const outP = parseFloat(m.pricing?.completion ?? "");
+		const price = isFinite(inP) && isFinite(outP) ? inP + outP : NaN;
+		const cost = isFinite(price) ? (price === 0 ? "free" : `$${(inP * 1e6).toFixed(2)} / $${(outP * 1e6).toFixed(2)} per 1M tokens`) : "";
+		const hint = thinks ? (cost ? cost + " · thinks first, uses more" : "thinks first, uses more") : cost;
+		out.push({ id, hint, score: (thinks ? 100 : 0) + (SMALL.test(id) ? 0 : 10), price: isFinite(price) && price > 0 ? price : 1 });
+	}
+	return out.sort((a, b) => a.score - b.score || a.price - b.price || a.id.localeCompare(b.id)).map(({ id, hint }) => ({ id, hint }));
+}

@@ -1,0 +1,143 @@
+import type { CardState } from "./fsrs";
+import { KINDS } from "./prompts";
+
+/** Where AI runs: a service with a key, or a model app on this device or on your home network. */
+export type AiProvider = "openrouter" | "anthropic" | "openai" | "gemini" | "groq" | "mistral" | "deepseek" | "xai" | "custom" | "local" | "network";
+
+export interface AiSettings {
+	on: boolean;
+	provider: AiProvider;
+	/** The app or service name, for Settings to show. */
+	app: string;
+	baseUrl: string;
+	model: string;
+	/** The name of the key in Obsidian's key store. The key itself is never in data.json. */
+	keyName: string;
+	/** Ask AI by itself after each check, not only when you press the button. */
+	auto: boolean;
+}
+
+/** Where written answers go: nowhere, one note per day, or one note per topic. */
+export type SaveTo = "off" | "day" | "topic";
+
+export interface Settings {
+	/** Notes with this tag are topics. No "#". */
+	tag: string;
+	/** Topics in one session. */
+	sessionSize: number;
+	/** The built-in prompt kinds that are on, by id. */
+	kinds: Record<string, boolean>;
+	/** Your own prompts, one a line. */
+	customPrompts: string;
+	/** Show the note's text after you write. */
+	showNote: boolean;
+	saveTo: SaveTo;
+	saveFolder: string;
+	/** The file name for "one note per day", in moment.js format. */
+	dayFormat: string;
+	/** Wanted recall, in percent. Higher: more reviews. */
+	retention: number;
+	maxDays: number;
+	statusBar: boolean;
+	/** A short notice on start when topics are due. */
+	remind: boolean;
+	/** Words, cards and quotes from the Obsi apps in one session. 0: none. */
+	obsiPerSession: number;
+	obsiWords: boolean;
+	obsiCards: boolean;
+	/** Also words marked Known in the apps. */
+	obsiKnown: boolean;
+	ai: AiSettings;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+	tag: "write",
+	sessionSize: 3,
+	kinds: Object.fromEntries(KINDS.map((k) => [k.id, true])),
+	customPrompts: "",
+	showNote: true,
+	saveTo: "day",
+	saveFolder: "Writing",
+	dayFormat: "YYYY-MM-DD",
+	retention: 90,
+	maxDays: 365,
+	statusBar: true,
+	remind: true,
+	obsiPerSession: 2,
+	obsiWords: true,
+	obsiCards: true,
+	obsiKnown: false,
+	ai: {
+		on: false,
+		provider: "openrouter",
+		app: "",
+		baseUrl: "https://openrouter.ai/api/v1",
+		model: "google/gemini-2.5-flash-lite",
+		keyName: "spaced-writing-ai",
+		auto: false,
+	},
+};
+
+export interface Provider {
+	name: string;
+	url: string;
+	/** A small, fast model that is enough for this short job. */
+	model: string;
+	key: boolean;
+	/** Where to get a key. */
+	keyPage?: string;
+	/** How the key looks, to catch a key pasted into the wrong service. */
+	keyHint?: RegExp;
+	/** "anthropic" uses Anthropic's own way to ask. All others use the OpenAI way. */
+	style?: "anthropic";
+}
+
+export const PROVIDERS: Record<AiProvider, Provider> = {
+	openrouter: { name: "OpenRouter", url: "https://openrouter.ai/api/v1", model: "google/gemini-2.5-flash-lite", key: true, keyPage: "https://openrouter.ai/keys", keyHint: /^sk-or-/ },
+	anthropic: { name: "Anthropic", url: "https://api.anthropic.com/v1", model: "claude-haiku-5-5", key: true, keyPage: "https://console.anthropic.com/settings/keys", keyHint: /^sk-ant-/, style: "anthropic" },
+	openai: { name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4.1-mini", key: true, keyPage: "https://platform.openai.com/api-keys", keyHint: /^sk-(?!or-|ant-)/ },
+	gemini: { name: "Google Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash-lite", key: true, keyPage: "https://aistudio.google.com/apikey", keyHint: /^AIza/ },
+	groq: { name: "Groq", url: "https://api.groq.com/openai/v1", model: "llama-3.1-8b-instant", key: true, keyPage: "https://console.groq.com/keys", keyHint: /^gsk_/ },
+	mistral: { name: "Mistral", url: "https://api.mistral.ai/v1", model: "mistral-small-latest", key: true, keyPage: "https://console.mistral.ai/api-keys" },
+	deepseek: { name: "DeepSeek", url: "https://api.deepseek.com/v1", model: "deepseek-chat", key: true, keyPage: "https://platform.deepseek.com/api_keys", keyHint: /^sk-/ },
+	xai: { name: "xAI", url: "https://api.x.ai/v1", model: "grok-3-mini", key: true, keyPage: "https://console.x.ai", keyHint: /^xai-/ },
+	custom: { name: "Other service", url: "", model: "", key: true },
+	local: { name: "On this device", url: "", model: "", key: false },
+	network: { name: "On your network", url: "", model: "", key: false },
+};
+
+/** The services with a key, for the setup list. */
+export const SERVICES: AiProvider[] = ["openrouter", "anthropic", "openai", "gemini", "groq", "mistral", "deepseek", "xai", "custom"];
+
+/** AI's check of one answer. */
+export interface AiCheck {
+	grade: 1 | 2 | 3 | 4;
+	right: string[];
+	missed: string[];
+}
+
+export interface PluginData {
+	settings: Settings;
+	/** Scheduling state per topic: a note path, or "obsi:<word>" for an Obsi app item. */
+	cards: Record<string, CardState>;
+	/** Kept AI checks, so the same answer is never asked twice. */
+	memo: Record<string, AiCheck>;
+}
+
+/** Fills in anything missing from saved data, so an older data.json still loads. */
+export function mergeData(raw: unknown): PluginData {
+	const d = (raw && typeof raw === "object" ? raw : {}) as Partial<PluginData>;
+	const s = (d.settings ?? {}) as Partial<Settings>;
+	const ai = { ...DEFAULT_SETTINGS.ai, ...(s.ai ?? {}) };
+	if (!(ai.provider in PROVIDERS)) ai.provider = "openrouter";
+	return {
+		settings: {
+			...DEFAULT_SETTINGS,
+			...s,
+			kinds: { ...DEFAULT_SETTINGS.kinds, ...(s.kinds ?? {}) },
+			ai,
+		},
+		cards: d.cards ?? {},
+		memo: d.memo ?? {},
+	};
+}

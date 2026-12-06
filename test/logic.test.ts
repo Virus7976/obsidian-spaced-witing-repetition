@@ -1,0 +1,215 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { counts, DAY, intervalDays, newCard, pickSession, preview, review, shortDays, daysLabel } from "../src/fsrs";
+import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
+import { cut, forAi, formatEntry, noteBody, safeName } from "../src/text";
+import { itemText, mergeItems, obsiRoot, parseCards, parseSync, SYNC_FILE } from "../src/obsi";
+import { parseCheck, rankModels } from "../src/ai";
+import { addressProblem } from "../src/safety";
+import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
+import { answerPath, saveAnswer, tagOf } from "../src/vaultParts";
+import { fakeApp, TFile } from "./obsidian-stub";
+
+const T0 = Date.UTC(2026, 11, 6, 12);
+
+test("FSRS: a new card, graded Good, waits a few days; Easy waits longer; Again one day", () => {
+	const c = newCard(T0);
+	const p = preview(c, T0, 0.9, 365);
+	assert.equal(p[1], 1);
+	assert.ok(p[3] >= 2 && p[3] <= 5, "good " + p[3]);
+	assert.ok(p[4] > p[3]);
+	assert.ok(p[2] <= p[3]);
+});
+
+test("FSRS: good reviews on time make the gap grow; a lapse makes it fall", () => {
+	let c = review(newCard(T0), 3, T0, 0.9, 3650);
+	const gaps: number[] = [];
+	for (let i = 0; i < 5; i++) {
+		const at = c.due;
+		c = review(c, 3, at, 0.9, 3650);
+		gaps.push(Math.round((c.due - at) / DAY));
+	}
+	for (let i = 1; i < gaps.length; i++) assert.ok(gaps[i] > gaps[i - 1], gaps.join(","));
+	const before = c.stability;
+	const lapsed = review(c, 1, c.due, 0.9, 3650);
+	assert.ok(lapsed.stability < before);
+	assert.equal(lapsed.lapses, 1);
+	assert.equal(Math.round((lapsed.due - c.due) / DAY) >= 1, true);
+});
+
+test("FSRS: the longest gap is kept, and higher recall means shorter gaps", () => {
+	assert.equal(intervalDays(10000, 0.9, 30), 30);
+	assert.ok(intervalDays(20, 0.95, 365) < intervalDays(20, 0.85, 365));
+	assert.equal(intervalDays(20, 0.9, 365), 20);
+});
+
+test("FSRS: review never changes the card it is given", () => {
+	const c = newCard(T0);
+	const copy = JSON.stringify(c);
+	review(c, 4, T0, 0.9, 365);
+	assert.equal(JSON.stringify(c), copy);
+});
+
+test("session: due topics first, most overdue first, then new ones; same day same picks", () => {
+	const due = (days: number) => ({ ...newCard(0), reps: 2, stability: 3, due: T0 - days * DAY, last: T0 - 10 * DAY });
+	const items = [
+		{ path: "a", card: due(1) },
+		{ path: "b", card: due(5) },
+		{ path: "c", card: { ...due(0), due: T0 + DAY } },
+		{ path: "n1", card: undefined },
+		{ path: "n2", card: undefined },
+		{ path: "n3", card: undefined },
+	];
+	const p = pickSession(items, T0, 3, 7).map((i) => i.path);
+	assert.deepEqual(p.slice(0, 2), ["b", "a"]);
+	assert.ok(p[2].startsWith("n"));
+	assert.deepEqual(pickSession(items, T0, 3, 7), pickSession(items, T0, 3, 7));
+	assert.deepEqual(counts(items, T0), { due: 2, fresh: 3 });
+	assert.equal(pickSession(items, T0, 0, 1).length, 0);
+});
+
+test("prompts: never the same kind twice in a row, and connect needs another topic", () => {
+	let recent: string[] = [];
+	let last = "";
+	for (let i = 0; i < 200; i++) {
+		const p = pickPrompt("Entropy", KINDS, recent, ["Energy"]);
+		assert.notEqual(p.kind, last);
+		assert.ok(p.text.includes("Entropy"));
+		if (p.kind === "connect") assert.equal(p.other, "Energy");
+		last = p.kind;
+		recent = remember(recent, p.kind);
+	}
+	for (let i = 0; i < 50; i++) assert.notEqual(pickPrompt("Entropy", KINDS, [], []).kind, "connect");
+	const seen = new Set<string>();
+	for (let i = 0; i < 300; i++) seen.add(pickPrompt("x", KINDS, [], ["y"]).kind);
+	assert.equal(seen.size, KINDS.length);
+});
+
+test("prompts: one kind only still works; your own prompts get the topic", () => {
+	assert.equal(pickPrompt("X", [KINDS[0]], ["explain"], []).kind, "explain");
+	const own = customKinds("Teach {topic} in 3 steps.\n\nWhat would break without it?\n");
+	assert.equal(own.length, 2);
+	assert.equal(pickPrompt("Gravity", [own[1]], [], []).text, "Gravity: What would break without it?");
+	assert.equal(pickPrompt("Gravity", [], [], []).kind, "explain");
+	assert.ok(pickPrompt("ephemeral", WORD_KINDS, [], []).text.includes("“ephemeral”"));
+});
+
+test("text: front matter and comments go; long text is cut at a sentence", () => {
+	const md = "---\ntags: [write]\n---\nFirst. %%hidden%% Second.\n<!-- x -->";
+	assert.equal(noteBody(md), "First.  Second.");
+	assert.ok(!forAi("A [[Page|shown]] and ![[img.png]] and [x](http://y)", 100).includes("img"));
+	assert.equal(forAi("A [[Page|shown]] link", 100), "A shown link");
+	const long = "One two three. ".repeat(50);
+	const c = cut(long, 100);
+	assert.ok(c.length <= 101 && c.endsWith("…"));
+	assert.equal(safeName('a/b: c?'), "a-b- c-");
+});
+
+test("text: an entry reads well as markdown", () => {
+	const e = formatEntry({ heading: "[[Entropy]] · 14:05", prompt: "Explain Entropy.", answer: "Disorder grows.", grade: "Good", next: "4 days", ai: "AI suggested Good.\n+ one\n- two" });
+	assert.ok(e.startsWith("## [[Entropy]] · 14:05\n> [!question] Explain Entropy.\n\nDisorder grows.\n"));
+	assert.ok(e.includes("> [!check]- AI check\n> AI suggested Good.\n> + one\n> - two"));
+	assert.ok(e.includes("*Good · next in 4 days*"));
+	assert.ok(formatEntry({ heading: "h", prompt: "p", answer: " ", grade: "Again", next: "1 day" }).includes("_(nothing written)_"));
+	assert.equal(daysLabel(1), "1 day");
+	assert.equal(daysLabel(21), "3 weeks");
+	assert.equal(shortDays(400), "1.1y");
+});
+
+test("AI: the answer is read safely; bad answers are null", () => {
+	assert.deepEqual(parseCheck('Sure! {"grade": 3, "right": ["a", 5, ""], "missed": ["b","c","d","e"]}'), { grade: 3, right: ["a"], missed: ["b", "c", "d"] });
+	assert.equal(parseCheck('{"grade": 9}'), null);
+	assert.equal(parseCheck("no json"), null);
+	assert.equal(parseCheck("{bad json}"), null);
+	assert.equal(parseCheck('{"grade": "2"}')?.grade, 2);
+	assert.equal(rankModels([{ id: "o3-pro" }, { id: "gpt-4.1-mini" }, { id: "text-embedding-3" }])[0].id, "gpt-4.1-mini");
+});
+
+test("AI: a key never goes over plain http to another computer", () => {
+	assert.equal(addressProblem("https://api.anthropic.com/v1", true), null);
+	assert.equal(addressProblem("http://127.0.0.1:11434/v1", false), null);
+	assert.notEqual(addressProblem("http://example.com/v1", true), null);
+	assert.notEqual(addressProblem("http://192.168.1.4:11434/v1", true), null);
+	assert.equal(addressProblem("http://192.168.1.4:11434/v1", false), null);
+});
+
+test("settings: old or broken data still loads", () => {
+	const d = mergeData({ settings: { tag: "learn", kinds: { child: false }, ai: { provider: "nope" } } });
+	assert.equal(d.settings.tag, "learn");
+	assert.equal(d.settings.kinds.child, false);
+	assert.equal(d.settings.kinds.explain, true);
+	assert.equal(d.settings.ai.provider, "openrouter");
+	assert.equal(d.settings.obsiPerSession, 2);
+	assert.deepEqual(mergeData(null).cards, {});
+	assert.equal(tagOf(" ##Write "), "#write");
+});
+
+test("Obsi: sync files merge, the newest change wins, removed words go", () => {
+	const a = JSON.stringify({ v: 1, items: { Ephemeral: { at: 10, data: { word: "ephemeral", meaning: "short-lived", context: "An ephemeral joy.", source: "Dune", status: "learning", at: 10 } }, gone: { at: 5, data: { word: "gone", at: 5 } } }, gone: {} });
+	const b = JSON.stringify({ v: 1, items: { ephemeral: { at: 20, data: { word: "ephemeral", meaning: "lasting a short time", status: "mastered", at: 20 } }, card1: { at: 3, data: { word: "What is ATP?", meaning: "Cell energy", kind: "card" } } }, gone: { gone: 9 } });
+	const items = parseSync([a, b, "not json"]);
+	assert.equal(items.length, 2);
+	const e = items.find((i) => i.id === "obsi:ephemeral");
+	assert.equal(e?.meaning, "lasting a short time");
+	assert.equal(e?.known, true);
+	assert.equal(items.find((i) => i.kind === "card")?.word, "What is ATP?");
+	assert.ok(SYNC_FILE.test("Obsi/ObsiRead/Sync/vocabulary-20409300.json"));
+	assert.ok(!SYNC_FILE.test("Obsi/ObsiRead/Sync/library-20409300.json"));
+	assert.equal(obsiRoot("Obsi/ObsiRead/Sync/vocabulary-1.json"), "Obsi");
+	assert.equal(obsiRoot("Apps/Obsi/ObsiRead/Sync/vocabulary-1.json"), "Apps/Obsi");
+});
+
+test("Obsi: Cards.md is read like the apps read it", () => {
+	const md = "---\ntags: x\n---\n# Cards\n- Mitochondria :: The cell's power plant\n> The unexamined life is not worth living.\n— Socrates\n```\nNot :: a card\n```\nbad line";
+	const c = parseCards(md);
+	assert.equal(c.length, 2);
+	assert.deepEqual([c[0].kind, c[0].word, c[0].meaning], ["card", "Mitochondria", "The cell's power plant"]);
+	assert.deepEqual([c[1].kind, c[1].source], ["quote", "Socrates"]);
+	assert.ok(itemText(c[1]).includes("— Socrates"));
+	assert.equal(mergeItems(c, c).length, 2);
+});
+
+test("Obsi: the real vocabulary files parse (read only)", () => {
+	// Set SW_OBSI_DIR to a vault's Obsi folder to check real files. It only reads them.
+	const root = process.env.SW_OBSI_DIR ?? "";
+	if (!root || !fs.existsSync(root)) return;
+	const texts: string[] = [];
+	for (const app of fs.readdirSync(root)) {
+		const dir = path.join(root, app, "Sync");
+		if (!fs.existsSync(dir)) continue;
+		for (const f of fs.readdirSync(dir)) if (f.startsWith("vocabulary-")) texts.push(fs.readFileSync(path.join(dir, f), "utf8"));
+	}
+	const items = parseSync(texts);
+	assert.ok(items.length > 0);
+	for (const i of items) assert.ok(i.word && i.id.startsWith("obsi:"));
+});
+
+test("saving: one note a day and one note a topic, in a scratch folder", async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-test-"));
+	try {
+		const app = fakeApp(dir) as never;
+		const topic = { id: "Physics/Entropy.md", title: "Entropy", file: new TFile("Physics/Entropy.md"), obsi: null };
+		const s: Settings = { ...DEFAULT_SETTINGS, saveFolder: "Writing/Answers", dayFormat: "YYYY/YYYY-MM-DD" };
+		assert.equal(answerPath(s, topic as never), "Writing/Answers/2026/2026-12-06.md");
+		const a = { topic: topic as never, prompt: "Explain Entropy.", answer: "Disorder grows.", grade: "Good", next: "4 days" };
+		await saveAnswer(app, s, a);
+		await saveAnswer(app, s, { ...a, answer: "Second." });
+		const day = fs.readFileSync(path.join(dir, "Writing/Answers/2026/2026-12-06.md"), "utf8");
+		assert.equal((day.match(/^## \[\[Entropy\]\] · 14:05$/gm) ?? []).length, 2);
+		assert.ok(day.includes("Second."));
+
+		const t: Settings = { ...s, saveTo: "topic" };
+		const word = { id: "obsi:ephemeral", title: "ephemeral", file: null, obsi: null };
+		await saveAnswer(app, t, { ...a, topic: word as never });
+		const w = fs.readFileSync(path.join(dir, "Writing/Answers/ephemeral.md"), "utf8");
+		assert.ok(w.startsWith("Written answers for **ephemeral**."));
+		assert.ok(w.includes("## 2026-12-06 14:05"));
+
+		assert.equal(await saveAnswer(app, { ...s, saveTo: "off" }, a), null);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});

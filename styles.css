@@ -1,0 +1,112 @@
+/* Spaced Writing. Only Obsidian's own variables: it follows every theme. */
+
+.sw-hidden { display: none !important; }
+
+/* The session tab */
+.sw-view { padding: var(--size-4-6) var(--size-4-4); }
+.sw-wrap { max-width: var(--file-line-width, 700px); margin: 0 auto; display: flex; flex-direction: column; gap: var(--size-4-4); }
+.sw-lead { margin: 0; font-size: var(--font-ui-large); font-weight: var(--font-semibold); }
+.sw-muted { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.sw-wrap > button { align-self: flex-start; }
+.sw-row { display: flex; gap: var(--size-4-2); flex-wrap: wrap; }
+
+.sw-progress { color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+.sw-prompt { font-size: var(--h3-size, 1.3em); font-weight: var(--font-semibold); line-height: var(--line-height-tight); text-wrap: pretty; }
+
+.sw-answer {
+	width: 100%;
+	min-height: 10em;
+	resize: vertical;
+	font-family: var(--font-text);
+	font-size: var(--font-text-size);
+	line-height: var(--line-height-normal);
+	padding: var(--size-4-3);
+}
+.sw-answer.is-done { min-height: 0; color: var(--text-muted); background: var(--background-secondary); }
+
+.sw-key { margin-inline-start: var(--size-4-2); opacity: 0.7; font-size: var(--font-ui-smaller); }
+
+/* The note, after you write */
+.sw-note { border-top: var(--border-width) solid var(--background-modifier-border); padding-top: var(--size-4-3); }
+.sw-note-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--size-4-3); margin-bottom: var(--size-4-2); }
+.sw-note-title { font-weight: var(--font-semibold); color: var(--text-muted); font-size: var(--font-ui-small); }
+.sw-open { font-size: var(--font-ui-small); }
+.sw-note-body { max-height: 40vh; overflow-y: auto; font-size: var(--font-text-size); }
+.sw-note-body > :first-child { margin-top: 0; }
+
+/* AI check */
+.sw-ai:empty { display: none; }
+.sw-ai { font-size: var(--font-ui-small); }
+.sw-ai-head-line { color: var(--text-muted); margin-bottom: var(--size-4-1); }
+.sw-ai-grade { color: var(--text-normal); font-weight: var(--font-semibold); }
+.sw-ai-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sw-ai-list li { display: flex; gap: var(--size-4-2); align-items: flex-start; }
+.sw-ai-icon { flex: none; display: inline-flex; margin-top: 2px; }
+.sw-ai-icon svg { width: 14px; height: 14px; }
+.sw-ai-list.is-right .sw-ai-icon { color: var(--text-success); }
+.sw-ai-list.is-missed .sw-ai-icon { color: var(--text-error); }
+.sw-error { color: var(--text-error); margin-top: var(--size-4-1); }
+
+button.sw-link-btn {
+	background: none;
+	box-shadow: none;
+	border: none;
+	padding: 0;
+	height: auto;
+	color: var(--text-accent);
+	cursor: var(--cursor-link);
+}
+button.sw-link-btn:hover { text-decoration: underline; background: none; }
+
+/* Grade buttons */
+.sw-grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--size-4-2); }
+.sw-grades button { height: auto; flex-direction: column; gap: 2px; padding: var(--size-4-2); }
+.sw-grade-name { font-weight: var(--font-medium); }
+.sw-grade-days { color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+.sw-grades button.is-suggested { box-shadow: 0 0 0 2px var(--interactive-accent); }
+
+.is-mobile .sw-view { padding: var(--size-4-4) var(--size-4-3); }
+.is-mobile .sw-grades button, .is-mobile .sw-row button { min-height: 44px; }
+
+/* AI setup window */
+.sw-ai-modal { width: min(560px, 100vw); }
+.sw-ai-intro { margin: 0 0 var(--size-4-3); color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; }
+.sw-ai-head { font-weight: var(--font-semibold); margin-top: var(--size-4-3); }
+.sw-ai-sub { color: var(--text-faint); font-size: var(--font-ui-smaller); margin-bottom: var(--size-4-2); }
+.sw-ai-modal .sw-ai-list { gap: 6px; }
+.sw-ai-looking, .sw-ai-empty { color: var(--text-muted); font-size: var(--font-ui-small); padding: var(--size-4-2) 0; }
+.sw-ai-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+	padding: var(--size-4-2) var(--size-4-3);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+.sw-ai-row.is-current { border-color: var(--interactive-accent); }
+.sw-ai-row-text { flex: 1; min-width: 0; }
+.sw-ai-row-title { overflow-wrap: anywhere; }
+.sw-ai-row-desc { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.sw-ai-row button { flex: none; }
+.sw-ai-modal .sw-ai-list > .sw-link-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.sw-ai-modal .sw-ai-list > .sw-link-btn svg { width: 14px; height: 14px; }
+.sw-ai-service { display: flex; flex-direction: column; gap: var(--size-4-2); }
+.sw-ai-field { display: flex; align-items: center; gap: var(--size-4-3); }
+.sw-ai-label { width: 72px; flex: none; color: var(--text-muted); font-size: var(--font-ui-small); }
+.sw-ai-field input, .sw-ai-field select { flex: 1; min-width: 0; }
+.sw-ai-field > button { flex: none; }
+.sw-ai-service > button { align-self: flex-end; }
+a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
+.sw-ai-result { margin-top: var(--size-4-3); font-size: var(--font-ui-small); display: flex; align-items: center; gap: var(--size-4-3); min-height: 1.5em; }
+.sw-ai-result:empty { display: none; }
+.sw-ai-result span { flex: 1; }
+.sw-ai-result.is-good { color: var(--text-success); }
+.sw-ai-result.is-bad { color: var(--text-error); }
+.is-mobile .sw-ai-row { padding: var(--size-4-3); }
+.is-mobile .sw-ai-row button, .is-mobile .sw-ai-service > button, .is-mobile .sw-ai-result button, .is-mobile .sw-ai-field > button { min-height: 44px; }
+.is-mobile .sw-ai-field { flex-direction: column; align-items: stretch; gap: 4px; }
+.is-mobile .sw-ai-field input, .is-mobile .sw-ai-field select { min-height: 44px; }
+.is-mobile .sw-ai-service > button { align-self: stretch; }
+
+.sw-pick-row { display: flex; flex-direction: column; }
+.sw-pick-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
