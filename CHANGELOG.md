@@ -1,5 +1,12 @@
 # What's new
 
+## 0.4.0 (6 Dec 2026)
+
+**See everything, not only a few.**
+
+- New setting **Show**: A few at a time, Everything due, or Everything. With Everything, the ones due now are at the top and the rest are under them, with when they are due.
+- Pills at the top of the list show one kind only: Ideas, Pictures, Words, Cards or Quotes. They show when the list has more than one kind.
+
 ## 0.3.0 (6 Dec 2026)
 
 **Shares reviews with the Obsi apps, and tags show as pills.**

@@ -133,6 +133,20 @@ export function pickSession(items: QueueItem[], now: number, n: number, seed: nu
 	return [...due, ...shuffled].slice(0, Math.max(0, n));
 }
 
+/**
+ * Every item in one list: due ones first (most overdue first), then new ones (in a seeded order), then,
+ * when `later` is true, the ones not due yet (soonest first).
+ */
+export function orderAll(items: QueueItem[], now: number, seed: number, later: boolean): QueueItem[] {
+	const due = items.filter((i) => i.card && i.card.reps > 0 && i.card.due <= now).sort((a, b) => a.card!.due - b.card!.due);
+	const fresh = shuffle(
+		items.filter((i) => !i.card || i.card.reps === 0),
+		seed,
+	);
+	const rest = later ? items.filter((i) => i.card && i.card.reps > 0 && i.card.due > now).sort((a, b) => a.card!.due - b.card!.due) : [];
+	return [...due, ...fresh, ...rest];
+}
+
 /** How many topics are due now, and how many are new. */
 export function counts(items: QueueItem[], now: number): { due: number; fresh: number } {
 	let due = 0;

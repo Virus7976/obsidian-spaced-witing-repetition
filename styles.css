@@ -169,3 +169,20 @@ a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-pills .multi-select-input, .sw-pills .multi-select-input:focus, .sw-pills .multi-select-input:hover { flex: 1; min-width: 8em; border: none; background: none; box-shadow: none; padding-inline: 4px; height: auto; }
 .sw-pill-icon { display: inline-flex; margin-inline-end: 4px; vertical-align: -2px; }
 .sw-pill-icon svg { width: 12px; height: 12px; }
+
+/* Filter pills at the top of the list, drawn like tags */
+.sw-filters { display: flex; flex-wrap: wrap; gap: var(--size-4-1); margin-bottom: var(--size-4-2); }
+button.sw-filter {
+	height: auto;
+	padding: var(--tag-padding-y, 2px) var(--tag-padding-x, 8px);
+	border-radius: var(--tag-radius, 2em);
+	font-size: var(--font-ui-smaller);
+	background: transparent;
+	box-shadow: none;
+	border: var(--border-width) solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+button.sw-filter:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+button.sw-filter.is-active { background: var(--tag-background); color: var(--tag-color); border-color: var(--tag-border-color, transparent); }
+.sw-thing.is-later .sw-thing-cue { color: var(--text-muted); }

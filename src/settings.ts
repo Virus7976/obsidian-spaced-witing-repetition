@@ -26,8 +26,12 @@ export type Style = "simple" | "guided";
 /** Both: a word you check here counts in the apps too. Read: use the apps' schedule, write nothing. */
 export type ObsiSync = "both" | "read" | "off";
 
+/** What the list shows: a few at a time, everything due, or everything with the due ones first. */
+export type Show = "few" | "due" | "all";
+
 export interface Settings {
 	style: Style;
+	show: Show;
 	/** Notes with any of these tags are topics. No "#". The first one is put on a note you add. */
 	tags: string[];
 	/** Every note in these folders is a topic too. */
@@ -66,6 +70,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
 	style: "simple",
+	show: "few",
 	tags: ["write"],
 	folders: [],
 	sessionSize: 3,
@@ -159,6 +164,7 @@ export function mergeData(raw: unknown): PluginData {
 			...s,
 			// 0.1 had only the guided way. A new install, and every old one, starts simple.
 			style: s.style === "guided" ? "guided" : "simple",
+			show: s.show === "due" || s.show === "all" ? s.show : "few",
 			// 0.2: one tag, "tag". Now a list.
 			tags: cleanTags(Array.isArray(s.tags) ? s.tags : [(s as { tag?: unknown }).tag ?? "write"]),
 			obsiSync: s.obsiSync === "read" || s.obsiSync === "off" ? s.obsiSync : "both",

@@ -69,6 +69,11 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 						control: { type: "dropdown", key: "style", options: { simple: "Simple", guided: "Guided" } },
 					},
 					{
+						name: "Show",
+						desc: "A few at a time: the sizes in Topics and Obsi apps, about 5 minutes. Everything due: all that is due or new. Everything: all of them, the due ones at the top.",
+						control: { type: "dropdown", key: "show", options: { few: "A few at a time", due: "Everything due", all: "Everything" } },
+					},
+					{
 						type: "page",
 						name: "Topics",
 						desc: "Which notes you write about, and how many at a time.",

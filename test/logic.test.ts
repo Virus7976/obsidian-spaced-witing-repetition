@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { counts, DAY, intervalDays, newCard, pickSession, preview, review, shortDays, daysLabel } from "../src/fsrs";
+import { counts, DAY, intervalDays, newCard, orderAll, pickSession, preview, review, shortDays, daysLabel } from "../src/fsrs";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, headingLine, noteBody, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
 import { fromAppCard, itemText, mergeItems, obsiRoot, ownSyncFile, parseCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
@@ -263,4 +263,20 @@ test("Obsi sync: the apps' schedule comes in, a checked word goes out", () => {
 	assert.deepEqual(Object.keys(j.items).sort(), ["ephemeral", "laconic"]);
 	const merged = parseSync([sync, file2]);
 	assert.equal(merged.find((m) => m.word === "ephemeral")?.card?.lastAt, 200);
+});
+
+test("orderAll: due first, then new, then later ones when asked", () => {
+	const now = 100 * DAY;
+	const c = (due: number) => ({ ...newCard(0), reps: 1, stability: 3, due });
+	const items = [
+		{ path: "later", card: c(now + 5 * DAY) },
+		{ path: "new", card: undefined },
+		{ path: "due-old", card: c(now - 3 * DAY) },
+		{ path: "due-new", card: c(now - DAY) },
+		{ path: "soon", card: c(now + DAY) },
+	];
+	assert.deepEqual(orderAll(items, now, 1, true).map((i) => i.path), ["due-old", "due-new", "new", "soon", "later"]);
+	assert.deepEqual(orderAll(items, now, 1, false).map((i) => i.path), ["due-old", "due-new", "new"]);
+	assert.equal(mergeData({ settings: { show: "all" } }).settings.show, "all");
+	assert.equal(mergeData(null).settings.show, "few");
 });

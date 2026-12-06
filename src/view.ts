@@ -48,6 +48,8 @@ interface Item extends Turn {
 
 export class SessionView extends ItemView {
 	private items: Item[] = [];
+	/** The kind shown, from the pills at the top: "" for all. Kept while the panel is open. */
+	private filter = "";
 	private headEl!: HTMLElement;
 	private bodyEl!: HTMLElement;
 
@@ -95,6 +97,17 @@ export class SessionView extends ItemView {
 		this.draw();
 	}
 
+	/** A list is up, graded or not. */
+	get hasList(): boolean {
+		return this.items.length > 0;
+	}
+
+	/** Takes the list away. */
+	clear() {
+		this.items = [];
+		this.draw();
+	}
+
 	/** Draws again when no list is up, for example after settings change. */
 	refresh(always = false) {
 		if (always || !this.running) this.draw();
@@ -133,7 +146,8 @@ export class SessionView extends ItemView {
 		if (this.simple) {
 			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? "Write about these in your note. Then click one to check it." : "Done" });
 			const list = this.bodyEl.createDiv({ cls: "sw-list" });
-			for (const it of this.items) this.drawThing(list, it);
+			this.drawFilters(list);
+			for (const it of this.items) if (!this.filter || this.kindOf(it) === this.filter) this.drawThing(list, it);
 			if (left) this.drawAdd(this.bodyEl, false);
 		} else {
 			this.headEl.createDiv({ cls: "sw-panel-sub", text: left ? `${this.items.length - left} of ${this.items.length} done` : "Done" });
@@ -157,7 +171,11 @@ export class SessionView extends ItemView {
 		// A picture note shows only its picture until you check it: the name would give it away.
 		if (img && !it.open && !it.grade) cue.createEl("img", { attr: { src: img, alt: "A picture to write about" } });
 		else cue.setText(it.topic.obsi ? it.topic.obsi.word : it.topic.title);
-		head.createSpan({ cls: "sw-thing-kind", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : kindLabel(it.topic, !!img) });
+		// Not due yet (only in "Everything"): when it is due, instead of its kind.
+		const card = this.plugin.data.cards[it.topic.id];
+		const later = !it.grade && card && card.reps > 0 && card.due > Date.now();
+		row.toggleClass("is-later", !!later);
+		head.createSpan({ cls: "sw-thing-kind", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays(Math.max(1, Math.round((card.due - Date.now()) / 86400000)))}` : kindLabel(it.topic, !!img) });
 		if (!it.grade) {
 			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : "Check it" });
 			const toggle = () => {
@@ -177,6 +195,31 @@ export class SessionView extends ItemView {
 		this.drawNote(row, it);
 		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(row.createDiv({ cls: "sw-ai" }), it);
 		this.drawGrades(row, it);
+	}
+
+	/** "Idea", "Picture", "Word", "Card" or "Quote". */
+	private kindOf(it: Item): string {
+		return kindLabel(it.topic, !!this.cueImage(it.topic));
+	}
+
+	/** Pills to show one kind only. Only when the list has more than one kind. */
+	private drawFilters(list: HTMLElement) {
+		const kinds = [...new Set(this.items.map((i) => this.kindOf(i)))];
+		if (kinds.length < 2) {
+			this.filter = "";
+			return;
+		}
+		if (this.filter && !kinds.includes(this.filter)) this.filter = "";
+		const row = list.createDiv({ cls: "sw-filters", attr: { role: "group", "aria-label": "Show" } });
+		for (const k of ["", ...kinds]) {
+			const n = k ? this.items.filter((i) => this.kindOf(i) === k && !i.grade).length : this.items.filter((i) => !i.grade).length;
+			const b = row.createEl("button", { cls: "sw-filter", text: `${k ? k + "s" : "All"} ${n}`, attr: { type: "button", "aria-pressed": String(this.filter === k) } });
+			b.toggleClass("is-active", this.filter === k);
+			b.addEventListener("click", () => {
+				this.filter = k;
+				this.draw();
+			});
+		}
 	}
 
 	/** The picture a topic note starts with, as a link the panel can show. Null when it starts with words. */

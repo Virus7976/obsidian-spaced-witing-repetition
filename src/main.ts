@@ -1,7 +1,7 @@
 import { MarkdownView, Notice, Platform, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
-import { counts, DAY, daysLabel, newCard, nextDue, pickSession, review, type CardState, type Grade, type QueueItem } from "./fsrs";
+import { counts, DAY, daysLabel, newCard, nextDue, orderAll, pickSession, review, type CardState, type Grade, type QueueItem } from "./fsrs";
 import { fromAppCard, itemTitle, mergeItems, obsiRoot, ownSyncFile, parseCards, parseSync, reviewedWord, SYNC_FILE, type ObsiItem } from "./obsi";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
@@ -182,6 +182,8 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** A setting changed in Settings. */
 	settingChanged(key: string) {
+		// A new kind of list: build it again, when one is up.
+		if (key === "show" && this.views().some((v) => v.hasList)) void this.restart();
 		if (key === "obsiSync") this.takeAppSchedules();
 		if (key === "statusBar") {
 			if (this.settings.statusBar && !Platform.isMobile) this.makeStatus();
@@ -282,12 +284,24 @@ export default class SpacedWritingPlugin extends Plugin {
 			const byId = new Map(list.map((t) => [t.id, t]));
 			return pickSession(this.queue(list), now, n, seed).map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
 		};
-		const picks = [...pick(notes, this.settings.sessionSize), ...pick(obsi, this.settings.obsiPerSession)];
+		// "Everything due" and "Everything": one list of notes and words together, the due ones first.
+		const everything = () => {
+			const all = [...notes, ...obsi];
+			const byId = new Map(all.map((t) => [t.id, t]));
+			return orderAll(this.queue(all), now, seed, this.settings.show === "all").map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
+		};
+		const picks = this.settings.show === "few" ? [...pick(notes, this.settings.sessionSize), ...pick(obsi, this.settings.obsiPerSession)] : everything();
 		if (!notes.length && !obsi.length) new Notice(`No topics yet. Add the tag #${this.tagName()} to a note.`);
 		else if (!picks.length) new Notice(`Nothing to write now.${this.nextDueLabel() ? " Next topic: " + this.nextDueLabel() + "." : ""}`);
 		const v = await this.openView();
 		if (picks.length) v.start(picks.map((t) => this.turnFor(t, notes)));
 		else v.refresh();
+	}
+
+	/** Builds the list again from the start, keeping nothing that was graded. */
+	private async restart() {
+		for (const v of this.views()) v.clear();
+		await this.startSession();
 	}
 
 	/** One turn for this note, due or not. */

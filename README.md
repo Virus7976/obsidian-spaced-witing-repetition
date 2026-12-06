@@ -22,6 +22,18 @@ Writing about an idea in your own words teaches the idea, not one card.
 - **Picture**: a note that starts with a picture. Only the picture shows, until you check it.
 - **Word**, **Card**, **Quote**: from the Obsi apps, if you use them.
 
+## How much it shows
+
+**Settings → Show**:
+
+- **A few at a time** (the default): the sizes in **Topics** and **Obsi apps**. About 5 minutes.
+- **Everything due**: every idea and word that is due or new.
+- **Everything**: all of them. The ones due now are at the top.
+
+Pills at the top of the list show one kind only: Ideas, Pictures, Words, Cards or Quotes.
+
+![Everything, with the filter pills](docs/media/everything.png)
+
 ## Two ways to use it
 
 **Settings → How it works**:
