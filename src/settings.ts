@@ -63,7 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	maxDays: 365,
 	statusBar: true,
 	remind: true,
-	obsiPerSession: 2,
+	obsiPerSession: 1,
 	obsiWords: true,
 	obsiCards: true,
 	obsiKnown: false,

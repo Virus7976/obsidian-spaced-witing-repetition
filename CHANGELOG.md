@@ -1,5 +1,12 @@
 # What's new
 
+## 0.1.1 (6 Dec 2026)
+
+**Shorter sessions.**
+
+- A session now adds 1 word, card or quote from the Obsi apps, not 2. With 3 topics, a session is about 5 minutes.
+- Change it in **Settings → Obsi apps → A session**.
+
 ## 0.1.0 (6 Dec 2026)
 
 **First version.**

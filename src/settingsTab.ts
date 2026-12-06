@@ -72,7 +72,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 											validate: (v: string) => (v.trim().replace(/^#+/, "") && !/\s/.test(v.trim()) ? undefined : "One word, with no spaces."),
 										},
 									},
-									slider("Topics a session", "Topics due first, the most overdue first. Then new topics.", "sessionSize", 1, 10),
+									slider("Topics a session", "Topics due first, the most overdue first. Then new topics. Keep it small: 3 topics is about 5 minutes.", "sessionSize", 1, 10),
 									toggle("Show the note after you write", "The note's text shows under your answer, so you can see what you missed. Off: only a link to open it.", "showNote"),
 								],
 							},

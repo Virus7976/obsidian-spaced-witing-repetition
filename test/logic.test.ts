@@ -142,7 +142,7 @@ test("settings: old or broken data still loads", () => {
 	assert.equal(d.settings.kinds.child, false);
 	assert.equal(d.settings.kinds.explain, true);
 	assert.equal(d.settings.ai.provider, "openrouter");
-	assert.equal(d.settings.obsiPerSession, 2);
+	assert.equal(d.settings.obsiPerSession, 1);
 	assert.deepEqual(mergeData(null).cards, {});
 	assert.equal(tagOf(" ##Write "), "#write");
 });

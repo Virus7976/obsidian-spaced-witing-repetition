@@ -1,7 +1,7 @@
 {
 	"id": "spaced-writing",
 	"name": "Spaced Writing",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"minAppVersion": "1.13.2",
 	"description": "Spaced repetition by writing. Each review asks about a topic note in a new way, then shows the note so you can check yourself.",
 	"author": "Virus7976",
