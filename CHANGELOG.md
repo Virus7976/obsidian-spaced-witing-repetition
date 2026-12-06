@@ -1,5 +1,14 @@
 # What's new
 
+## 0.6.0 (6 Dec 2026)
+
+**Add a card from your computer.**
+
+- New command **Add a card** (suggested key **Alt+N**). One small window for a Word, a Card or a Quote. It stays open, so you can add many in a row.
+- Word: suggestions show as you type. Your saved words come first, then spelling suggestions, so a typo still finds the word ("ephemral" finds "ephemeral"). Pick one to see its meaning. Change the meaning if you want, then Add.
+- The word goes into your words for every Obsi app. A card ("Front :: Back") or a quote goes into `Obsi/Cards.md`, which the apps read too.
+- Spelling suggestions and meanings come from Datamuse (datamuse.com). Only the word you type is sent, and only in this window.
+
 ## 0.5.0 (6 Dec 2026)
 
 **The same schedule as the Obsi apps, highlights, and one menu for the list.**

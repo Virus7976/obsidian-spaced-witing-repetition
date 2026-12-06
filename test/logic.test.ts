@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { answer, appRandom, counts, DAY, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
+import { appendCard, appendQuote, editDistance, firstMeaning, looseMatch, newWord } from "../src/cards";
 import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
@@ -350,4 +351,34 @@ test("orderAll: due first, then new, then later ones when asked", () => {
 	const shows = mergeData({ settings: { obsiCards: false, retention: 80 } }).settings;
 	assert.deepEqual([shows.shows.card, shows.shows.quote, shows.shows.word, shows.shows.highlight], [false, false, true, true]);
 	assert.equal("retention" in shows, false);
+});
+
+test("add a card: loose word match, Cards.md lines the apps read, a new word", () => {
+	const words = ["ephemeral", "Ephemera", "laconic", "serendipity", "eph"];
+	assert.equal(looseMatch("ephemral", words)[0], "ephemeral");
+	assert.deepEqual(looseMatch("eph", words).slice(0, 3), ["eph", "Ephemera", "ephemeral"]);
+	assert.ok(looseMatch("serendipty", words).includes("serendipity"));
+	assert.deepEqual(looseMatch("", words), []);
+	assert.deepEqual(looseMatch("xyzzy", words), []);
+	assert.equal(editDistance("kitten", "sitting"), 3);
+
+	let md = appendCard("# Cards\n", "What is ATP?", "The cell's\nenergy");
+	md = appendQuote(md, "The unexamined life\nis not worth living.", "— Socrates");
+	md = appendCard(md, "A :: B", "C");
+	assert.equal(md, "# Cards\nWhat is ATP? :: The cell's energy\n\n> The unexamined life\n> is not worth living.\n— Socrates\n\nA : B :: C\n");
+	const c = parseCards(md);
+	assert.deepEqual(c.map((x) => [x.kind, x.word, x.meaning, x.source]), [
+		["card", "What is ATP?", "The cell's energy", ""],
+		["quote", "The unexamined life is not worth living.", "", "Socrates"],
+		["card", "A : B", "C", ""],
+	]);
+	assert.equal(appendCard("", "x", "y"), "x :: y\n");
+
+	const w = newWord(" ephemeral ", "short-lived", 5);
+	assert.deepEqual([w.word, w.status, w.kind, w.at, w.addedAt, w.meaning], ["ephemeral", "learning", "", 5, 5, "short-lived"]);
+	const [p] = parseSync([putInSyncFile(null, "sw1", { ephemeral: { at: 5, data: w } }, 5)]);
+	assert.deepEqual([p.kind, p.word, p.meaning, p.known], ["word", "ephemeral", "short-lived", false]);
+	assert.equal(firstMeaning([{ word: "ephemeral", defs: ["adj\tlasting a very short time", "n\tx"] }]), "lasting a very short time");
+	assert.equal(firstMeaning("nope"), "");
+	assert.equal(firstMeaning([{ defs: ["n\t(uncountable) (rare) Transience."] }]), "Transience.");
 });

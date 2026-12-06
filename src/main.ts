@@ -11,6 +11,8 @@ import { hashId, plainText, plural } from "./text";
 import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { keysFor, keyText, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
+import { AddCardModal } from "./addCard";
+import { appendCard, appendQuote, newWord } from "./cards";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
 
@@ -64,6 +66,7 @@ export default class SpacedWritingPlugin extends Plugin {
 				return true;
 			},
 		});
+		this.addCommand({ id: "add-card", name: "Add a card", callback: () => new AddCardModal(this).open() });
 		this.addCommand({
 			id: "write-about-note",
 			name: "Write about this note",
@@ -464,6 +467,63 @@ export default class SpacedWritingPlugin extends Plugin {
 		o.card = word.card as AppCard;
 		const put = { [o.word.toLowerCase()]: { at: now, data: word } };
 		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
+	}
+
+	/** Obsi/Cards.md: where new cards and quotes go. The apps read it too. */
+	private cardsPath(): string {
+		return `${this.obsiFolder || "Obsi"}/Cards.md`;
+	}
+
+	private async changeCards(change: (old: string) => string, what: string): Promise<boolean> {
+		const path = this.cardsPath();
+		try {
+			const f = this.app.vault.getAbstractFileByPath(path);
+			if (f instanceof TFile) await this.app.vault.process(f, change);
+			else {
+				await ensureFolder(this.app, path.slice(0, path.lastIndexOf("/")));
+				await this.app.vault.create(path, change("# Cards\n"));
+			}
+		} catch (e) {
+			new Notice(`Could not save to ${path}: ${e instanceof Error ? e.message : String(e)}`);
+			return false;
+		}
+		new Notice(`Added ${what}.`);
+		this.loadObsiSoon();
+		return true;
+	}
+
+	addCardLine(front: string, back: string): Promise<boolean> {
+		return this.changeCards((old) => appendCard(old, front, back), `"${front.length > 40 ? front.slice(0, 39) + "…" : front}"`);
+	}
+
+	addQuote(quote: string, from: string): Promise<boolean> {
+		return this.changeCards((old) => appendQuote(old, quote, from), "the quote");
+	}
+
+	/** Where a new word is saved, for the Add a card window. */
+	wordsGoTo(): string {
+		return this.syncFolders.length ? "Saved to your words, for every Obsi app." : `Saved to ${this.cardsPath()} as word :: meaning.`;
+	}
+
+	/**
+	 * Saves a word the way the apps do: into this plugin's own vocabulary file in each app's Sync folder.
+	 * With no Obsi app in the vault, it goes into Cards.md as "word :: meaning".
+	 */
+	async addWord(word: string, meaning: string): Promise<boolean> {
+		if (this.obsiAll.some((o) => o.kind === "word" && o.word.toLowerCase() === word.toLowerCase())) {
+			new Notice(`"${word}" is saved already.`);
+			return false;
+		}
+		if (!this.syncFolders.length) return this.addCardLine(word, meaning || "?");
+		const now = Date.now();
+		const device = this.syncDevice();
+		const data = newWord(word, meaning, now);
+		const put = { [word.trim().toLowerCase()]: { at: now, data } };
+		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
+		new Notice(`Added "${word}".`);
+		// Its own file is not watched, so read again now.
+		await this.loadObsi();
+		return true;
 	}
 
 	/** Opens the search to pick a note or a folder to write about. */

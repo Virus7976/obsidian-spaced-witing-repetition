@@ -178,3 +178,14 @@ a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-pill-icon svg { width: 12px; height: 12px; }
 
 .sw-thing.is-later .sw-thing-cue { color: var(--text-muted); }
+
+/* Add a card: suggestions under the word box, drawn like Obsidian's own suggestion list */
+.sw-add-card .sw-add-card-field textarea { width: 100%; min-height: 4em; resize: vertical; }
+.sw-add-card .sw-add-card-field { flex-wrap: wrap; }
+.sw-add-card .sw-add-card-field .setting-item-control { flex: 1 1 60%; }
+.sw-add-card-sugs:empty { display: none; }
+.sw-add-card-sugs { margin: 0 0 var(--size-4-2); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); padding: var(--size-2-1); }
+.sw-add-card-sug { display: flex; justify-content: space-between; cursor: var(--cursor); }
+.sw-add-card-flair { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.is-mobile .sw-add-card-sug { min-height: 44px; align-items: center; }
+.is-mobile .sw-add-card textarea, .is-mobile .sw-add-card input { font-size: 16px; }

@@ -52,8 +52,9 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Check what I wrote | Opens the next one to check. |
 | Write about this note | Only the open note, due or not. |
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
+| Add a card | One window for a word, a card (front and back) or a quote. Words get suggestions as you type, so a typo still finds them. |
 
-Suggested keys: **Alt+W** to start, **Alt+H** for a heading and **Alt+C** to check. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
+Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check and **Alt+N** to add a card. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
 
 ## Scheduling
 
@@ -97,7 +98,10 @@ In the simple way, AI reads what you wrote under a heading with the thing's name
 
 ## Network use
 
-The plugin uses the network only for the optional AI check, and only after you set it up. When it looks for a model app on your own computer, it only asks `127.0.0.1`.
+The plugin uses the network only for two things:
+
+- The optional AI check, only after you set it up. When it looks for a model app on your own computer, it only asks `127.0.0.1`.
+- The **Add a card** window, when you type a word: it asks [Datamuse](https://www.datamuse.com/api/) (`api.datamuse.com`, free, no account) for spelling suggestions and a short meaning. Only the word you type is sent. Nothing else is sent, and nothing is sent when the window is closed.
 
 ## Install by hand
 
