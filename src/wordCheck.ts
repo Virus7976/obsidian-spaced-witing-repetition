@@ -16,3 +16,21 @@ export function paragraphAt(editor: Editor): string {
 	for (let n = a; n <= b; n++) lines.push(editor.getLine(n));
 	return lines.join("\n").trim();
 }
+
+/**
+ * The paragraph you just finished: the cursor is on a blank line right under it. "" when you are still in
+ * one, or the line above is a heading.
+ */
+export function paragraphDone(editor: Editor): string {
+	const at = editor.getCursor().line;
+	if (at < 1 || editor.getLine(at).trim() || editor.somethingSelected()) return "";
+	const stop = (n: number) => !editor.getLine(n).trim() || /^#{1,6}\s/.test(editor.getLine(n));
+	// One blank line or two: Enter, Enter is a paragraph done too.
+	const end = !editor.getLine(at - 1).trim() && at >= 2 ? at - 2 : at - 1;
+	if (stop(end)) return "";
+	let a = end;
+	while (a > 0 && !stop(a - 1)) a--;
+	const lines: string[] = [];
+	for (let n = a; n <= end; n++) lines.push(editor.getLine(n));
+	return lines.join("\n").trim();
+}

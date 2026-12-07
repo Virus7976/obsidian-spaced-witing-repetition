@@ -4,7 +4,8 @@ import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platfor
 import type SpacedWritingPlugin from "./main";
 import { DAY, dayEnd, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
 import { hideAsCloze, isCloze } from "./cards";
-import { answerText, itemText, type ObsiItem } from "./obsi";
+import { answerText, itemText, itemTitle, type ObsiItem } from "./obsi";
+import { WordsModal } from "./wordsModal";
 import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
@@ -367,6 +368,7 @@ export class SessionView extends ItemView {
 		if (start) btn("play", "Start writing", () => void this.plugin.startSession());
 		btn("square-plus", "New card", () => (this.newKind ? this.closeNew(false) : this.newCard("card")), !!this.newKind);
 		btn("file-plus", "Add a note or folder to write about", () => this.plugin.openAdd());
+		btn("book-a", "My words", () => new WordsModal(this.plugin).open());
 		return bar;
 	}
 
@@ -525,6 +527,14 @@ export class SessionView extends ItemView {
 			head.addEventListener("contextmenu", (e) => {
 				e.preventDefault();
 				const m = new Menu();
+				// "I know it": it stops coming up. In My words, you can learn it again.
+				const known = this.plugin.isKnown(o);
+				m.addItem((i) =>
+					i
+						.setTitle(known ? "Learn it again" : "I know it")
+						.setIcon(known ? "rotate-ccw" : "check-check")
+						.onClick(() => void this.plugin.setKnown(o, !known).then(() => new Notice(known ? `"${itemTitle(o)}" comes up again.` : `"${itemTitle(o)}" will not come up now. Find it in My words.`))),
+				);
 				m.addItem((i) =>
 					i
 						.setTitle("Delete")
@@ -732,7 +742,7 @@ export class SessionView extends ItemView {
 		if (this.simple) {
 			const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
 			// An Obsi thing: the row shows the front, so only the back and where it is from show here.
-			const text = it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.topic.obsi ? answerText(it.topic.obsi) : it.noteText;
+			const text = it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.topic.obsi ? answerText(it.topic.obsi, this.plugin.wordInfo(it.topic.obsi)) : it.noteText;
 			void MarkdownRenderer.render(this.app, text, body, it.topic.file?.path ?? this.plugin.cardsPath(), this);
 			return;
 		}
@@ -853,8 +863,8 @@ export class SessionView extends ItemView {
 	 * Check my words: AI's answer goes under each word's row. With `markWrong`, a word used wrong is graded
 	 * Wrong, as if you pressed Wrong. Gives the words that were marked.
 	 */
-	showUsage(checks: { id: string; check: WordCheck }[], markWrong: boolean): string[] {
-		const marked: string[] = [];
+	showUsage(checks: { id: string; check: WordCheck }[], markWrong: boolean, markRight: boolean): { right: string[]; wrong: string[] } {
+		const marked = { right: [] as string[], wrong: [] as string[] };
 		for (const { id, check } of checks) {
 			const it = this.items.find((i) => i.topic.id === id);
 			if (!it) continue;
@@ -864,7 +874,12 @@ export class SessionView extends ItemView {
 				if (it.grade) Object.assign(it, { grade: null, days: 0 });
 				it.open = true;
 				this.grade(it, WRONG);
-				marked.push(check.word);
+				marked.wrong.push(check.word);
+			} else if (markRight && check.found && check.right && !it.grade) {
+				// Writing with the word is the practice: used right counts as right.
+				it.open = true;
+				this.grade(it, RIGHT);
+				marked.right.push(check.word);
 			}
 		}
 		this.draw();

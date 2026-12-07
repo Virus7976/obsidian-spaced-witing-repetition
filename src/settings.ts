@@ -1,6 +1,7 @@
 import { upgradeCard, type CardState } from "./fsrs";
 import type { OwnState } from "./share";
 import { KINDS } from "./prompts";
+import type { WordInfo } from "./words";
 
 /** Where AI runs: a service with a key, or a model app on this device or on your home network. */
 export type AiProvider = "openrouter" | "anthropic" | "openai" | "gemini" | "groq" | "mistral" | "deepseek" | "xai" | "custom" | "local" | "network";
@@ -18,6 +19,10 @@ export interface AiSettings {
 	auto: boolean;
 	/** Check my words: a word used wrong counts as wrong in your reviews. */
 	markWrong: boolean;
+	/** Check my words: a word used right counts as right in your reviews. */
+	markRight: boolean;
+	/** Check my words by itself when you finish a paragraph with a saved word in it. */
+	autoWords: boolean;
 }
 
 /** Where you write: the note you have open, one note a day, or one note a topic. */
@@ -77,6 +82,10 @@ export interface Settings {
 	obsiKnown: boolean;
 	/** Share word reviews with the apps: both ways, only read theirs, or not at all. */
 	obsiSync: ObsiSync;
+	/** While you write, show your saved words that could go where the word you typed is. */
+	suggestWords: boolean;
+	/** Look up more about each word: word type, how to say it, an example, synonyms. */
+	wordDetails: boolean;
 	ai: AiSettings;
 }
 
@@ -103,6 +112,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	hideDone: false,
 	obsiKnown: false,
 	obsiSync: "both",
+	suggestWords: true,
+	wordDetails: true,
 	ai: {
 		on: false,
 		provider: "openrouter",
@@ -112,6 +123,8 @@ export const DEFAULT_SETTINGS: Settings = {
 		keyName: "spaced-writing-ai",
 		auto: false,
 		markWrong: false,
+		markRight: true,
+		autoWords: false,
 	},
 };
 
@@ -165,6 +178,12 @@ export interface PluginData {
 	welcomed: boolean;
 	/** What the topics file had at the last write, so a topic keeps its change time. */
 	topicSync: OwnState;
+	/** Word details from the dictionary, by word in lower case. */
+	dict: Record<string, WordInfo>;
+	/** The days you checked something, like "2026-12-07", for the streak. */
+	days: string[];
+	/** Cards and words you said you know, by id, with when. They no longer come up. */
+	known: Record<string, number>;
 }
 
 /** Fills in anything missing from saved data, so an older data.json still loads. */
@@ -201,6 +220,9 @@ export function mergeData(raw: unknown): PluginData {
 		seenVersion: d.seenVersion ?? "",
 		welcomed: d.welcomed ?? false,
 		topicSync: { known: d.topicSync?.known ?? {}, gone: d.topicSync?.gone ?? {} },
+		dict: d.dict && typeof d.dict === "object" ? d.dict : {},
+		days: Array.isArray(d.days) ? d.days.filter((x): x is string => typeof x === "string") : [],
+		known: d.known && typeof d.known === "object" ? d.known : {},
 	};
 }
 

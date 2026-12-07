@@ -1,4 +1,5 @@
 // New cards, quotes and words, in the same form the Obsi apps read them. No Obsidian parts, so it can be tested on its own.
+import { wordForms } from "./words";
 
 /** Lower case, no accents, letters and digits only. */
 function norm(s: string): string {
@@ -77,8 +78,10 @@ export function wordsIn(paragraph: string, words: string[], max = 12): { word: s
 		// The same word first, then another form of it, then a spelling close to it. Short words: no typos.
 		const allow = k.length <= 4 ? 0 : k.length <= 6 ? 1 : 2;
 		const stem = k.slice(0, Math.max(4, k.length - 2));
+		const forms = new Set([...wordForms(w)].map(norm));
 		tokens.forEach((t, i) => {
 			if (t.k === k) cands.push({ w, i, level: 0 });
+			else if (forms.has(t.k)) cands.push({ w, i, level: 0.5 });
 			else if (k.length >= 5 && t.k.startsWith(stem) && t.k.length - k.length <= 4 && t.k.length >= k.length - 2) cands.push({ w, i, level: 1 + Math.abs(t.k.length - k.length) / 10 });
 			else if (allow) {
 				const d = editDistance(t.k, k, allow);

@@ -54,6 +54,7 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
 | Add a card | Opens the New card form at the top of the side bar: a card (front and back) or a quote. **Ctrl+Enter** adds, **Esc** goes back to your note. Also the New card button in the side bar, the ribbon icon, and **Add as a card** when you right-click selected text. |
 | Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
+| Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. |
 
 Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check, **Alt+N** to add a card and **Alt+D** to add a word. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
 
@@ -99,7 +100,15 @@ Right-click a card, cloze, quote or word in the side bar to **Delete** it.
 
 ### Check my words
 
-With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. Each saved word you used, even spelled wrong, opens under its row in the side bar: right or wrong, why, and a sentence that uses it the right way. Turn on **Check my words: mark wrong ones** to grade those Wrong by themselves.
+With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. Each saved word you used, even spelled wrong, opens under its row in the side bar: right or wrong, why, and a sentence that uses it the right way. **Check my words: mark right ones** (on) grades a word used right as Right. Turn on **Check my words: mark wrong ones** to grade those Wrong by themselves. Turn on **Check my words by itself** to check each paragraph when you finish it (a blank line under it).
+
+### Words
+
+- **Suggest my words**: while you write, a small box under a word shows your saved words that could go there ("teaching" shows "didactic"). **Tab** puts it in. Enter and every other key work as before.
+- **Word details**: an open word shows its type, how to say it, an example and synonyms.
+- **I know it**: right-click a word in the side bar. It stops coming up. **Learn it again** in My words.
+
+Turn each one on or off in **Settings → Words**.
 
 You see the **Obsi apps** settings page only when those files are in your vault.
 
@@ -116,10 +125,11 @@ In the simple way, AI reads what you wrote under a heading with the thing's name
 
 ## Network use
 
-The plugin uses the network only for two things:
+The plugin uses the network only for three things:
 
 - The optional AI check, only after you set it up. When it looks for a model app on your own computer, it only asks `127.0.0.1`.
 - The **Add a word** prompt, when you type a word: it asks [Datamuse](https://www.datamuse.com/api/) (`api.datamuse.com`, free, no account) for spelling suggestions and a short meaning. Only the word you type is sent. Nothing else is sent, and nothing is sent when the prompt is closed.
+- **Word details** (on by default, turn off in **Settings → Words**): for each saved word, once, it asks [dictionaryapi.dev](https://dictionaryapi.dev/) (`api.dictionaryapi.dev`, free, no account) and Datamuse for the word type, an example and synonyms. Only the word is sent. The answers are kept in the plugin's data file, so each word is asked only once.
 
 ## Install by hand
 

@@ -1,5 +1,17 @@
 # What's new
 
+## 0.10.0 (7 Dec 2026)
+
+**Learn words by writing with them.**
+
+- **My words**: every saved word in one place. See how many are new, learning and known, how many you checked today, and your days in a row. Search them, open one to see more, change its meaning, or delete it. Open it with the book button in the side bar, the command **Open my words**, or **Settings → Words**.
+- **I know it**: right-click a word or card in the side bar, or use My words. It stops coming up. A word is marked Known in the Obsi apps too. **Learn it again** brings it back.
+- **Suggest my words**: while you write, a small box under a word shows your saved words that could go there. "teaching" shows "didactic". **Tab** puts it in. Enter and every other key work as before. Turn it off in **Settings → Words**.
+- **Word details**: an open word shows its type, how to say it, an example and synonyms. They are looked up once and kept, so they show offline too. Turn it off in **Settings → Words**.
+- **Check my words: mark right ones** (on): a word used right counts as right. Writing with the word is the practice.
+- **Check my words by itself** (off): when you finish a paragraph with a saved word in it, AI checks it. A notice shows only when a word is used wrong.
+- Check my words finds more forms of a word: "carried" for "carry", "stopped" for "stop".
+
 ## 0.9.4 (7 Dec 2026)
 
 **No waiting.**

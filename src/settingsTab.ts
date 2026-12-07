@@ -6,6 +6,7 @@ import { cleanTags, PROVIDERS, SHOW_KINDS } from "./settings";
 import { pillRow } from "./pills";
 import { plural } from "./text";
 import { inFolders } from "./vaultParts";
+import { WordsModal } from "./wordsModal";
 
 type Obj = Record<string, unknown>;
 
@@ -255,6 +256,27 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 			},
 			{
 				type: "group",
+				items: [
+					{
+						type: "page",
+						name: "Words",
+						desc: "Learn new words by writing with them.",
+						displayValue: () => plural(this.plugin.myWords().length, "word"),
+						items: [
+							{
+								type: "group",
+								items: [
+									{ name: "My words", desc: "Every saved word, with your progress. Search them, change a meaning, or say you know one.", action: () => new WordsModal(this.plugin).open() },
+									toggle("Suggest my words", 'While you write, a small box under a word shows your saved words that could go there. "teaching" shows "didactic". Tab puts it in. Every other key works as before.', "suggestWords"),
+									toggle("Word details", "Look up the word type, how to say it, an example and synonyms for each word. Asks dictionaryapi.dev and Datamuse once a word, then keeps it on this device.", "wordDetails"),
+								],
+							},
+						],
+					},
+				],
+			},
+			{
+				type: "group",
 				visible: () => this.plugin.obsiAll.length > 0 || !!this.plugin.obsiFolder,
 				items: [
 					{
@@ -301,6 +323,8 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									},
 									{ ...toggle("Use AI", "Shows a Check with AI button after you write. It sends your answer and a short part of the note.", "ai.on"), visible: () => !!s.ai.app },
 									{ ...toggle("Check by itself", "Ask AI as soon as you press Check. Off: only when you press Check with AI. The same answer is never sent twice.", "ai.auto"), visible: () => s.ai.on },
+									{ ...toggle("Check my words: mark right ones", "When Check my words finds a saved word used right, it counts as right in your reviews. Writing with a word is the best practice.", "ai.markRight"), visible: () => s.ai.on },
+									{ ...toggle("Check my words by itself", "When you finish a paragraph (a blank line under it) with a saved word in it, AI checks it. A notice shows only when a word is used wrong. Each paragraph is sent once.", "ai.autoWords"), visible: () => s.ai.on },
 									{ ...toggle("Check my words: mark wrong ones", "When Check my words finds a saved word used wrong, it counts as wrong in your reviews, here and in the apps.", "ai.markWrong"), visible: () => s.ai.on },
 									{
 										name: "Remove AI from this device",

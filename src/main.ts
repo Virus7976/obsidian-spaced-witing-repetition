@@ -2,7 +2,7 @@ import { type Editor, MarkdownView, Notice, Platform, Plugin, requestUrl, TFile,
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
-import { appCardId, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
+import { appCardId, editCardBack, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
 import { mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
@@ -13,7 +13,10 @@ import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./key
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, appendCloze, appendQuote, findAdded, firstMeaning, hideAsCloze, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
-import { paragraphAt } from "./wordCheck";
+import { paragraphAt, paragraphDone } from "./wordCheck";
+import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
+import { suggestExtension } from "./suggest";
+import { WordsModal } from "./wordsModal";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
 
@@ -24,6 +27,12 @@ export default class SpacedWritingPlugin extends Plugin {
 	private statusEl: HTMLElement | null = null;
 	private settingTab!: SpacedWritingSettingTab;
 	private obsiTimer = 0;
+	private autoTimer = 0;
+	private unloaded = false;
+	/** Paragraphs Check my words looked at by itself, so none is sent twice. */
+	private autoDone = new Set<string>();
+	/** Your words by the words in their meanings and their synonyms, for word suggestions. */
+	wordIndex = new Map<string, string[]>();
 	private topicsTimer = 0;
 	/** Schedules of notes from the apps' topics files, by note path. */
 	private topicCards = new Map<string, AppCard>();
@@ -38,6 +47,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	async onload() {
 		this.data = mergeData(await this.loadData());
 		this.settings = this.data.settings;
+		// Before 0.10 the days were not kept: take them from when each thing was last checked.
+		if (!this.data.days.length) this.data.days = [...new Set(Object.values(this.data.cards).map((c) => c.lastAt).filter((t) => t > 0).map(dayKey))].sort().slice(-400);
 		this.ai = new Ai(this.app, () => this.data, () => this.saveSoon());
 
 		this.registerView(VIEW_TYPE, (leaf) => new SessionView(leaf, this));
@@ -71,6 +82,26 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({ id: "add-word", name: "Add a word", callback: () => new WordPrompt(this).open() });
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
 		this.addCommand({ id: "check-words", name: "Check my words with AI", editorCallback: (editor) => void this.checkWords(editor) });
+		this.addCommand({ id: "open-words", name: "Open my words", callback: () => new WordsModal(this).open() });
+		// While you write: your saved words that could go where the word you typed is. Tab puts one in.
+		this.registerEditorExtension(suggestExtension(this));
+		// Check my words by itself: when you leave a paragraph with a saved word in it.
+		this.registerEvent(
+			this.app.workspace.on("editor-change", (editor, info) => {
+				if (!this.settings.ai.autoWords || !this.ai.usable()) return;
+				// Only the note you type in. The same note open in another tab changes too.
+				if (editor !== this.app.workspace.activeEditor?.editor) return;
+				window.clearTimeout(this.autoTimer);
+				this.autoTimer = window.setTimeout(() => {
+					const path = info.file?.path ?? "";
+					if (path === this.cardsPath() || (this.obsiFolder && path.startsWith(this.obsiFolder + "/"))) return;
+					const text = paragraphDone(editor);
+					if (!text || this.autoDone.has(text)) return;
+					this.autoDone.add(text);
+					void this.checkText(text, true);
+				}, 1500);
+			}),
+		);
 		// In any note, in Cards.md too, and with Vim: what you picked becomes {{c1::…}}, the next number in the line.
 		this.addCommand({
 			id: "hide-as-cloze",
@@ -191,6 +222,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	onunload() {
+		this.unloaded = true;
+		window.clearTimeout(this.autoTimer);
 		window.clearTimeout(this.saveTimer);
 		window.clearTimeout(this.obsiTimer);
 		window.clearTimeout(this.topicsTimer);
@@ -239,6 +272,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			this.takeAppSchedules();
 			this.syncTopicsSoon();
 		}
+		if (key === "wordDetails") void this.fetchDetails();
 		if (key === "statusBar") {
 			if (this.settings.statusBar && !Platform.isMobile) this.makeStatus();
 			else this.removeStatus();
@@ -285,6 +319,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		this.obsiAll = [...mergeItems(parseSync(texts), cards), ...highlights];
 		for (const o of this.obsiAll) this.knownMeaning(o);
+		this.buildWordIndex();
+		void this.fetchDetails();
 		this.syncFolders = [...new Set(files.map((f) => f.parent?.path ?? "").filter(Boolean))];
 		this.takeAppSchedules();
 		this.updateStatus();
@@ -318,7 +354,12 @@ export default class SpacedWritingPlugin extends Plugin {
 	obsiItems(): ObsiItem[] {
 		const s = this.settings;
 		if (s.obsiPerSession <= 0) return [];
-		return this.obsiAll.filter((o) => s.shows[o.kind] !== false && (s.obsiKnown || !o.known));
+		return this.obsiAll.filter((o) => s.shows[o.kind] !== false && (s.obsiKnown || !this.isKnown(o)));
+	}
+
+	/** Marked Known in the apps, or "I know it" here. */
+	isKnown(o: ObsiItem): boolean {
+		return o.known || !!this.data.known[o.id];
 	}
 
 	/** Topic notes that Settings lets in: ideas, and notes that start with a picture. */
@@ -428,7 +469,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** Every Obsi item that Settings lets in, with no limit a session. */
 	private allObsiTopics(): Topic[] {
 		const s = this.settings;
-		return this.obsiAll.filter((o) => s.shows[o.kind] !== false && (s.obsiKnown || !o.known)).map((o) => ({ id: o.id, title: itemTitle(o), file: null, obsi: o }));
+		return this.obsiAll.filter((o) => s.shows[o.kind] !== false && (s.obsiKnown || !this.isKnown(o))).map((o) => ({ id: o.id, title: itemTitle(o), file: null, obsi: o }));
 	}
 
 	/** How many of each kind you have, for the filter menu. Kinds with none are left out. */
@@ -623,6 +664,16 @@ export default class SpacedWritingPlugin extends Plugin {
 			new Notice("Put the cursor in a paragraph you wrote.");
 			return;
 		}
+		this.autoDone.add(text);
+		await this.checkText(text, false);
+	}
+
+	/**
+	 * AI says if each saved word in the text is used right. The answers show under each word in the side
+	 * bar. Quiet: by itself, after a paragraph. It says nothing when there are no words, and does not open
+	 * a closed side bar.
+	 */
+	async checkText(text: string, quiet: boolean) {
 		// The words in the side bar first: those are the ones you are writing with. Else every saved word.
 		const inList = [...new Map(this.views().flatMap((v) => v.listItems()).map((o) => [o.id, o])).values()].filter((o) => this.checkableWords().includes(o));
 		let items = inList;
@@ -632,16 +683,16 @@ export default class SpacedWritingPlugin extends Plugin {
 			hits = wordsIn(text, items.map((o) => o.word));
 		}
 		if (!hits.length) {
-			new Notice("None of your saved words are in this paragraph.");
+			if (!quiet) new Notice("None of your saved words are in this paragraph.");
 			return;
 		}
 		const byWord = new Map(items.map((o) => [o.word, o]));
 		const names = hits.map((h) => h.word);
-		const wait = new Notice(`Checking ${names.join(", ")}…`, 0);
+		const wait = quiet ? null : new Notice(`Checking ${names.join(", ")}…`, 0);
 		const checks = await this.ai.checkWords(text, hits.map((h) => ({ word: h.word, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })));
-		wait.hide();
+		wait?.hide();
 		if (!checks) {
-			new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);
+			if (!quiet) new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);
 			return;
 		}
 		// Each word shows its answer under its row in the side bar. A word not in the list joins it.
@@ -649,18 +700,26 @@ export default class SpacedWritingPlugin extends Plugin {
 		const found = checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
 		const notes = this.noteTopics();
 		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
-		const v = await this.openView();
+		const used = checks.filter((c) => c.found);
+		if (quiet && !used.length) return;
+		const v = quiet ? (this.views()[0] ?? null) : await this.openView();
+		if (!v) return;
 		if (v.hasList) v.addTurns(turns);
 		else v.start(turns);
 		const marked = v.showUsage(
 			checks.map((c) => ({ id: byWord.get(c.word)?.id ?? "", check: c })),
 			this.settings.ai.markWrong,
+			this.settings.ai.markRight,
 		);
-		await this.app.workspace.revealLeaf(v.leaf);
-		if (back) this.app.workspace.setActiveLeaf(back, { focus: true });
-		const used = checks.filter((c) => c.found);
+		if (!quiet) {
+			await this.app.workspace.revealLeaf(v.leaf);
+			if (back) this.app.workspace.setActiveLeaf(back, { focus: true });
+		}
 		const wrong = used.filter((c) => !c.right).length;
-		new Notice(!used.length ? "None of your words are used in that paragraph." : `${wrong ? `${wrong} of ${used.length} used wrong` : `All ${used.length} used right`}. See the side bar.${marked.length ? ` Marked wrong: ${marked.join(", ")}.` : ""}`);
+		const marks = [marked.right.length ? `Marked right: ${marked.right.join(", ")}.` : "", marked.wrong.length ? `Marked wrong: ${marked.wrong.join(", ")}.` : ""].filter(Boolean).join(" ");
+		// By itself: a notice only when a word is used wrong.
+		if (quiet && !wrong) return;
+		new Notice(!used.length ? "None of your words are used in that paragraph." : `${wrong ? `${wrong} of ${used.length} used wrong` : `All ${used.length} used right`}. See the side bar.${marks ? " " + marks : ""}`);
 	}
 
 	/** Plain meanings of the words that meanings point to ("didactic" for "In a didactic manner."). */
@@ -671,7 +730,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (o.kind !== "word" || !o.meaning) return null;
 		const p = pointsTo(o.meaning);
 		if (!p) return null;
-		const m = this.baseMeanings.get(p.base.toLowerCase());
+		const m = this.baseMeanings.get(p.base.toLowerCase()) ?? this.data.dict[p.base.toLowerCase()]?.meaning;
 		if (m) o.shown = joinMeaning(p.lead, m);
 		return m ? null : p.base;
 	}
@@ -682,6 +741,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * meaning shows. The saved meaning never changes.
 	 */
 	async fillMeaning(o: ObsiItem) {
+		if (o.kind === "word") await this.lookUpWord(o.word);
 		const base = this.knownMeaning(o);
 		if (!base || !navigator.onLine) return;
 		try {
@@ -690,10 +750,128 @@ export default class SpacedWritingPlugin extends Plugin {
 			const m = r && r.status === 200 ? firstMeaning(r.json) : "";
 			if (!m) return;
 			this.baseMeanings.set(base.toLowerCase(), m);
+			// Kept, so it shows offline next time.
+			const k = base.toLowerCase();
+			this.data.dict[k] = { ...(this.data.dict[k] ?? { at: Date.now() }), meaning: this.data.dict[k]?.meaning ?? m };
+			this.saveSoon();
 			this.knownMeaning(o);
 		} catch {
 			// The saved meaning shows.
 		}
+	}
+
+	/** What the dictionary says about a word, when it was looked up. */
+	wordInfo(o: ObsiItem): WordInfo | undefined {
+		return o.kind === "word" ? this.data.dict[o.word.toLowerCase()] : undefined;
+	}
+
+	/**
+	 * Word details: the type, how to say it, an example (dictionaryapi.dev) and synonyms (Datamuse). Asked
+	 * once a word, then kept in data.json. Nothing when Word details is off or you are offline.
+	 */
+	async lookUpWord(word: string): Promise<boolean> {
+		const k = word.trim().toLowerCase();
+		const had = this.data.dict[k];
+		if (!this.settings.wordDetails || !k || /\s/.test(k) || (had && had.synonyms) || !navigator.onLine) return false;
+		const get = async (url: string): Promise<unknown> => {
+			const r = await Promise.race([requestUrl({ url, throw: false }), sleep(5000).then(() => null)]);
+			return r && r.status === 200 ? (r.json as unknown) : null;
+		};
+		try {
+			const [dict, like] = await Promise.all([get(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(k)}`), get(`https://api.datamuse.com/words?ml=${encodeURIComponent(k)}&max=10`)]);
+			if (dict === null && like === null) return false;
+			this.data.dict[k] = { ...parseWordInfo(dict, like, Date.now()), ...(had?.meaning ? { meaning: had.meaning } : {}) };
+			this.saveSoon();
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	private fetching = false;
+
+	/** Looks up the words that have no details yet, one at a time, slowly, so the dictionaries are not flooded. */
+	private async fetchDetails() {
+		if (this.fetching || !this.settings.wordDetails) return;
+		this.fetching = true;
+		try {
+			const todo = this.obsiAll.filter((o) => o.kind === "word" && !/\s/.test(o.word.trim()) && !this.data.dict[o.word.toLowerCase()]?.synonyms);
+			let n = 0;
+			for (const o of todo) {
+				if (this.unloaded || !this.settings.wordDetails || !navigator.onLine) break;
+				if (await this.lookUpWord(o.word)) n++;
+				if (n && n % 10 === 0) this.buildWordIndex();
+				await sleep(1500);
+			}
+			if (n) this.buildWordIndex();
+		} finally {
+			this.fetching = false;
+		}
+	}
+
+	/** The index for word suggestions: your words by the words in their meanings and their synonyms. */
+	buildWordIndex() {
+		const words = this.obsiAll.filter((o) => o.kind === "word" && !this.isKnown(o));
+		this.wordIndex = suggestIndex(
+			words.map((o) => {
+				const info = this.data.dict[o.word.toLowerCase()];
+				return { word: o.word, meaning: o.shown ?? (o.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? "")), synonyms: info?.synonyms };
+			}),
+		);
+	}
+
+	/** A short meaning for a saved word, for the suggestion box. */
+	meaningOf(word: string): string {
+		const o = this.obsiAll.find((x) => x.kind === "word" && x.word === word);
+		const info = this.data.dict[word.toLowerCase()];
+		const m = o?.shown ?? (o?.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? ""));
+		return m.length > 70 ? m.slice(0, 67).trimEnd() + "…" : m;
+	}
+
+	/** Your saved words, for the word list: words, and short cards when no Obsi app is in the vault. */
+	myWords(): ObsiItem[] {
+		return this.checkableWords();
+	}
+
+	/** A changed copy of a saved word, into this plugin's own file in each app's Sync folder. */
+	private async putWord(o: ObsiItem, change: Record<string, unknown>) {
+		const device = this.syncDevice();
+		const now = Date.now();
+		const put = { [o.word.toLowerCase()]: { at: now, data: { ...(o.data ?? { word: o.word }), ...change, at: now } } };
+		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
+		await this.loadObsi();
+	}
+
+	/** A new meaning for a word or a card. For a word, every app gets it too. */
+	async editMeaning(o: ObsiItem, meaning: string): Promise<boolean> {
+		const m = meaning.replace(/\s+/g, " ").trim();
+		if (o.data && this.syncFolders.length) {
+			await this.putWord(o, { meaning: m });
+			return true;
+		}
+		let ok = false;
+		await this.changeCards((old) => {
+			const r = editCardBack(old, o.id, m);
+			ok = r !== null;
+			return r ?? old;
+		});
+		return ok;
+	}
+
+	/**
+	 * "I know it": it no longer comes up. A word is marked Known in the apps too. With `yes` false, you
+	 * learn it again.
+	 */
+	async setKnown(o: ObsiItem, yes: boolean) {
+		if (yes) this.data.known[o.id] = Date.now();
+		else delete this.data.known[o.id];
+		this.saveSoon();
+		if (o.data && this.syncFolders.length && this.settings.obsiSync === "both") await this.putWord(o, { status: yes ? "mastered" : "learning" });
+		else {
+			this.buildWordIndex();
+			this.updateStatus();
+		}
+		if (yes && !this.settings.obsiKnown) for (const v of this.views()) v.dropGone(new Set(this.obsiAll.filter((x) => !this.isKnown(x)).map((x) => x.id)));
 	}
 
 	/** Words come from the apps' files, and cards, clozes and quotes from Cards.md. Those can be deleted here. */
@@ -843,6 +1021,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const next = answer(card, this.sharedId(t), g, now);
 		next.recent = remember(card?.recent ?? [], kind);
 		this.data.cards[t.id] = next;
+		this.data.days = addDay(this.data.days, now);
 		if (this.settings.obsiSync === "both") {
 			const o = t.obsi;
 			if (o && (o.data || o.kind === "highlight")) void this.tellApps(o, next, g >= 3, now);

@@ -4,6 +4,7 @@
 // No Obsidian parts, so it can be tested on its own.
 import { clozeFull, clozeParts, isCloze } from "./cards";
 import { sharedCard, type CardState } from "./fsrs";
+import type { WordInfo } from "./words";
 
 export type ObsiKind = "word" | "card" | "quote" | "highlight";
 
@@ -244,10 +245,16 @@ export function itemText(o: ObsiItem): string {
  * What shows when you open a row in the side bar. The row shows the front already, so this is only the
  * rest: the back or the meaning, then where it is from.
  */
-export function answerText(o: ObsiItem): string {
+export function answerText(o: ObsiItem, info?: WordInfo): string {
 	if (o.full) return itemText(o);
 	const lines: string[] = [];
-	if (o.kind !== "quote" && o.meaning) lines.push(o.shown ?? o.meaning);
+	// A word: its type and how to say it, from the dictionary, when they are known.
+	const head = o.kind === "word" && info ? [info.pos, info.phonetic].filter(Boolean).join(" · ") : "";
+	if (head) lines.push(`*${head}*`, "");
+	const meaning = o.shown ?? (o.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? ""));
+	if (o.kind !== "quote" && meaning) lines.push(meaning);
+	if (o.kind === "word" && info?.example) lines.push("", `Example: *${info.example}*`);
+	if (o.kind === "word" && info?.synonyms?.length) lines.push("", `Like: ${info.synonyms.slice(0, 5).join(", ")}`);
 	if (o.kind !== "highlight" && o.context) lines.push("", `> ${o.context}`);
 	const from = o.kind === "highlight" ? [o.source, o.context].filter(Boolean).join(", ") : o.source;
 	if (from) lines.push("", `— ${from}`);
@@ -334,4 +341,25 @@ export function ownSyncFile(existing: string | null, device: string, word: Recor
 	}
 	file.items[str(word.word).toLowerCase()] = { at: now, data: word };
 	return JSON.stringify(file);
+}
+
+/**
+ * Cards.md with a new back for the card that has this id: "Front :: old" becomes "Front :: new". Only a
+ * plain or two-way card, asked front to back. Null when it is not there.
+ */
+export function editCardBack(text: string, id: string, back: string): string | null {
+	const eol = text.includes("\r\n") ? "\r\n" : "\n";
+	const lines = text.split(/\r?\n/);
+	const b = back.replace(/\s+/g, " ").trim();
+	if (!b) return null;
+	for (let i = 0; i < lines.length; i++) {
+		const l = lines[i];
+		if (isCloze(l) || !parseCards(l).some((o) => o.id === id && !o.id.startsWith("obsi:rev:"))) continue;
+		const rev = l.indexOf(":::");
+		const at = rev > 0 ? rev : l.indexOf("::");
+		const mark = rev > 0 ? ":::" : "::";
+		lines[i] = `${l.slice(0, at).trimEnd()} ${mark} ${b}`;
+		return lines.join(eol);
+	}
+	return null;
 }

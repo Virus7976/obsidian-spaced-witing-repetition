@@ -491,3 +491,72 @@ test("no waiting: a card due later today is due now; tomorrow's is not", () => {
 	assert.deepEqual(counts(items, dayEnd(now)), { due: 2, fresh: 0 });
 	assert.equal(dayEnd(now), new Date(2026, 11, 7, 23, 59, 59, 999).getTime());
 });
+
+import { wordForms, stemOf, meaningKeys, suggestIndex, suggestFor, likeCase, parseWordInfo, streak, addDay, dayKey, wordStatus, wordStats } from "../src/words";
+import { editCardBack } from "../src/obsi";
+
+test("word forms and stems", () => {
+	assert.ok(wordForms("didactic").has("didactically"));
+	assert.ok(wordForms("carry").has("carried"));
+	assert.ok(wordForms("stop").has("stopped"));
+	assert.ok(wordForms("ephemeral").has("ephemerally"));
+	assert.ok(wordForms("gentle").has("gently"));
+	assert.equal(stemOf("teaching"), "teach");
+	assert.equal(stemOf("teaches"), "teach");
+	assert.equal(stemOf("stopping"), "stop");
+	assert.equal(stemOf("carries"), "carry");
+	assert.deepEqual(wordsIn("He spoke didactically and carried it.", ["didactic", "carry"]).map((h) => h.found), ["didactically", "carried"]);
+});
+
+test("suggest my words", () => {
+	assert.deepEqual(meaningKeys("Intended to teach, especially in a moral way."), ["intend", "teach", "moral"]);
+	const idx = suggestIndex([{ word: "didactic", meaning: "Intended to teach.", synonyms: ["instructive", "preachy"] }, { word: "ephemeral", meaning: "Lasting a very short time." }]);
+	assert.deepEqual(suggestFor("teaching", idx), ["didactic"]);
+	assert.deepEqual(suggestFor("Instructive", idx), ["didactic"]);
+	assert.deepEqual(suggestFor("lasting", idx), ["ephemeral"]);
+	assert.deepEqual(suggestFor("didactic", idx), []);
+	assert.deepEqual(suggestFor("the", idx), []);
+	assert.equal(likeCase("Teaching", "didactic"), "Didactic");
+	assert.equal(likeCase("teaching", "didactic"), "didactic");
+});
+
+test("word details from the dictionaries", () => {
+	const dict = [{ phonetic: "/dɪˈdæktɪk/", meanings: [{ partOfSpeech: "adjective", definitions: [{ definition: "Instructive.", example: "a didactic novel" }], synonyms: ["instructive"] }] }];
+	const info = parseWordInfo(dict, [{ word: "instructive" }, { word: "preachy" }], 5);
+	assert.deepEqual(info, { at: 5, phonetic: "/dɪˈdæktɪk/", pos: "adjective", meaning: "Instructive.", example: "a didactic novel", synonyms: ["instructive", "preachy"] });
+	assert.deepEqual(parseWordInfo(null, null, 1), { at: 1, synonyms: [] });
+	const o = { id: "obsi:didactic", kind: "word" as const, word: "didactic", meaning: "?", context: "", source: "", known: false };
+	assert.equal(answerText(o, info), "*adjective · /dɪˈdæktɪk/*\n\nInstructive.\n\nExample: *a didactic novel*\n\nLike: instructive, preachy");
+});
+
+test("streak and progress", () => {
+	const now = new Date(2026, 11, 7, 12).getTime();
+	const day = (n: number) => dayKey(now - n * DAY);
+	assert.equal(streak([day(0), day(1), day(2)], now), 3);
+	assert.equal(streak([day(1), day(2)], now), 2);
+	assert.equal(streak([day(2)], now), 0);
+	assert.deepEqual(addDay([day(0)], now), [day(0)]);
+	assert.equal(wordStatus(undefined, false), "new");
+	assert.equal(wordStatus({ stability: 3, lastAt: 1 }, false), "learning");
+	assert.equal(wordStatus({ stability: 30, lastAt: 1 }, false), "known");
+	assert.equal(wordStatus(undefined, true), "known");
+	const st = wordStats([{ status: "new", lastAt: 0 }, { status: "known", lastAt: now }], [day(0)], now);
+	assert.deepEqual(st, { total: 2, fresh: 1, learning: 0, known: 1, today: 1, streak: 1 });
+});
+
+test("edit a card's back", () => {
+	assert.equal(editCardBack("# Cards\r\nterse :: short\r\nx :: y", "obsi:terse", "brief"), "# Cards\r\nterse :: brief\r\nx :: y");
+	assert.equal(editCardBack("a ::: b", "obsi:a", "c"), "a ::: c");
+	assert.equal(editCardBack("a ::: b", "obsi:rev:b", "c"), null);
+	assert.equal(editCardBack("a :: b", "obsi:zzz", "c"), null);
+});
+
+test("suggest: no noise", () => {
+	assert.equal(stemOf("fugacious"), "fugacious");
+	assert.equal(stemOf("ephemeralness"), "ephemeralness");
+	const idx = suggestIndex([{ word: "ephemeral", meaning: "Lasting a short time.", synonyms: ["fleeting"] }, { word: "ephemerality", meaning: "The state of being ephemeral.", synonyms: ["ephemeral", "transience"] }]);
+	assert.deepEqual(suggestFor("ephemeral", idx), []);
+	assert.deepEqual(suggestFor("last", idx), []);
+	assert.deepEqual(suggestFor("fleeting", idx), ["ephemeral"]);
+	assert.deepEqual(suggestFor("transience", idx), ["ephemerality"]);
+});

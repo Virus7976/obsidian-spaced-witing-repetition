@@ -197,3 +197,44 @@ button.sw-new-hide { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-idle { display: flex; flex-direction: column; align-items: center; gap: var(--size-4-3); }
 .sw-thing-cue:has(img) { white-space: normal; overflow: visible; flex: 1; }
 .sw-thing-cue img { display: block; max-width: 100%; max-height: 160px; border-radius: var(--radius-s); }
+
+/* Suggest my words: the box under the word you typed */
+.cm-editor .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column; min-width: 180px; max-width: 360px; padding: var(--size-2-2); background: var(--background-primary); border: var(--border-width) solid var(--background-modifier-border); border-radius: var(--radius-m); box-shadow: var(--shadow-s); font-size: var(--font-ui-small); }
+.sw-suggest-row { display: flex; align-items: baseline; gap: var(--size-2-3); padding: var(--size-2-2) var(--size-4-2); border-radius: var(--radius-s); cursor: var(--cursor); }
+.sw-suggest-row:first-child { background: var(--background-modifier-hover); }
+.sw-suggest-row:hover { background: var(--background-modifier-hover); }
+.sw-suggest-word { font-weight: var(--font-semibold); color: var(--text-normal); white-space: nowrap; }
+.sw-suggest-meaning { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.sw-suggest-key { margin-inline-start: auto; padding: 0 var(--size-2-2); border: var(--border-width) solid var(--background-modifier-border); border-radius: var(--radius-s); color: var(--text-faint); font-size: var(--font-ui-smaller); }
+
+/* My words */
+.sw-words-modal { width: min(640px, 92vw); }
+.sw-words-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: var(--size-4-2); margin-bottom: var(--size-4-3); }
+.sw-words-stat { padding: var(--size-4-2); border-radius: var(--radius-m); background: var(--background-secondary); text-align: center; }
+.sw-words-stat-n { font-size: var(--font-ui-large); font-weight: var(--font-bold); font-variant-numeric: tabular-nums; }
+.sw-words-stat-label { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.sw-words-stat.is-known .sw-words-stat-n { color: var(--color-green); }
+.sw-words-stat.is-streak .sw-words-stat-n { color: var(--color-orange); }
+.sw-words-bar { display: flex; gap: var(--size-4-2); align-items: center; margin-bottom: var(--size-4-2); }
+.sw-words-bar .search-input-container { flex: 1; }
+.sw-words-list { max-height: 55vh; overflow-y: auto; margin-inline: calc(-1 * var(--size-4-2)); }
+.sw-words-row { border-radius: var(--radius-m); }
+.sw-words-row.is-open { background: var(--background-secondary); }
+.sw-words-head { padding: var(--size-4-2); border-radius: var(--radius-m); cursor: var(--cursor); }
+.sw-words-head:hover { background: var(--background-modifier-hover); }
+.sw-words-top { display: flex; align-items: baseline; gap: var(--size-4-2); }
+.sw-words-word { font-weight: var(--font-semibold); }
+.sw-words-pos { color: var(--text-faint); font-size: var(--font-ui-smaller); font-style: italic; }
+.sw-words-status { margin-inline-start: auto; padding: 0 var(--size-4-1); border-radius: var(--radius-s); font-size: var(--font-ui-smaller); color: var(--text-muted); background: var(--background-modifier-hover); }
+.sw-words-status.is-known { color: var(--color-green); }
+.sw-words-status.is-learning { color: var(--color-orange); }
+.sw-words-meaning { color: var(--text-muted); font-size: var(--font-ui-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-words-body { display: flex; flex-direction: column; gap: var(--size-4-2); padding: 0 var(--size-4-2) var(--size-4-3); font-size: var(--font-ui-small); }
+.sw-words-edit { width: 100%; resize: vertical; }
+.sw-words-muted { color: var(--text-muted); }
+.sw-words-context { color: var(--text-muted); border-inline-start: 2px solid var(--background-modifier-border); padding-inline-start: var(--size-4-2); }
+.sw-words-buttons { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
+.sw-words-btn-icon { display: inline-flex; margin-inline-end: var(--size-2-2); }
+.sw-words-btn-icon svg { width: var(--icon-s); height: var(--icon-s); }
+.sw-words-empty { padding: var(--size-4-4); color: var(--text-muted); text-align: center; }
+.is-mobile .sw-words-head { padding: var(--size-4-3); }
