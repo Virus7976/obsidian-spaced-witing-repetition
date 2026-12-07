@@ -56,6 +56,52 @@ export function looseMatch(typed: string, words: string[], n = 5): string[] {
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /**
+ * Your saved words that are in a paragraph, also spelled wrong or in another form ("posterety",
+ * "didactically" for "didactic"). Each with the text as written. In the order they come in the paragraph.
+ */
+export function wordsIn(paragraph: string, words: string[], max = 12): { word: string; found: string }[] {
+	const tokens = [...paragraph.matchAll(/[\p{L}][\p{L}'’-]*/gu)].map((m) => ({ text: m[0], at: m.index ?? 0, k: norm(m[0]) })).filter((t) => t.k.length >= 3);
+	const flat = norm(paragraph);
+	const out: { word: string; found: string; at: number }[] = [];
+	const seen = new Set<string>();
+	const cands: { w: string; i: number; level: number }[] = [];
+	for (const w of words) {
+		const k = norm(w);
+		if (k.length < 3 || seen.has(k)) continue;
+		seen.add(k);
+		// A phrase ("bona fide"): only as written.
+		if (/\s/.test(w.trim())) {
+			if (flat.includes(k)) out.push({ word: w, found: w, at: paragraph.toLowerCase().indexOf(w.toLowerCase().split(/\s+/)[0]) });
+			continue;
+		}
+		// The same word first, then another form of it, then a spelling close to it. Short words: no typos.
+		const allow = k.length <= 4 ? 0 : k.length <= 6 ? 1 : 2;
+		const stem = k.slice(0, Math.max(4, k.length - 2));
+		tokens.forEach((t, i) => {
+			if (t.k === k) cands.push({ w, i, level: 0 });
+			else if (k.length >= 5 && t.k.startsWith(stem) && t.k.length - k.length <= 4 && t.k.length >= k.length - 2) cands.push({ w, i, level: 1 + Math.abs(t.k.length - k.length) / 10 });
+			else if (allow) {
+				const d = editDistance(t.k, k, allow);
+				if (d <= allow) cands.push({ w, i, level: 2 + d });
+			}
+		});
+	}
+	// Each word you wrote goes to the saved word it fits best: "ephemerality" to "ephemerality", not "ephemeral".
+	const doneWord = new Set<string>();
+	const doneToken = new Set<number>();
+	for (const c of cands.sort((a, b) => a.level - b.level)) {
+		if (doneWord.has(c.w) || doneToken.has(c.i)) continue;
+		doneWord.add(c.w);
+		doneToken.add(c.i);
+		out.push({ word: c.w, found: tokens[c.i].text, at: tokens[c.i].at });
+	}
+	return out
+		.sort((a, b) => a.at - b.at)
+		.slice(0, max)
+		.map(({ word, found }) => ({ word, found }));
+}
+
+/**
  * The items you just added, found again after the files are read: a card by its front, a quote by its
  * text, a word by the word. Matched the way the files are read, so a card with marks in it is found too.
  */

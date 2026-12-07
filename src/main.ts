@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { type Editor, MarkdownView, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
@@ -12,7 +12,8 @@ import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTop
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
-import { appendCard, appendCloze, appendQuote, findAdded, firstMeaning, hideAsCloze, joinMeaning, newWord, pointsTo } from "./cards";
+import { appendCard, appendCloze, appendQuote, findAdded, firstMeaning, hideAsCloze, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
+import { paragraphAt } from "./wordCheck";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
 
@@ -68,6 +69,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		});
 		this.addCommand({ id: "add-card", name: "Add a card", callback: () => this.openAddCard() });
 		this.addCommand({ id: "add-word", name: "Add a word", callback: () => new WordPrompt(this).open() });
+		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
+		this.addCommand({ id: "check-words", name: "Check my words with AI", editorCallback: (editor) => void this.checkWords(editor) });
 		// In any note, in Cards.md too, and with Vim: what you picked becomes {{c1::…}}, the next number in the line.
 		this.addCommand({
 			id: "hide-as-cloze",
@@ -603,6 +606,62 @@ export default class SpacedWritingPlugin extends Plugin {
 		return this.changeCards((old) => appendCard(old, front, back, reversed));
 	}
 
+	/** Your words to check for: saved words, and cards with a short front. */
+	private checkableWords(): ObsiItem[] {
+		return this.obsiAll.filter((o) => o.kind === "word" || (o.kind === "card" && !o.full && o.word.split(/\s+/).length <= 3 && !/[?!]/.test(o.word)));
+	}
+
+	/** Check my words: the paragraph at the cursor, every saved word in it, even spelled wrong. */
+	async checkWords(editor: Editor) {
+		if (!this.ai.usable()) {
+			new Notice("Check my words needs AI. Turn it on in Settings → Spaced Writing → AI.");
+			return;
+		}
+		const text = paragraphAt(editor);
+		if (!text) {
+			new Notice("Put the cursor in a paragraph you wrote.");
+			return;
+		}
+		// The words in the side bar first: those are the ones you are writing with. Else every saved word.
+		const inList = [...new Map(this.views().flatMap((v) => v.listItems()).map((o) => [o.id, o])).values()].filter((o) => this.checkableWords().includes(o));
+		let items = inList;
+		let hits = wordsIn(text, items.map((o) => o.word));
+		if (!hits.length) {
+			items = this.checkableWords();
+			hits = wordsIn(text, items.map((o) => o.word));
+		}
+		if (!hits.length) {
+			new Notice("None of your saved words are in this paragraph.");
+			return;
+		}
+		const byWord = new Map(items.map((o) => [o.word, o]));
+		const names = hits.map((h) => h.word);
+		const wait = new Notice(`Checking ${names.join(", ")}…`, 0);
+		const checks = await this.ai.checkWords(text, hits.map((h) => ({ word: h.word, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })));
+		wait.hide();
+		if (!checks) {
+			new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);
+			return;
+		}
+		// Each word shows its answer under its row in the side bar. A word not in the list joins it.
+		const back = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? null;
+		const found = checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
+		const notes = this.noteTopics();
+		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
+		const v = await this.openView();
+		if (v.hasList) v.addTurns(turns);
+		else v.start(turns);
+		const marked = v.showUsage(
+			checks.map((c) => ({ id: byWord.get(c.word)?.id ?? "", check: c })),
+			this.settings.ai.markWrong,
+		);
+		await this.app.workspace.revealLeaf(v.leaf);
+		if (back) this.app.workspace.setActiveLeaf(back, { focus: true });
+		const used = checks.filter((c) => c.found);
+		const wrong = used.filter((c) => !c.right).length;
+		new Notice(!used.length ? "None of your words are used in that paragraph." : `${wrong ? `${wrong} of ${used.length} used wrong` : `All ${used.length} used right`}. See the side bar.${marked.length ? ` Marked wrong: ${marked.join(", ")}.` : ""}`);
+	}
+
 	/** Plain meanings of the words that meanings point to ("didactic" for "In a didactic manner."). */
 	private baseMeanings = new Map<string, string>();
 
@@ -818,7 +877,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.saveSoon();
 		if (!fresh && was && was !== now && this.settings.showWhatsNew && compareVersions(now, was) > 0) void this.openWhatsNew(was);
 		// 0.8: two new commands. Offer their keys once, when some command has no key yet.
-		if (!fresh && was && compareVersions(was, "0.9.1") < 0 && SUGGESTED.some((a) => !this.keyLabel(a.id))) {
+		if (!fresh && was && compareVersions(was, "0.9.3") < 0 && SUGGESTED.some((a) => !this.keyLabel(a.id))) {
 			const frag = createFragment((f) => {
 				f.appendText("Spaced Writing has keys for adding cards: Alt+N for a card, Alt+D for a word. ");
 				const a = f.createEl("a", { text: "Set keys", href: "#" });

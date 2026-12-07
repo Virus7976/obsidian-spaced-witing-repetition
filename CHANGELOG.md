@@ -1,5 +1,15 @@
 # What's new
 
+## 0.9.3 (7 Dec 2026)
+
+**Check my words with AI.**
+
+- New command **Check my words with AI** (suggested key **Alt+K**). Put the cursor in a paragraph you wrote and press it. Or select some text first.
+- It finds your saved words in the paragraph, also when you spelled them wrong or used another form ("didactically" for "didactic"). The words in the side bar come first.
+- Each word you used opens under its row in the side bar: used right or wrong, why, the right spelling, and a sentence that uses it the right way.
+- New setting under AI: **Check my words: mark wrong ones**. Then a word used wrong is graded Wrong, here and in the apps.
+- It needs AI turned on in Settings.
+
 ## 0.9.2 (7 Dec 2026)
 
 **Better meanings for words like "didactically".**

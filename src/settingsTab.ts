@@ -301,6 +301,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									},
 									{ ...toggle("Use AI", "Shows a Check with AI button after you write. It sends your answer and a short part of the note.", "ai.on"), visible: () => !!s.ai.app },
 									{ ...toggle("Check by itself", "Ask AI as soon as you press Check. Off: only when you press Check with AI. The same answer is never sent twice.", "ai.auto"), visible: () => s.ai.on },
+									{ ...toggle("Check my words: mark wrong ones", "When Check my words finds a saved word used wrong, it counts as wrong in your reviews, here and in the apps.", "ai.markWrong"), visible: () => s.ai.on },
 									{
 										name: "Remove AI from this device",
 										desc: "Turns AI off and deletes its key from the key store.",

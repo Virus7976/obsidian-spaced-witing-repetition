@@ -91,6 +91,17 @@ export class Ai {
 		return job;
 	}
 
+	/** Check my words: for each word, if the paragraph uses it right, and a right sentence. Null when AI did not answer. */
+	async checkWords(paragraph: string, words: { word: string; meaning: string }[]): Promise<WordCheck[] | null> {
+		if (!this.usable()) return null;
+		const list = words.map((w) => `- ${w.word}${w.meaning ? ": " + cut(w.meaning, 160) : ""}`).join("\n");
+		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
+		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 120 + 110 * words.length);
+		const out = parseWordChecks(text, words.map((w) => w.word));
+		if (!out && text) this.lastError = "AI's answer could not be read. Try again, or pick another model.";
+		return out;
+	}
+
 	/** Tries a setup before it is saved. Returns null when it answers, else the reason in plain words. */
 	async check(cfg: AiTarget, key: string): Promise<string | null> {
 		const answer = await this.call(cfg, key, "Answer with the single word: ready", "Are you there?", 8);
@@ -221,6 +232,51 @@ export function parseCheck(text: string): AiCheck | null {
 	const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim().slice(0, 200)).slice(0, 3) : []);
 	return { grade: Math.round(g) as AiCheck["grade"], right: list(o.right), missed: list(o.missed) };
 }
+
+/** AI's answer for one word in Check my words. */
+export interface WordCheck {
+	word: string;
+	/** As you wrote it. Empty when it is not in the paragraph. */
+	found: string;
+	right: boolean;
+	/** The right spelling, when you spelled it wrong. */
+	spelling: string;
+	why: string;
+	/** A sentence that uses it the right way. */
+	example: string;
+}
+
+/** AI's answer for Check my words, made safe. Null when it cannot be read. */
+export function parseWordChecks(text: string, asked: string[]): WordCheck[] | null {
+	const m = /\{[\s\S]*\}/.exec(text);
+	if (!m) return null;
+	let j: unknown;
+	try {
+		j = JSON.parse(m[0]);
+	} catch {
+		return null;
+	}
+	const list = (j as { words?: unknown }).words;
+	if (!Array.isArray(list)) return null;
+	const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+	const out: WordCheck[] = [];
+	for (const x of list as Record<string, unknown>[]) {
+		const word = str(x?.word, 80);
+		const mine = asked.find((a) => a.toLowerCase() === word.toLowerCase());
+		if (!mine || out.some((o) => o.word === mine)) continue;
+		const spelling = str(x.spelling, 80);
+		out.push({ word: mine, found: str(x.found, 80), right: x.right === true || x.right === "true", spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() ? "" : spelling, why: str(x.why, 240), example: str(x.example, 300) });
+	}
+	return out.length ? out : null;
+}
+
+const WORDS_SYSTEM =
+	"You check how a learner used their vocabulary words in a paragraph they wrote. For each listed word, find where they used it. " +
+	"It may be misspelled or in another form (plural, past tense, -ly). Judge if it has the right meaning and fits the sentence. Ignore other mistakes. " +
+	"found: the word as they wrote it, or empty when it is not used. right: true or false. spelling: the right spelling when they misspelled it, else empty. " +
+	"why: under 20 words, plain English, what the word means and why it fits or not. " +
+	"example: one short sentence that uses the word the right way, close to what they meant to say. " +
+	'Answer with JSON only: {"words":[{"word":"...","found":"...","right":true,"spelling":"","why":"...","example":"..."}]}';
 
 export interface ServiceModel {
 	id: string;

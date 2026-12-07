@@ -170,6 +170,16 @@ button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padd
 .sw-new-row { display: flex; align-items: center; gap: var(--size-4-2); }
 .sw-new-check { display: flex; align-items: center; gap: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-small); }
 .sw-new-row .sw-new-pic { flex: none; }
+
+/* Check my words, under a word's row */
+.sw-usage { display: flex; flex-direction: column; gap: var(--size-2-2); margin: var(--size-2-2) 0 var(--size-4-2) var(--size-4-4); padding-inline-start: var(--size-4-3); border-inline-start: 2px solid var(--color-green); font-size: var(--font-ui-small); }
+.sw-usage.is-wrong { border-inline-start-color: var(--color-red); }
+.sw-usage-head { display: flex; align-items: center; gap: var(--size-2-3); font-weight: var(--font-semibold); }
+.sw-usage-icon { display: flex; color: var(--color-green); }
+.sw-usage.is-wrong .sw-usage-icon { color: var(--color-red); }
+.sw-usage-muted { color: var(--text-muted); font-weight: normal; }
+button.sw-usage-close { margin-inline-start: auto; padding: 2px; height: auto; }
+
 button.sw-new-hide { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-new-msg { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .is-mobile .sw-new textarea, .is-mobile .sw-new input[type="text"] { font-size: 16px; }

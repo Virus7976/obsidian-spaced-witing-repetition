@@ -7,6 +7,7 @@ import { hideAsCloze, isCloze } from "./cards";
 import { answerText, itemText, type ObsiItem } from "./obsi";
 import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
+import type { WordCheck } from "./ai";
 import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
 import { WordPrompt } from "./wordPrompt";
@@ -51,6 +52,8 @@ interface Item extends Turn {
 	/** The grade given, and the days until it comes back. */
 	grade: Grade | null;
 	days: number;
+	/** Check my words: what AI said about how you used it, shown under its row. */
+	usage?: WordCheck;
 }
 
 export class SessionView extends ItemView {
@@ -528,6 +531,7 @@ export class SessionView extends ItemView {
 				m.showAtMouseEvent(e);
 			});
 		}
+		this.drawUsage(row, it);
 		if (!it.open) return;
 		this.drawNote(row, it);
 		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(row.createDiv({ cls: "sw-ai" }), it);
@@ -834,6 +838,58 @@ export class SessionView extends ItemView {
 		it.aiBusy = false;
 		this.draw();
 		this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
+	}
+
+	/** The words and cards in the list that are not answered yet, for Check my words. */
+	listItems(): ObsiItem[] {
+		return this.items.filter((i) => !i.grade && i.topic.obsi).map((i) => i.topic.obsi as ObsiItem);
+	}
+
+	/**
+	 * Check my words: AI's answer goes under each word's row. With `markWrong`, a word used wrong is graded
+	 * Wrong, as if you pressed Wrong. Gives the words that were marked.
+	 */
+	showUsage(checks: { id: string; check: WordCheck }[], markWrong: boolean): string[] {
+		const marked: string[] = [];
+		for (const { id, check } of checks) {
+			const it = this.items.find((i) => i.topic.id === id);
+			if (!it) continue;
+			it.usage = check;
+			if (markWrong && check.found && !check.right && !it.grade) {
+				it.open = true;
+				this.grade(it, WRONG);
+				marked.push(check.word);
+			}
+		}
+		this.draw();
+		this.bodyEl.querySelector(".sw-usage")?.closest(".sw-thing")?.scrollIntoView({ block: "nearest" });
+		return marked;
+	}
+
+	/** What AI said about how you used the word, under its row. */
+	private drawUsage(row: HTMLElement, it: Item) {
+		const c = it.usage;
+		if (!c) return;
+		const box = row.createDiv({ cls: "sw-usage" });
+		box.toggleClass("is-wrong", !!c.found && !c.right);
+		const head = box.createDiv({ cls: "sw-usage-head" });
+		setIcon(head.createSpan({ cls: "sw-usage-icon" }), !c.found ? "minus" : c.right ? "check" : "x");
+		head.createSpan({ text: !c.found ? "Not used in that paragraph" : c.right ? "Used right" : "Used wrong" });
+		const hide = head.createEl("button", { cls: "clickable-icon sw-usage-close", attr: { type: "button", "aria-label": "Hide this" } });
+		setIcon(hide, "x");
+		hide.addEventListener("click", (e) => {
+			e.stopPropagation();
+			it.usage = undefined;
+			this.draw();
+		});
+		if (c.found && c.found.toLowerCase() !== c.word.toLowerCase()) box.createDiv({ cls: "sw-usage-muted", text: `You wrote "${c.found}"` });
+		if (c.spelling) box.createDiv({ text: `Spelling: ${c.spelling}` });
+		if (c.why) box.createDiv({ text: c.why });
+		if (c.example) {
+			const ex = box.createDiv();
+			ex.createSpan({ cls: "sw-usage-muted", text: c.right ? "Also right: " : "Right use: " });
+			ex.appendText(c.example);
+		}
 	}
 
 	private grade(it: Item, g: Grade) {

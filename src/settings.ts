@@ -16,6 +16,8 @@ export interface AiSettings {
 	keyName: string;
 	/** Ask AI by itself after each check, not only when you press the button. */
 	auto: boolean;
+	/** Check my words: a word used wrong counts as wrong in your reviews. */
+	markWrong: boolean;
 }
 
 /** Where you write: the note you have open, one note a day, or one note a topic. */
@@ -109,6 +111,7 @@ export const DEFAULT_SETTINGS: Settings = {
 		model: "google/gemini-2.5-flash-lite",
 		keyName: "spaced-writing-ai",
 		auto: false,
+		markWrong: false,
 	},
 };
 

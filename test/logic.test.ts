@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { answer, appRandom, counts, DAY, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
-import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
+import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
 import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
-import { parseCheck, rankModels } from "../src/ai";
+import { parseCheck, parseWordChecks, rankModels } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
 import { inFolders, notePath, tagOf } from "../src/vaultParts";
@@ -446,4 +446,35 @@ test("meaning: one that only points to another word gets that word's meaning (sa
 	const w = { id: "obsi:didactically", kind: "word" as const, word: "didactically", meaning: "In a didactic manner.", context: "", source: "", known: false };
 	assert.equal(answerText({ ...w, shown: "In a didactic way: instructive." }), "In a didactic way: instructive.");
 	assert.equal(answerText(w), "In a didactic manner.");
+});
+
+test("check my words: saved words are found in a paragraph, spelled wrong or in another form", () => {
+	const p = "By learning the functions of the heart, you hedge your kids against posterety. She spoke didactically. Heat rises.";
+	const saved = ["posterity", "didactic", "laconic", "heat", "bona fide", "hedge"];
+	assert.deepEqual(wordsIn(p, saved), [
+		{ word: "hedge", found: "hedge" },
+		{ word: "posterity", found: "posterety" },
+		{ word: "didactic", found: "didactically" },
+		{ word: "heat", found: "Heat" },
+	]);
+	assert.deepEqual(wordsIn("A bona fide offer.", saved), [{ word: "bona fide", found: "bona fide" }]);
+	assert.deepEqual(wordsIn("Nothing here.", saved), []);
+});
+
+test("check my words: AI's answer is read safely, only for the words asked", () => {
+	const text = 'Sure! {"words":[{"word":"Posterity","found":"posterety","right":false,"spelling":"posterity","why":"Posterity means future generations.","example":"We saved the letters for posterity."},{"word":"hack","found":"x","right":true},{"word":"hedge","found":"hedge","right":"true","spelling":"hedge","why":"Fits.","example":"Hedge your bets."}]}';
+	assert.deepEqual(parseWordChecks(text, ["posterity", "hedge"]), [
+		{ word: "posterity", found: "posterety", right: false, spelling: "posterity", why: "Posterity means future generations.", example: "We saved the letters for posterity." },
+		{ word: "hedge", found: "hedge", right: true, spelling: "", why: "Fits.", example: "Hedge your bets." },
+	]);
+	assert.equal(parseWordChecks("no json", ["a"]), null);
+	assert.equal(parseWordChecks('{"words":[]}', ["a"]), null);
+});
+
+test("check my words: one written word goes to the saved word it fits best", () => {
+	assert.deepEqual(wordsIn("Its ephemerality struck me.", ["ephemeral", "ephemerality"]), [{ word: "ephemerality", found: "ephemerality" }]);
+	assert.deepEqual(wordsIn("An ephemeral joy, and its ephemerality.", ["ephemeral", "ephemerality"]), [
+		{ word: "ephemeral", found: "ephemeral" },
+		{ word: "ephemerality", found: "ephemerality" },
+	]);
 });
