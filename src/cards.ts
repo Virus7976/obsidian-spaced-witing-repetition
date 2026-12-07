@@ -147,6 +147,22 @@ export function appendQuote(text: string, quote: string, from: string): string {
 	return `${body}${body ? "\n\n" : ""}${lines.join("\n")}${src ? `\n— ${src}` : ""}\n`;
 }
 
+/**
+ * A meaning that only points to another word: "In a didactic manner." gives lead "In a didactic way" and
+ * base "didactic". The same rule as Lookup.pointsTo in obsi-core, so the apps and here show the same.
+ */
+export function pointsTo(meaning: string): { lead: string; base: string } | null {
+	const m = /^((?:in an? |the (?:state|quality|condition|fact) of being )([a-z][a-z'-]*)(?: manner| way| fashion)?)\s*(?:[.;].*)?$/i.exec(meaning.trim());
+	if (!m) return null;
+	return { lead: m[1].replace(/ (manner|fashion)$/i, " way"), base: m[2] };
+}
+
+/** "In a didactic way" and "Instructive…" give "In a didactic way: instructive…". */
+export function joinMeaning(lead: string, meaning: string): string {
+	const m = meaning.trim();
+	return m ? `${lead}: ${m.charAt(0).toLowerCase()}${m.slice(1)}` : lead;
+}
+
 /** A new word as the apps keep it (VocabWord in obsi-core): kind "" is a saved word. */
 export function newWord(word: string, meaning: string, now: number): Record<string, unknown> {
 	return { word: oneLine(word), status: "learning", context: "", source: "", sourceId: "", meaning: oneLine(meaning), addedAt: now, app: "Spaced Writing", at: now, gone: false, knewIt: 0, card: null, kind: "" };

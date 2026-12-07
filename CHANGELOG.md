@@ -1,5 +1,12 @@
 # What's new
 
+## 0.9.2 (7 Dec 2026)
+
+**Better meanings for words like "didactically".**
+
+- Some meanings only point to another word, like "In a didactic manner." Now you also see that word's meaning: "In a didactic way: instructive or intended to teach…". The apps show the same.
+- It needs the internet once a word. Offline, you see the saved meaning. The saved meaning does not change.
+
 ## 0.9.1 (7 Dec 2026)
 
 **Pictures on cards, Delete, and a cloze command.**

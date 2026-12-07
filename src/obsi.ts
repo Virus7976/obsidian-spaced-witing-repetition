@@ -19,6 +19,8 @@ export interface ObsiItem {
 	context: string;
 	/** The book, video or person it is from. */
 	source: string;
+	/** What to show as the meaning, when it is better than the saved one. Only in memory, never saved. */
+	shown?: string;
 	/** Cloze cards: the whole line as written, with the {{c1::…}} marks. */
 	full?: string;
 	/** You marked it Known in the app. */
@@ -224,7 +226,7 @@ export function itemText(o: ObsiItem): string {
 	const lines: string[] = [];
 	if (o.kind === "highlight") {
 		lines.push(`> ${o.word}`);
-		if (o.meaning) lines.push("", o.meaning);
+		if (o.meaning) lines.push("", o.shown ?? o.meaning);
 		const from = [o.source, o.context].filter(Boolean).join(", ");
 		if (from) lines.push("", `— ${from}`);
 		return lines.join("\n");
@@ -232,7 +234,7 @@ export function itemText(o: ObsiItem): string {
 	// Cloze: what was hidden, then the whole sentence.
 	if (o.full) return [`**${o.meaning}**`, "", `> ${o.context}`].join("\n");
 	if (o.kind === "quote") lines.push(`> ${o.word}`);
-	else lines.push(`**${o.word}**${o.meaning ? ": " + o.meaning : ""}`);
+	else lines.push(`**${o.word}**${o.meaning ? ": " + (o.shown ?? o.meaning) : ""}`);
 	if (o.context) lines.push("", `> ${o.context}`);
 	if (o.source) lines.push("", `— ${o.source}`);
 	return lines.join("\n");
@@ -245,7 +247,7 @@ export function itemText(o: ObsiItem): string {
 export function answerText(o: ObsiItem): string {
 	if (o.full) return itemText(o);
 	const lines: string[] = [];
-	if (o.kind !== "quote" && o.meaning) lines.push(o.meaning);
+	if (o.kind !== "quote" && o.meaning) lines.push(o.shown ?? o.meaning);
 	if (o.kind !== "highlight" && o.context) lines.push("", `> ${o.context}`);
 	const from = o.kind === "highlight" ? [o.source, o.context].filter(Boolean).join(", ") : o.source;
 	if (from) lines.push("", `— ${from}`);

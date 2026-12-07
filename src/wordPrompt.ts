@@ -48,7 +48,7 @@ export class WordPrompt extends SuggestModal<Row> {
 		const saved: Row[] = looseMatch(
 			q,
 			mine.map((o) => o.word),
-		).map((w) => ({ word: w, meaning: mine.find((o) => o.word === w)?.meaning ?? "", saved: true }));
+		).map((w) => ({ word: w, meaning: ((o) => o?.shown ?? o?.meaning ?? "")(mine.find((o) => o.word === w)), saved: true }));
 		const n = ++this.ask;
 		let dict = this.cache.get(q.toLowerCase());
 		if (!dict && q.length >= 2) {

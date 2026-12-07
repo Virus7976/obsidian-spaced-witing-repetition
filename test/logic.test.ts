@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { answer, appRandom, counts, DAY, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
-import { appendCard, appendCloze, appendQuote, clozeParts, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
+import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
 import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
@@ -434,4 +434,16 @@ test("open a card: only the back shows; Delete takes its lines out of Cards.md",
 	assert.equal(removeFromCards(md, "obsi:rev:cat")?.includes("chat"), false);
 	assert.equal(removeFromCards(md, "obsi:nothing"), null);
 	assert.equal(removeFromCards("a :: b\r\nc :: d\r\n", "obsi:a"), "c :: d\r\n");
+});
+
+test("meaning: one that only points to another word gets that word's meaning (same rule as the apps)", () => {
+	assert.deepEqual(pointsTo("In a didactic manner."), { lead: "In a didactic way", base: "didactic" });
+	assert.deepEqual(pointsTo("The quality of being kind."), { lead: "The quality of being kind", base: "kind" });
+	assert.deepEqual(pointsTo("in an orderly fashion; neatly"), { lead: "in an orderly way", base: "orderly" });
+	assert.equal(pointsTo("Patient self-control; restraint, tolerance."), null);
+	assert.equal(pointsTo("In a hurry, people forget things."), null);
+	assert.equal(joinMeaning("In a didactic way", "Instructive or intended to teach or demonstrate, especially with regard to morality."), "In a didactic way: instructive or intended to teach or demonstrate, especially with regard to morality.");
+	const w = { id: "obsi:didactically", kind: "word" as const, word: "didactically", meaning: "In a didactic manner.", context: "", source: "", known: false };
+	assert.equal(answerText({ ...w, shown: "In a didactic way: instructive." }), "In a didactic way: instructive.");
+	assert.equal(answerText(w), "In a didactic manner.");
 });

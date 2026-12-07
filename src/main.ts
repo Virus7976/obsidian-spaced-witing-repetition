@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Platform, Plugin, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { MarkdownView, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
@@ -12,7 +12,7 @@ import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTop
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
-import { appendCard, appendCloze, appendQuote, findAdded, hideAsCloze, newWord } from "./cards";
+import { appendCard, appendCloze, appendQuote, findAdded, firstMeaning, hideAsCloze, joinMeaning, newWord, pointsTo } from "./cards";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
 
@@ -281,6 +281,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			if (card && typeof card === "object") this.topicCards.set(id, card);
 		}
 		this.obsiAll = [...mergeItems(parseSync(texts), cards), ...highlights];
+		for (const o of this.obsiAll) this.knownMeaning(o);
 		this.syncFolders = [...new Set(files.map((f) => f.parent?.path ?? "").filter(Boolean))];
 		this.takeAppSchedules();
 		this.updateStatus();
@@ -600,6 +601,39 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.added.push(front);
 		if (reversed) this.added.push(back);
 		return this.changeCards((old) => appendCard(old, front, back, reversed));
+	}
+
+	/** Plain meanings of the words that meanings point to ("didactic" for "In a didactic manner."). */
+	private baseMeanings = new Map<string, string>();
+
+	/** Sets the better meaning when it is known already. Gives the word it points to when it is not. */
+	private knownMeaning(o: ObsiItem): string | null {
+		if (o.kind !== "word" || !o.meaning) return null;
+		const p = pointsTo(o.meaning);
+		if (!p) return null;
+		const m = this.baseMeanings.get(p.base.toLowerCase());
+		if (m) o.shown = joinMeaning(p.lead, m);
+		return m ? null : p.base;
+	}
+
+	/**
+	 * A word whose meaning only points to another word ("In a didactic manner.") gets that word's meaning
+	 * too, from the dictionary: "In a didactic way: instructive…". Offline, or when it is slow, the saved
+	 * meaning shows. The saved meaning never changes.
+	 */
+	async fillMeaning(o: ObsiItem) {
+		const base = this.knownMeaning(o);
+		if (!base || !navigator.onLine) return;
+		try {
+			const url = `https://api.datamuse.com/words?sp=${encodeURIComponent(base)}&md=d&max=1`;
+			const r = await Promise.race([requestUrl({ url, throw: false }), sleep(4000).then(() => null)]);
+			const m = r && r.status === 200 ? firstMeaning(r.json) : "";
+			if (!m) return;
+			this.baseMeanings.set(base.toLowerCase(), m);
+			this.knownMeaning(o);
+		} catch {
+			// The saved meaning shows.
+		}
 	}
 
 	/** Words come from the apps' files, and cards, clozes and quotes from Cards.md. Those can be deleted here. */
