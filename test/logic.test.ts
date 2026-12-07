@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { answer, appRandom, counts, DAY, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
+import { answer, appRandom, counts, DAY, dayEnd, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
 import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
 import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
@@ -477,4 +477,17 @@ test("check my words: one written word goes to the saved word it fits best", () 
 		{ word: "ephemeral", found: "ephemeral" },
 		{ word: "ephemerality", found: "ephemerality" },
 	]);
+});
+
+test("no waiting: a card due later today is due now; tomorrow's is not", () => {
+	const now = new Date(2026, 11, 7, 15, 0).getTime();
+	const card = (due: number): CardState => ({ ...newCard(), state: 1, step: 0, due, lastAt: now - 60000, reps: 1 }) as CardState;
+	const items = [
+		{ path: "tomorrow", card: card(now + 20 * 3600000) },
+		{ path: "in10min", card: card(now + 10 * 60000) },
+		{ path: "past", card: card(now - 3600000) },
+	];
+	assert.deepEqual(orderAll(items, dayEnd(now), 1, false).map((i) => i.path), ["past", "in10min"]);
+	assert.deepEqual(counts(items, dayEnd(now)), { due: 2, fresh: 0 });
+	assert.equal(dayEnd(now), new Date(2026, 11, 7, 23, 59, 59, 999).getTime());
 });

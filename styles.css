@@ -86,7 +86,6 @@ button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-acce
 .sw-thing-head:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
 .sw-thing-cue img { display: block; max-width: 100%; max-height: 180px; border-radius: var(--radius-s); }
 .sw-thing-kind { flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
-.sw-thing.is-graded .sw-thing-head { cursor: default; }
 .sw-thing.is-graded .sw-thing-cue { color: var(--text-faint); }
 .sw-thing .sw-note { border-top: none; padding: 0 0 0 var(--size-4-3); border-inline-start: 2px solid var(--background-modifier-border); }
 .sw-thing-head:has(img) { align-items: flex-start; }

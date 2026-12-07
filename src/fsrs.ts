@@ -63,6 +63,16 @@ export function kindOf(c: CardState): number {
 }
 
 /** Never answered: no card, or a new one. */
+/**
+ * The end of today. Anything due before it counts as due now: a wait of minutes or hours is only advice,
+ * so a card you got wrong 10 minutes ago is in the list again at once.
+ */
+export function dayEnd(now: number): number {
+	const d = new Date(now);
+	d.setHours(23, 59, 59, 999);
+	return d.getTime();
+}
+
 export function isNew(c: CardState | undefined): boolean {
 	return !c || kindOf(c) === NEW;
 }

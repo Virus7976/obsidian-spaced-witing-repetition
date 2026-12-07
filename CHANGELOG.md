@@ -1,5 +1,13 @@
 # What's new
 
+## 0.9.4 (7 Dec 2026)
+
+**No waiting.**
+
+- The time after an answer ("Wrong · 1m", "in 10m") is only advice. Click an answered row to do it again at once.
+- Anything due later today counts as due now. A card you got wrong is in the next list at once, at the top with the others that are due.
+- Check my words marks a word wrong again, also when you answered it a moment ago.
+
 ## 0.9.3 (7 Dec 2026)
 
 **Check my words with AI.**

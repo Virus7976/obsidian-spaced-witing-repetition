@@ -1,7 +1,7 @@
 import { type Editor, MarkdownView, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
-import { answer, counts, DAY, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
+import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
 import { appCardId, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
 import { mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
@@ -347,7 +347,7 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	counts(): { due: number; fresh: number; total: number } {
 		const items = this.queue([...this.noteTopics(), ...this.obsiTopics()]);
-		return { ...counts(items, Date.now()), total: items.length };
+		return { ...counts(items, dayEnd(Date.now())), total: items.length };
 	}
 
 	/** "in 3 days", "tomorrow", or "" when nothing is scheduled. */
@@ -386,8 +386,9 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		const notes = this.noteTopics();
 		const obsi = this.obsiTopics();
-		const now = Date.now();
-		const seed = Math.floor(now / DAY);
+		const seed = Math.floor(Date.now() / DAY);
+		// Due today counts as due now: no waiting minutes or hours for a card to come back.
+		const now = dayEnd(Date.now());
 		// One kind only, from the filter menu: every one of that kind that is due or new, with no size limit.
 		// When none is due, all of that kind, the soonest first, so the filter never shows an empty list.
 		const only = this.settings.listKind;

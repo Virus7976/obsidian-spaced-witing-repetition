@@ -2,7 +2,7 @@
 // Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
 import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, Scope, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
 import type SpacedWritingPlugin from "./main";
-import { DAY, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
+import { DAY, dayEnd, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
 import { hideAsCloze, isCloze } from "./cards";
 import { answerText, itemText, type ObsiItem } from "./obsi";
 import type { Prompt } from "./prompts";
@@ -480,7 +480,7 @@ export class SessionView extends ItemView {
 		row.toggleClass("is-open", it.open);
 		row.toggleClass("is-graded", !!it.grade);
 		const head = row.createDiv({ cls: "sw-thing-head tree-item-self nav-file-title" });
-		head.toggleClass("is-clickable", !it.grade);
+		head.toggleClass("is-clickable", true);
 		head.toggleClass("is-active", it.open);
 		const img = this.cueImage(it.topic);
 		const cue = head.createDiv({ cls: "sw-thing-cue tree-item-inner nav-file-title-content" });
@@ -497,16 +497,20 @@ export class SessionView extends ItemView {
 		}
 		// Not due yet (only in "Everything"): when it is due, instead of its kind.
 		const card = this.plugin.data.cards[it.topic.id];
-		const later = !it.grade && !!card && !isNew(card) && card.due > Date.now();
+		const later = !it.grade && !!card && !isNew(card) && card.due > dayEnd(Date.now());
 		row.toggleClass("is-later", later);
 		head.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "sw-thing-kind tree-item-flair", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays((card.due - Date.now()) / DAY)}` : kindLabel(it.topic, !!img) });
-		if (!it.grade) {
-			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : "Check it" });
+		{
+			// Answered ones can be done again at once: the time shown is only when it is best to.
+			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : it.grade ? "Do it again" : "Check it" });
 			const toggle = () => {
 				if (it.open) {
 					it.open = false;
 					this.draw();
-				} else void this.check(it);
+					return;
+				}
+				if (it.grade) Object.assign(it, { grade: null, days: 0, answer: "", ai: null });
+				void this.check(it);
 			};
 			head.addEventListener("click", toggle);
 			head.addEventListener("keydown", (e) => {
@@ -855,7 +859,9 @@ export class SessionView extends ItemView {
 			const it = this.items.find((i) => i.topic.id === id);
 			if (!it) continue;
 			it.usage = check;
-			if (markWrong && check.found && !check.right && !it.grade) {
+			if (markWrong && check.found && !check.right) {
+				// Used wrong again: it counts again, even when it was answered a moment ago.
+				if (it.grade) Object.assign(it, { grade: null, days: 0 });
 				it.open = true;
 				this.grade(it, WRONG);
 				marked.push(check.word);
