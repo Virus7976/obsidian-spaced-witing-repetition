@@ -1,5 +1,14 @@
 # What's new
 
+## 0.9.1 (7 Dec 2026)
+
+**Pictures on cards, Delete, and a cloze command.**
+
+- When you open a card in the side bar, you now see only the back. Before, the front showed again.
+- Right-click a card, cloze, quote or word, and pick **Delete**. A card goes out of `Cards.md`. A word goes out of the apps too. The notice has **Undo**.
+- Pictures: in New card, paste a picture (Ctrl+V), drop one in a box, or click the picture button. It is saved where Obsidian keeps attachments, and the card shows it.
+- New command **Hide as cloze** (suggested key **Ctrl+Shift+C**). It works in any note, also with Vim: pick a part of a line, and it becomes `{{c1::…}}`.
+
 ## 0.9.0 (6 Dec 2026)
 
 **Cloze and two-way cards, a filter for every kind, and new cards show at once.**

@@ -169,6 +169,7 @@ button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padd
 .sw-new textarea, .sw-new input[type="text"] { width: 100%; resize: vertical; }
 .sw-new-row { display: flex; align-items: center; gap: var(--size-4-2); }
 .sw-new-check { display: flex; align-items: center; gap: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-small); }
+.sw-new-row .sw-new-pic { flex: none; }
 button.sw-new-hide { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-new-msg { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .is-mobile .sw-new textarea, .is-mobile .sw-new input[type="text"] { font-size: 16px; }

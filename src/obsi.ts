@@ -126,8 +126,9 @@ export function parseSync(texts: string[]): ObsiItem[] {
 /** Markdown down to plain words: links to their names, marks and bold taken off. */
 function plain(s: string): string {
 	return s
-		.replace(/\[([^\]]*)\]\(([^)]*)\)/g, "$1")
-		.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+		// Links become their text. Pictures ("![[x.png]]", "![](x.png)") stay.
+		.replace(/(!?)\[([^\]]*)\]\(([^)]*)\)/g, (m: string, pic: string, text: string) => (pic ? m : text))
+		.replace(/(!?)\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, (m: string, pic: string, text: string) => (pic ? m : text))
 		.split("==").join("")
 		.split("**").join("")
 		.replace(/\s+/g, " ")
@@ -235,6 +236,46 @@ export function itemText(o: ObsiItem): string {
 	if (o.context) lines.push("", `> ${o.context}`);
 	if (o.source) lines.push("", `— ${o.source}`);
 	return lines.join("\n");
+}
+
+/**
+ * What shows when you open a row in the side bar. The row shows the front already, so this is only the
+ * rest: the back or the meaning, then where it is from.
+ */
+export function answerText(o: ObsiItem): string {
+	if (o.full) return itemText(o);
+	const lines: string[] = [];
+	if (o.kind !== "quote" && o.meaning) lines.push(o.meaning);
+	if (o.kind !== "highlight" && o.context) lines.push("", `> ${o.context}`);
+	const from = o.kind === "highlight" ? [o.source, o.context].filter(Boolean).join(", ") : o.source;
+	if (from) lines.push("", `— ${from}`);
+	return lines.join("\n").trim() || "_(Nothing more.)_";
+}
+
+/**
+ * Cards.md without the card, cloze or quote that has this id. A two-way card is one line, so both
+ * questions go. Null when it is not there.
+ */
+export function removeFromCards(text: string, id: string): string | null {
+	const eol = text.includes("\r\n") ? "\r\n" : "\n";
+	const lines = text.split(/\r?\n/);
+	for (let i = 0; i < lines.length; i++) {
+		const t = lines[i].trim();
+		if (!t || t === "---") continue;
+		let end = i + 1;
+		if (t.startsWith(">")) {
+			while (end < lines.length && lines[end].trim().startsWith(">")) end++;
+			if (end < lines.length && isSource(lines[end].trim())) end++;
+		}
+		if (parseCards(lines.slice(i, end).join("\n")).some((o) => o.id === id)) {
+			lines.splice(i, end - i);
+			// No two blank lines where it was.
+			if (i < lines.length && !lines[i].trim() && (i === 0 || !lines[i - 1].trim())) lines.splice(i, 1);
+			return lines.join(eol);
+		}
+		i = end - 1;
+	}
+	return null;
 }
 
 /** The name shown for an item: the word, or the start of a long quote. */

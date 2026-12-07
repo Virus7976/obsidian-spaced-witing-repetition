@@ -93,7 +93,9 @@ Cards and quotes in `Cards.md` keep their own schedule here.
 | `{{c1::Paris}} is the capital of {{c2::France}}.` | A cloze: one question for each number, with that part hidden. `{{c1::Paris::a city}}` shows the hint "a city". |
 | `> A quote` and then `— Who said it` | A quote. |
 
-You do not have to type these. **New card** in the side bar writes them for you.
+You do not have to type these. **New card** in the side bar writes them for you. To type a card in the editor (for example with Vim), open `Cards.md`, write the line, and use **Hide as cloze** (Ctrl+Shift+C) for a cloze. A card can have a picture: `![[photo.png]] What is this? :: A heron`.
+
+Right-click a card, cloze, quote or word in the side bar to **Delete** it.
 
 You see the **Obsi apps** settings page only when those files are in your vault.
 

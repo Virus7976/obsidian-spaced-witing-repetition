@@ -4,7 +4,7 @@ import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platfor
 import type SpacedWritingPlugin from "./main";
 import { DAY, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
 import { hideAsCloze, isCloze } from "./cards";
-import { itemText, type ObsiItem } from "./obsi";
+import { answerText, itemText, type ObsiItem } from "./obsi";
 import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
@@ -153,6 +153,13 @@ export class SessionView extends ItemView {
 		this.draw();
 	}
 
+	/** Takes out of the list the Obsi things that are gone from the files, for example after Delete. */
+	dropGone(alive: Set<string>) {
+		const n = this.items.length;
+		this.items = this.items.filter((i) => !i.topic.obsi || alive.has(i.topic.id));
+		if (this.items.length !== n) this.draw();
+	}
+
 	/** A list is up, graded or not. */
 	get hasList(): boolean {
 		return this.items.length > 0;
@@ -207,6 +214,64 @@ export class SessionView extends ItemView {
 	}
 
 	/** Opens the New card form at the top of the panel, with text in it when given. */
+	/** The box a picture goes in: the last one you were in. */
+	private picField: "a" | "b" = "a";
+
+	/** A box in the New card form takes pictures you paste or drop in it. */
+	private takeImages(box: HTMLTextAreaElement, field: "a" | "b") {
+		const first = (list: FileList | null | undefined) => [...(list ?? [])].find((f) => f.type.startsWith("image/"));
+		box.addEventListener("focus", () => (this.picField = field));
+		box.addEventListener("paste", (e) => {
+			const f = first(e.clipboardData?.files);
+			if (!f) return;
+			e.preventDefault();
+			void this.putImage(field, f);
+		});
+		box.addEventListener("drop", (e) => {
+			const f = first(e.dataTransfer?.files);
+			if (!f) return;
+			e.preventDefault();
+			void this.putImage(field, f);
+		});
+	}
+
+	/** Saves the picture where Obsidian puts attachments, and puts "![[name.png]]" in the box at the cursor. */
+	private async putImage(field: "a" | "b", file: File) {
+		const box = this.contentEl.querySelector<HTMLTextAreaElement>(`textarea[data-sw-field="${field}"]`);
+		const cards = this.plugin.cardsPath();
+		const ext = (file.name.split(".").pop() || file.type.split("/")[1] || "png").toLowerCase();
+		const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+		try {
+			const path = await this.app.fileManager.getAvailablePathForAttachment(`Card image ${stamp}.${ext}`, cards);
+			const made = await this.app.vault.createBinary(path, await file.arrayBuffer());
+			let link = this.app.fileManager.generateMarkdownLink(made, cards);
+			if (!link.startsWith("!")) link = "!" + link;
+			const old = field === "a" ? this.newA : this.newB;
+			const at = box ? box.selectionStart : old.length;
+			const end = box ? box.selectionEnd : old.length;
+			const gap = at > 0 && !/\s$/.test(old.slice(0, at)) ? " " : "";
+			const text = old.slice(0, at) + gap + link + old.slice(end);
+			if (field === "a") this.newA = text;
+			else this.newB = text;
+			this.draw();
+			const c = at + gap.length + link.length;
+			this.focusNew(field, c, c);
+		} catch (e) {
+			new Notice("Could not save the picture: " + (e instanceof Error ? e.message : String(e)));
+		}
+	}
+
+	/** The first picture in a card's text, as a src the side bar can show, and the text without it. */
+	private textPicture(text: string): { src: string; rest: string } | null {
+		const m = /!\[\[([^\]|#]+)[^\]]*\]\]|!\[[^\]]*\]\(([^)\s]+)\)/.exec(text);
+		if (!m) return null;
+		const rest = (text.slice(0, m.index) + text.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim();
+		const target = m[1] ?? decodeURI(m[2] ?? "");
+		if (/^https?:/.test(target)) return { src: target, rest };
+		const f = this.app.metadataCache.getFirstLinkpathDest(target, this.plugin.cardsPath());
+		return f ? { src: this.app.vault.getResourcePath(f), rest } : null;
+	}
+
 	/** Cloze: hides the part you picked in the sentence, and goes to the Cloze tab when you are on Card. */
 	private hidePicked() {
 		const a = this.contentEl.querySelector<HTMLTextAreaElement>('[data-sw-field="a"]');
@@ -331,6 +396,7 @@ export class SessionView extends ItemView {
 		const a = box.createEl("textarea", { attr: { rows: cloze ? "3" : "2", "data-sw-field": "a", placeholder: aText[0], "aria-label": aText[1] } });
 		a.value = this.newA;
 		a.addEventListener("input", () => (this.newA = a.value));
+		if (kind !== "quote") this.takeImages(a, "a");
 		if (cloze) {
 			const hide = box.createEl("button", { cls: "sw-new-hide", text: "Hide the part you picked", attr: { type: "button", "aria-label": `Hide the part you picked (${mod}Shift+C)` } });
 			// Keep the pick in the sentence when you click the button.
@@ -342,6 +408,7 @@ export class SessionView extends ItemView {
 				: box.createEl("input", { attr: { type: "text", "data-sw-field": "b", placeholder: "From: who said it, or where it is from", "aria-label": "From" } });
 			b.value = this.newB;
 			b.addEventListener("input", () => (this.newB = b.value));
+			if (card) this.takeImages(b as HTMLTextAreaElement, "b");
 		}
 		if (card) {
 			const lab = box.createEl("label", { cls: "sw-new-check" });
@@ -353,6 +420,24 @@ export class SessionView extends ItemView {
 
 		const row = box.createDiv({ cls: "sw-new-row" });
 		const add = row.createEl("button", { cls: "mod-cta", text: card ? "Add card" : cloze ? "Add cloze" : "Add quote", attr: { type: "button" } });
+		if (kind !== "quote") {
+			// A picture from a file. Paste (Ctrl+V) or drop one in a box works too.
+			const pic = row.createDiv({ cls: "clickable-icon sw-new-pic", attr: { role: "button", tabindex: "0", "aria-label": "Add a picture" } });
+			setIcon(pic, "image-plus");
+			const input = row.createEl("input", { attr: { type: "file", accept: "image/*", hidden: "" } });
+			pic.addEventListener("mousedown", (e) => e.preventDefault());
+			pic.addEventListener("click", () => input.click());
+			pic.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					input.click();
+				}
+			});
+			input.addEventListener("change", () => {
+				const f = input.files?.[0];
+				if (f) void this.putImage(this.picField, f);
+			});
+		}
 		// The keys, until something was added: Ctrl+Enter adds, Esc goes back to your note.
 		const hint = Platform.isMobile ? "" : cloze ? `${mod}Shift+C hides · ${mod}Enter adds` : `${mod}Enter to add · Esc to go back`;
 		row.createSpan({ cls: "sw-new-msg", text: this.newMsg || hint, attr: { "aria-live": "polite" } });
@@ -398,7 +483,15 @@ export class SessionView extends ItemView {
 		const cue = head.createDiv({ cls: "sw-thing-cue tree-item-inner nav-file-title-content" });
 		// A picture note shows only its picture until you check it: the name would give it away.
 		if (img && !it.open && !it.grade) cue.createEl("img", { attr: { src: img, alt: "A picture to write about" } });
-		else cue.setText(it.topic.obsi ? it.topic.obsi.word : it.topic.title);
+		else {
+			const text = it.topic.obsi ? it.topic.obsi.word : it.topic.title;
+			// A card with a picture on the front shows the picture, and the words beside it.
+			const pic = it.topic.obsi ? this.textPicture(text) : null;
+			if (pic) {
+				cue.createEl("img", { attr: { src: pic.src, alt: pic.rest || "A picture" } });
+				if (pic.rest) cue.createSpan({ text: " " + pic.rest });
+			} else cue.setText(text);
+		}
 		// Not due yet (only in "Everything"): when it is due, instead of its kind.
 		const card = this.plugin.data.cards[it.topic.id];
 		const later = !it.grade && !!card && !isNew(card) && card.due > Date.now();
@@ -417,6 +510,22 @@ export class SessionView extends ItemView {
 				if (e.key !== "Enter" && e.key !== " ") return;
 				e.preventDefault();
 				toggle();
+			});
+		}
+		// Right-click (or long-press on a phone): Delete, for words, cards, clozes and quotes.
+		const o = it.topic.obsi;
+		if (o && this.plugin.canDelete(o)) {
+			head.addEventListener("contextmenu", (e) => {
+				e.preventDefault();
+				const m = new Menu();
+				m.addItem((i) =>
+					i
+						.setTitle("Delete")
+						.setIcon("trash-2")
+						.setWarning(true)
+						.onClick(() => void this.plugin.deleteItem(o)),
+				);
+				m.showAtMouseEvent(e);
 			});
 		}
 		if (!it.open) return;
@@ -614,7 +723,9 @@ export class SessionView extends ItemView {
 		// Simple: no head. The text shows on its own, and "Open note" sits beside Right and Wrong.
 		if (this.simple) {
 			const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
-			void MarkdownRenderer.render(this.app, it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.noteText, body, it.topic.file?.path ?? "", this);
+			// An Obsi thing: the row shows the front, so only the back and where it is from show here.
+			const text = it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.topic.obsi ? answerText(it.topic.obsi) : it.noteText;
+			void MarkdownRenderer.render(this.app, text, body, it.topic.file?.path ?? this.plugin.cardsPath(), this);
 			return;
 		}
 		const head = box.createDiv({ cls: "sw-note-head" });

@@ -7,7 +7,7 @@ import { appendCard, appendCloze, appendQuote, clozeParts, dictionaryWords, edit
 import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
-import { fromAppCard, itemText, mergeItems, obsiRoot, parseCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
+import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, rankModels } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
@@ -417,4 +417,21 @@ test("reversed: Front ::: Back asks both ways; a plain card does not", () => {
 	const c = parseCards("chat ::: cat\ndog :: chien\n");
 	assert.deepEqual(c.map((o) => [o.word, o.meaning]), [["chat", "cat"], ["cat", "chat"], ["dog", "chien"]]);
 	assert.notEqual(c[0].id, c[1].id);
+});
+
+test("open a card: only the back shows; Delete takes its lines out of Cards.md", () => {
+	const md = "# Cards\n\nchat ::: cat\nThis is a test :: dfdsf\n\n> Know thyself\n— Socrates\n\n![[x.png]] What is this? :: A [[Cat|cat]]\n";
+	const c = parseCards(md);
+	const test = c.find((o) => o.word === "This is a test")!;
+	assert.equal(answerText(test), "dfdsf");
+	assert.equal(answerText(c.find((o) => o.kind === "quote")!), "— Socrates");
+	const pic = c.find((o) => o.word.includes("x.png"))!;
+	assert.equal(pic.word, "![[x.png]] What is this?");
+	assert.equal(pic.meaning, "A cat");
+	assert.equal(removeFromCards(md, test.id), "# Cards\n\nchat ::: cat\n\n> Know thyself\n— Socrates\n\n![[x.png]] What is this? :: A [[Cat|cat]]\n");
+	assert.equal(removeFromCards(md, c.find((o) => o.kind === "quote")!.id), "# Cards\n\nchat ::: cat\nThis is a test :: dfdsf\n\n![[x.png]] What is this? :: A [[Cat|cat]]\n");
+	// A two-way card is one line: deleting either question takes the line.
+	assert.equal(removeFromCards(md, "obsi:rev:cat")?.includes("chat"), false);
+	assert.equal(removeFromCards(md, "obsi:nothing"), null);
+	assert.equal(removeFromCards("a :: b\r\nc :: d\r\n", "obsi:a"), "c :: d\r\n");
 });

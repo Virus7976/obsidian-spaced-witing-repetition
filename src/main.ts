@@ -2,7 +2,7 @@ import { MarkdownView, Notice, Platform, Plugin, TFile, TFolder, type WorkspaceL
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
-import { appCardId, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
+import { appCardId, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
 import { mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
@@ -12,7 +12,7 @@ import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTop
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
-import { appendCard, appendCloze, appendQuote, findAdded, newWord } from "./cards";
+import { appendCard, appendCloze, appendQuote, findAdded, hideAsCloze, newWord } from "./cards";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
 
@@ -68,6 +68,22 @@ export default class SpacedWritingPlugin extends Plugin {
 		});
 		this.addCommand({ id: "add-card", name: "Add a card", callback: () => this.openAddCard() });
 		this.addCommand({ id: "add-word", name: "Add a word", callback: () => new WordPrompt(this).open() });
+		// In any note, in Cards.md too, and with Vim: what you picked becomes {{c1::…}}, the next number in the line.
+		this.addCommand({
+			id: "hide-as-cloze",
+			name: "Hide as cloze",
+			editorCallback: (editor) => {
+				const from = editor.getCursor("from");
+				const to = editor.getCursor("to");
+				if (from.line !== to.line) {
+					new Notice("Pick a part of one line.");
+					return;
+				}
+				const r = hideAsCloze(editor.getLine(from.line), from.ch, to.ch);
+				editor.setLine(from.line, r.text);
+				editor.setCursor({ line: from.line, ch: r.at });
+			},
+		});
 		this.addRibbonIcon("square-plus", "Add a card", () => this.openAddCard());
 		// Right-click selected text: add it as a word (a few words) or a quote (more), filled in.
 		this.registerEvent(
@@ -586,6 +602,61 @@ export default class SpacedWritingPlugin extends Plugin {
 		return this.changeCards((old) => appendCard(old, front, back, reversed));
 	}
 
+	/** Words come from the apps' files, and cards, clozes and quotes from Cards.md. Those can be deleted here. */
+	canDelete(o: ObsiItem): boolean {
+		return o.data ? this.syncFolders.length > 0 : o.kind !== "highlight";
+	}
+
+	/**
+	 * Deletes a word from the apps' list (it goes on every device, as when you delete it in an app), or a
+	 * card, cloze or quote from Cards.md. The notice has Undo.
+	 */
+	async deleteItem(o: ObsiItem) {
+		const name = o.word.length > 40 ? o.word.slice(0, 37) + "…" : o.word;
+		let undo: () => Promise<unknown>;
+		if (o.data) {
+			const device = this.syncDevice();
+			const key = o.word.toLowerCase();
+			const write = async (gone: boolean) => {
+				const now = Date.now();
+				const put = { [key]: { at: now, data: { ...o.data, gone, at: now } } };
+				for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
+				await this.loadObsi();
+			};
+			await write(true);
+			undo = () => write(false);
+		} else {
+			let before = "";
+			let after = "";
+			const f = this.app.vault.getAbstractFileByPath(this.cardsPath());
+			if (!(f instanceof TFile)) return;
+			await this.changeCards((old) => {
+				const r = removeFromCards(old, o.id);
+				if (r === null) return old;
+				before = old;
+				after = r;
+				return r;
+			});
+			if (!before) {
+				new Notice(`Could not find "${name}" in ${this.cardsPath()}.`);
+				return;
+			}
+			// Only when nothing else changed in the file since.
+			undo = () => this.changeCards((cur) => (cur === after ? before : cur));
+		}
+		for (const v of this.views()) v.dropGone(new Set(this.obsiAll.map((x) => x.id)));
+		const frag = createFragment((d) => {
+			d.appendText(`Deleted "${name}". `);
+			const a = d.createEl("a", { text: "Undo", href: "#" });
+			a.addEventListener("click", (e) => {
+				e.preventDefault();
+				note.hide();
+				void undo();
+			});
+		});
+		const note = new Notice(frag, 8000);
+	}
+
 	/** A cloze line: "{{c1::Paris}} is the capital of France." */
 	addCloze(sentence: string): Promise<boolean> {
 		this.added.push(sentence);
@@ -713,7 +784,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.saveSoon();
 		if (!fresh && was && was !== now && this.settings.showWhatsNew && compareVersions(now, was) > 0) void this.openWhatsNew(was);
 		// 0.8: two new commands. Offer their keys once, when some command has no key yet.
-		if (!fresh && was && compareVersions(was, "0.8.0") < 0 && SUGGESTED.some((a) => !this.keyLabel(a.id))) {
+		if (!fresh && was && compareVersions(was, "0.9.1") < 0 && SUGGESTED.some((a) => !this.keyLabel(a.id))) {
 			const frag = createFragment((f) => {
 				f.appendText("Spaced Writing has keys for adding cards: Alt+N for a card, Alt+D for a word. ");
 				const a = f.createEl("a", { text: "Set keys", href: "#" });
