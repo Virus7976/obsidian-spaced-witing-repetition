@@ -1,5 +1,14 @@
 # What's new
 
+## 0.9.0 (6 Dec 2026)
+
+**Cloze and two-way cards, a filter for every kind, and new cards show at once.**
+
+- New card has a **Cloze** tab. Write a sentence, pick a part, and click **Hide the part you picked** (or press **Ctrl+Shift+C**, the same key as in Anki). It saves `{{c1::Paris}} is the capital of France.` You see the sentence with a gap, then the answer. Hide two parts as c1 and c2 to get two questions.
+- Card has a box: **Also ask back to front**. It saves `Front ::: Back`, the same as the Spaced Repetition plugin. You get asked both ways.
+- The **Filter** menu lists every kind you have, with how many: Ideas, Pictures, Words, Cards, Clozes, Quotes, Highlights. Pick one, and the list shows only that kind.
+- Fixed: a card, quote or word you add now joins the list at once. Before, it showed only in the next list.
+
 ## 0.8.0 (6 Dec 2026)
 
 **Looks like the rest of Obsidian, and works from the keyboard.**

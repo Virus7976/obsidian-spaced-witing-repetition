@@ -12,9 +12,9 @@ import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTop
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
-import { appendCard, appendQuote, newWord } from "./cards";
+import { appendCard, appendCloze, appendQuote, findAdded, newWord } from "./cards";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
-import { SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
+import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
 
 export default class SpacedWritingPlugin extends Plugin {
 	data!: PluginData;
@@ -269,7 +269,24 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.takeAppSchedules();
 		this.updateStatus();
 		this.settingTab.update();
+		this.showAdded();
 		for (const v of this.views()) v.refresh();
+	}
+
+	/** What you added with New card or Add a word, until the files are read again. */
+	private added: string[] = [];
+
+	/**
+	 * A thing you just added joins the list that is up now, at the end, so you see it at once. With no
+	 * list up, it is in the next one (it is new, so it comes in like any new thing).
+	 */
+	private showAdded() {
+		if (!this.added.length) return;
+		const found = findAdded(this.obsiAll, this.added);
+		this.added = [];
+		const notes = this.noteTopics();
+		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
+		for (const v of this.views()) if (v.hasList) v.addTurns(turns);
 	}
 
 	private loadObsiSoon() {
@@ -351,6 +368,19 @@ export default class SpacedWritingPlugin extends Plugin {
 		const obsi = this.obsiTopics();
 		const now = Date.now();
 		const seed = Math.floor(now / DAY);
+		// One kind only, from the filter menu: every one of that kind that is due or new, with no size limit.
+		// When none is due, all of that kind, the soonest first, so the filter never shows an empty list.
+		const only = this.settings.listKind;
+		if (only && this.kindCounts().has(only)) {
+			const all = [...notes, ...this.allObsiTopics()].filter((t) => this.topicKind(t) === only);
+			const byId = new Map(all.map((t) => [t.id, t]));
+			let order = orderAll(this.queue(all), now, seed, this.settings.show === "all");
+			if (!order.length) order = orderAll(this.queue(all), now, seed, true);
+			const picks = order.map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
+			const v = await this.openView();
+			v.start(picks.map((t) => this.turnFor(t, notes)));
+			return;
+		}
 		const pick = (list: Topic[], n: number) => {
 			const byId = new Map(list.map((t) => [t.id, t]));
 			return pickSession(this.queue(list), now, n, seed).map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
@@ -367,6 +397,32 @@ export default class SpacedWritingPlugin extends Plugin {
 		const v = await this.openView();
 		if (picks.length) v.start(picks.map((t) => this.turnFor(t, notes)));
 		else v.refresh();
+	}
+
+	/** "Idea", "Picture", "Word", "Card", "Quote" or "Highlight". */
+	topicKind(t: Topic): string {
+		return kindLabel(t, !!t.file && !!cueImage(this.app, t.file));
+	}
+
+	/** Every Obsi item that Settings lets in, with no limit a session. */
+	private allObsiTopics(): Topic[] {
+		const s = this.settings;
+		return this.obsiAll.filter((o) => s.shows[o.kind] !== false && (s.obsiKnown || !o.known)).map((o) => ({ id: o.id, title: itemTitle(o), file: null, obsi: o }));
+	}
+
+	/** How many of each kind you have, for the filter menu. Kinds with none are left out. */
+	kindCounts(): Map<string, number> {
+		const out = new Map<string, number>();
+		for (const t of [...this.noteTopics(), ...this.allObsiTopics()]) {
+			const k = this.topicKind(t);
+			out.set(k, (out.get(k) ?? 0) + 1);
+		}
+		return out;
+	}
+
+	/** Builds the list again, for example after a new filter. */
+	async rebuildList() {
+		await this.restart();
 	}
 
 	/** Builds the list again from the start, keeping nothing that was graded. */
@@ -519,15 +575,25 @@ export default class SpacedWritingPlugin extends Plugin {
 			new Notice(`Could not save to ${path}: ${e instanceof Error ? e.message : String(e)}`);
 			return false;
 		}
-		this.loadObsiSoon();
+		// Read again now, not in a moment, so the new one is in the list at once.
+		await this.loadObsi();
 		return true;
 	}
 
-	addCardLine(front: string, back: string): Promise<boolean> {
-		return this.changeCards((old) => appendCard(old, front, back));
+	addCardLine(front: string, back: string, reversed = false): Promise<boolean> {
+		this.added.push(front);
+		if (reversed) this.added.push(back);
+		return this.changeCards((old) => appendCard(old, front, back, reversed));
+	}
+
+	/** A cloze line: "{{c1::Paris}} is the capital of France." */
+	addCloze(sentence: string): Promise<boolean> {
+		this.added.push(sentence);
+		return this.changeCards((old) => appendCloze(old, sentence));
 	}
 
 	addQuote(quote: string, from: string): Promise<boolean> {
+		this.added.push(quote);
 		return this.changeCards((old) => appendQuote(old, quote, from));
 	}
 
@@ -549,6 +615,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const now = Date.now();
 		const device = this.syncDevice();
 		const data = newWord(word, meaning, now);
+		this.added.push(word);
 		const put = { [word.trim().toLowerCase()]: { at: now, data } };
 		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
 		// Its own file is not watched, so read again now.

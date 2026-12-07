@@ -2,6 +2,7 @@
 // The apps keep one vocabulary for every app and device in the vault, in Obsi/<App>/Sync/vocabulary-<device>.json.
 // Cards you write on a computer are in Obsi/Cards.md. This file only reads them, never writes.
 // No Obsidian parts, so it can be tested on its own.
+import { clozeFull, clozeParts, isCloze } from "./cards";
 import { sharedCard, type CardState } from "./fsrs";
 
 export type ObsiKind = "word" | "card" | "quote" | "highlight";
@@ -18,6 +19,8 @@ export interface ObsiItem {
 	context: string;
 	/** The book, video or person it is from. */
 	source: string;
+	/** Cloze cards: the whole line as written, with the {{c1::…}} marks. */
+	full?: string;
 	/** You marked it Known in the app. */
 	known: boolean;
 	/** The whole word as the apps keep it, newest copy. Only for words from the sync files. */
@@ -176,6 +179,27 @@ export function parseCards(text: string): ObsiItem[] {
 			if (quote.length >= 3) out.push({ id: "obsi:" + quote.toLowerCase(), kind: "quote", word: quote, meaning: "", context: "", source: from, known: false });
 			continue;
 		}
+		const raw = line.replace(/^[-*] /, "");
+		if (isCloze(raw)) {
+			const whole = plain(clozeFull(raw));
+			for (const c of clozeParts(raw)) {
+				const cue = plain(c.cue);
+				out.push({ id: `obsi:cloze:${whole.toLowerCase()}:c${c.n}`, kind: "card", word: cue, meaning: plain(c.answer), context: whole, source: "", known: false, full: raw });
+			}
+			i++;
+			continue;
+		}
+		const rev = line.indexOf(":::");
+		if (rev > 0) {
+			const front = plain(line.slice(0, rev).replace(/^[-*] /, ""));
+			const back = plain(line.slice(rev + 3));
+			if (front && back) {
+				out.push({ id: "obsi:" + front.toLowerCase(), kind: "card", word: front, meaning: back, context: "", source: "", known: false });
+				out.push({ id: "obsi:rev:" + back.toLowerCase(), kind: "card", word: back, meaning: front, context: "", source: "", known: false });
+			}
+			i++;
+			continue;
+		}
 		const at = line.indexOf("::");
 		if (at > 0) {
 			const front = plain(line.slice(0, at).replace(/^[-*] /, ""));
@@ -204,6 +228,8 @@ export function itemText(o: ObsiItem): string {
 		if (from) lines.push("", `— ${from}`);
 		return lines.join("\n");
 	}
+	// Cloze: what was hidden, then the whole sentence.
+	if (o.full) return [`**${o.meaning}**`, "", `> ${o.context}`].join("\n");
 	if (o.kind === "quote") lines.push(`> ${o.word}`);
 	else lines.push(`**${o.word}**${o.meaning ? ": " + o.meaning : ""}`);
 	if (o.context) lines.push("", `> ${o.context}`);

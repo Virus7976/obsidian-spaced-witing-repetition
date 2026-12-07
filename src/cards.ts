@@ -55,15 +55,84 @@ export function looseMatch(typed: string, words: string[], n = 5): string[] {
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** Cards.md with one card added: "Front :: Back" on its own line. */
-export function appendCard(text: string, front: string, back: string): string {
+/**
+ * The items you just added, found again after the files are read: a card by its front, a quote by its
+ * text, a word by the word. Matched the way the files are read, so a card with marks in it is found too.
+ */
+export function findAdded<T extends { word: string; full?: string }>(items: T[], added: string[]): T[] {
+	const key = (s: string) => oneLine(clozeFull(s)).split("::").join(":").replace(/\*\*|==/g, "").toLowerCase();
+	const want = new Set(added.map(key));
+	return items.filter((o) => want.has(key(o.full ?? o.word)));
+}
+
+const CLOZE = /\{\{c(\d+)::(.*?)(?:::(.*?))?\}\}/g;
+
+/** The line has a cloze in it: "{{c1::Paris}} is the capital of France." */
+export function isCloze(line: string): boolean {
+	return /\{\{c\d+::.+?\}\}/.test(line);
+}
+
+/** The sentence with every cloze filled in. */
+export function clozeFull(line: string): string {
+	return line.replace(CLOZE, (_m, _n: string, text: string) => text);
+}
+
+export interface ClozePart {
+	/** 1 for c1, 2 for c2. */
+	n: number;
+	/** The sentence with this one hidden as "[…]" (or "[hint]") and the others shown. */
+	cue: string;
+	/** What is hidden. */
+	answer: string;
+}
+
+/** One question for each cloze number, as Anki does: c1 and c2 are two questions, two c1 are one. */
+export function clozeParts(line: string): ClozePart[] {
+	const nums = [...new Set([...line.matchAll(CLOZE)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+	return nums.map((n) => {
+		const answers: string[] = [];
+		const cue = line.replace(CLOZE, (_m, k: string, text: string, hint?: string) => {
+			if (Number(k) !== n) return text;
+			answers.push(text);
+			return hint ? `[${hint}]` : "[…]";
+		});
+		return { n, cue, answer: answers.join(", ") };
+	});
+}
+
+/**
+ * Hides the part from `from` to `to` as the next cloze: "Paris is" with "Paris" picked becomes
+ * "{{c1::Paris}} is". Gives the new text and where the cursor goes, after the cloze.
+ */
+export function hideAsCloze(text: string, from: number, to: number): { text: string; at: number } {
+	const n = Math.max(0, ...[...text.matchAll(CLOZE)].map((m) => Number(m[1]))) + 1;
+	const part = text.slice(from, to);
+	const open = `{{c${n}::`;
+	const out = `${text.slice(0, from)}${open}${part}}}${text.slice(to)}`;
+	// Nothing picked: the cursor goes inside, so you type what to hide.
+	return { text: out, at: part ? from + open.length + part.length + 2 : from + open.length };
+}
+
+/** Cards.md with one cloze added, on its own line. */
+export function appendCloze(text: string, sentence: string): string {
+	const body = text.replace(/\s+$/, "");
+	const last = body.split("\n").pop()?.trim() ?? "";
+	const gap = !body ? "" : last.startsWith(">") || /^(—|– |-- |~ )/.test(last) ? "\n\n" : "\n";
+	return `${body}${gap}${oneLine(sentence)}\n`;
+}
+
+/**
+ * Cards.md with one card added: "Front :: Back" on its own line. Reversed, "Front ::: Back": it also asks
+ * back to front, the same as the Spaced Repetition plugin.
+ */
+export function appendCard(text: string, front: string, back: string, reversed = false): string {
 	const f = oneLine(front).split("::").join(":");
 	const b = oneLine(back);
 	const body = text.replace(/\s+$/, "");
 	const last = body.split("\n").pop()?.trim() ?? "";
 	// After a quote, a blank line, so the card is not read as part of it.
 	const gap = !body ? "" : last.startsWith(">") || /^(—|– |-- |~ )/.test(last) ? "\n\n" : "\n";
-	return `${body}${gap}${f} :: ${b}\n`;
+	return `${body}${gap}${f} ${reversed ? ":::" : "::"} ${b}\n`;
 }
 
 /** Cards.md with one quote added: "> text" lines, then "— from" when it has one, with blank lines around. */

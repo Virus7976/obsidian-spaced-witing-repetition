@@ -84,6 +84,17 @@ The files Spaced Writing writes (`sw…` is this device):
 
 Cards and quotes in `Cards.md` keep their own schedule here.
 
+### Card types in `Cards.md`
+
+| Line | What you get |
+| --- | --- |
+| `Front :: Back` | A card: you see the front, then the back. |
+| `Front ::: Back` | A two-way card: one question each way. |
+| `{{c1::Paris}} is the capital of {{c2::France}}.` | A cloze: one question for each number, with that part hidden. `{{c1::Paris::a city}}` shows the hint "a city". |
+| `> A quote` and then `— Who said it` | A quote. |
+
+You do not have to type these. **New card** in the side bar writes them for you.
+
 You see the **Obsi apps** settings page only when those files are in your vault.
 
 ## AI check (optional)

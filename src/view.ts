@@ -3,6 +3,7 @@
 import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, Scope, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import { DAY, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
+import { hideAsCloze, isCloze } from "./cards";
 import { itemText, type ObsiItem } from "./obsi";
 import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
@@ -10,9 +11,12 @@ import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionU
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
 import { WordPrompt } from "./wordPrompt";
 
-type NewKind = "card" | "quote";
+type NewKind = "card" | "cloze" | "quote";
 
 export const VIEW_TYPE = "spaced-writing-panel";
+
+/** The kinds, in the order the filter menu shows them. */
+export const KIND_ORDER = ["Idea", "Picture", "Word", "Card", "Cloze", "Quote", "Highlight"];
 
 /** Two answers only. Wrong is FSRS "Again", right is "Good". Key 1 is wrong, key 2 is right. */
 const WRONG: Grade = 1;
@@ -55,6 +59,8 @@ export class SessionView extends ItemView {
 	private bodyEl!: HTMLElement;
 	/** The "New card" form at the top: which kind is open (null: closed), what is typed, and the last result. */
 	private newKind: NewKind | null = null;
+	/** Card: also ask back to front. Kept for the next card. */
+	private newRev = false;
 	private newA = "";
 	private newB = "";
 	private newMsg = "";
@@ -76,6 +82,11 @@ export class SessionView extends ItemView {
 			});
 			scope.register([], "Escape", () => {
 				this.closeNew(true);
+				return false;
+			});
+			// As in Anki: hides what you picked as the next cloze.
+			scope.register(["Mod", "Shift"], "C", () => {
+				this.hidePicked();
 				return false;
 			});
 			this.app.keymap.pushScope(scope);
@@ -133,6 +144,15 @@ export class SessionView extends ItemView {
 		this.draw();
 	}
 
+	/** Puts things you just added at the end of the list. Ones already in it are left as they are. */
+	addTurns(turns: Turn[]) {
+		const have = new Set(this.items.map((i) => i.topic.id));
+		const fresh = turns.filter((t) => !have.has(t.topic.id));
+		if (!fresh.length) return;
+		this.items.push(...fresh.map((t) => ({ ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0 })));
+		this.draw();
+	}
+
 	/** A list is up, graded or not. */
 	get hasList(): boolean {
 		return this.items.length > 0;
@@ -187,6 +207,20 @@ export class SessionView extends ItemView {
 	}
 
 	/** Opens the New card form at the top of the panel, with text in it when given. */
+	/** Cloze: hides the part you picked in the sentence, and goes to the Cloze tab when you are on Card. */
+	private hidePicked() {
+		const a = this.contentEl.querySelector<HTMLTextAreaElement>('[data-sw-field="a"]');
+		if (!a || !this.newKind || this.newKind === "quote") return;
+		const r = hideAsCloze(a.value, a.selectionStart, a.selectionEnd);
+		this.newA = r.text;
+		if (this.newKind === "card") {
+			this.newKind = "cloze";
+			this.newB = "";
+		}
+		this.draw();
+		this.focusNew("a", r.at, r.at);
+	}
+
 	newCard(kind: NewKind, a = "", b = "", backTo: WorkspaceLeaf | null = null) {
 		this.newKind = kind;
 		this.newA = a;
@@ -274,7 +308,9 @@ export class SessionView extends ItemView {
 	 */
 	private drawNew(el: HTMLElement) {
 		if (!this.newKind) return;
-		const card = this.newKind === "card";
+		const kind = this.newKind;
+		const card = kind === "card";
+		const cloze = kind === "cloze";
 		const box = el.createDiv({ cls: "sw-new" });
 		const tabs = box.createDiv({ cls: "sw-new-tabs", attr: { role: "tablist" } });
 		const tab = (text: string, on: boolean, click: () => void) => {
@@ -283,37 +319,54 @@ export class SessionView extends ItemView {
 			t.addEventListener("click", click);
 		};
 		tab("Card", card, () => card || this.newCard("card", this.newA, ""));
-		tab("Quote", !card, () => !card || this.newCard("quote", this.newA, ""));
+		tab("Cloze", cloze, () => cloze || this.newCard("cloze", this.newA, ""));
+		tab("Quote", kind === "quote", () => kind === "quote" || this.newCard("quote", this.newA, ""));
 		tab("Word…", false, () => new WordPrompt(this.plugin, this.newA.split(/\s+/).length <= 3 ? this.newA.trim() : "").open());
 		const close = tabs.createEl("button", { cls: "clickable-icon sw-new-close", attr: { type: "button", "aria-label": "Close" } });
 		setIcon(close, "x");
 		close.addEventListener("click", () => this.closeNew(false));
 
-		const a = box.createEl("textarea", { attr: { rows: "2", "data-sw-field": "a", placeholder: card ? "Front: a question or a term" : "The quote", "aria-label": card ? "Front" : "Quote" } });
+		const mod = Platform.isMacOS ? "⌘" : "Ctrl+";
+		const aText = card ? ["Front: a question or a term", "Front"] : cloze ? ["A sentence. Pick a part, then Hide it.", "Sentence"] : ["The quote", "Quote"];
+		const a = box.createEl("textarea", { attr: { rows: cloze ? "3" : "2", "data-sw-field": "a", placeholder: aText[0], "aria-label": aText[1] } });
 		a.value = this.newA;
 		a.addEventListener("input", () => (this.newA = a.value));
-		const b = card
-			? box.createEl("textarea", { attr: { rows: "2", "data-sw-field": "b", placeholder: "Back: the answer", "aria-label": "Back" } })
-			: box.createEl("input", { attr: { type: "text", "data-sw-field": "b", placeholder: "From: who said it, or where it is from", "aria-label": "From" } });
-		b.value = this.newB;
-		b.addEventListener("input", () => (this.newB = b.value));
+		if (cloze) {
+			const hide = box.createEl("button", { cls: "sw-new-hide", text: "Hide the part you picked", attr: { type: "button", "aria-label": `Hide the part you picked (${mod}Shift+C)` } });
+			// Keep the pick in the sentence when you click the button.
+			hide.addEventListener("mousedown", (e) => e.preventDefault());
+			hide.addEventListener("click", () => this.hidePicked());
+		} else {
+			const b = card
+				? box.createEl("textarea", { attr: { rows: "2", "data-sw-field": "b", placeholder: "Back: the answer", "aria-label": "Back" } })
+				: box.createEl("input", { attr: { type: "text", "data-sw-field": "b", placeholder: "From: who said it, or where it is from", "aria-label": "From" } });
+			b.value = this.newB;
+			b.addEventListener("input", () => (this.newB = b.value));
+		}
+		if (card) {
+			const lab = box.createEl("label", { cls: "sw-new-check" });
+			const cb = lab.createEl("input", { attr: { type: "checkbox" } });
+			cb.checked = this.newRev;
+			cb.addEventListener("change", () => (this.newRev = cb.checked));
+			lab.appendText("Also ask back to front");
+		}
 
 		const row = box.createDiv({ cls: "sw-new-row" });
-		const add = row.createEl("button", { cls: "mod-cta", text: card ? "Add card" : "Add quote", attr: { type: "button" } });
+		const add = row.createEl("button", { cls: "mod-cta", text: card ? "Add card" : cloze ? "Add cloze" : "Add quote", attr: { type: "button" } });
 		// The keys, until something was added: Ctrl+Enter adds, Esc goes back to your note.
-		const mod = Platform.isMacOS ? "⌘" : "Ctrl+";
-		const hint = Platform.isMobile ? "" : `${mod}Enter to add · Esc to go back`;
+		const hint = Platform.isMobile ? "" : cloze ? `${mod}Shift+C hides · ${mod}Enter adds` : `${mod}Enter to add · Esc to go back`;
 		row.createSpan({ cls: "sw-new-msg", text: this.newMsg || hint, attr: { "aria-live": "polite" } });
 		const submit = async () => {
 			const x = this.newA.trim();
 			const y = this.newB.trim();
-			if (!x || (card && !y)) {
-				this.newMsg = card ? "Write the front and the back." : "Write the quote.";
+			if (!x || (card && !y) || (cloze && !isCloze(x))) {
+				this.newMsg = card ? "Write the front and the back." : cloze ? (x ? "Pick a part and hide it first." : "Write a sentence.") : "Write the quote.";
 				this.draw();
-				this.focusNew(x ? "b" : "a");
+				this.focusNew(card && x ? "b" : "a");
 				return;
 			}
-			if (!(await (card ? this.plugin.addCardLine(x, y) : this.plugin.addQuote(x, y)))) return;
+			const ok = card ? this.plugin.addCardLine(x, y, this.newRev) : cloze ? this.plugin.addCloze(x) : this.plugin.addQuote(x, y);
+			if (!(await ok)) return;
 			this.newA = "";
 			this.newB = "";
 			this.newMsg = `Added to ${this.plugin.cardsPath()}.`;
@@ -399,7 +452,9 @@ export class SessionView extends ItemView {
 	/** One small button at the top. It opens a menu: which kind, the sort, its direction, and hide answered. */
 	private drawListMenu(top: HTMLElement) {
 		const s = this.plugin.settings;
-		const kinds = [...new Set(this.items.map((i) => this.kindOf(i)))].sort();
+		// Every kind you have, not only the ones in this list: picking one builds a list of only that kind.
+		const counts = this.plugin.kindCounts();
+		const kinds = KIND_ORDER.filter((k) => counts.has(k));
 		const kind = kinds.includes(s.listKind) ? s.listKind : "";
 		const busy = !!kind || s.listSort !== "due" || s.listDesc || s.hideDone;
 		const b = top.createDiv({ cls: "clickable-icon nav-action-button", attr: { role: "button", tabindex: "0", "aria-label": `Filter and sort: ${kind ? kind + "s" : "all"}` } });
@@ -414,8 +469,15 @@ export class SessionView extends ItemView {
 			const m = new Menu();
 			const item = (section: string, title: string, on: boolean, change: () => void) =>
 				m.addItem((i) => i.setSection(section).setTitle(title).setChecked(on).onClick(() => set(change)));
-			item("show", "All", !kind, () => (s.listKind = ""));
-			for (const k of kinds) item("show", k + "s", kind === k, () => (s.listKind = k));
+			const pickKind = (k: string) => {
+				if (s.listKind === k) return;
+				s.listKind = k;
+				this.plugin.saveSoon();
+				void this.plugin.rebuildList();
+			};
+			const total = [...counts.values()].reduce((a, b) => a + b, 0);
+			m.addItem((i) => i.setSection("show").setTitle(`All (${total})`).setChecked(!kind).onClick(() => pickKind("")));
+			for (const k of kinds) m.addItem((i) => i.setSection("show").setTitle(`${k}s (${counts.get(k)})`).setChecked(kind === k).onClick(() => pickKind(k)));
 			const sorts: [ListSort, string][] = [["due", "Due first"], ["name", "Name"], ["kind", "Kind"], ["answered", "Last answered"]];
 			for (const [k, t] of sorts) item("sort", t, s.listSort === k, () => (s.listSort = k));
 			item("order", s.listSort === "name" || s.listSort === "kind" ? "A to Z" : "Normal order", !s.listDesc, () => (s.listDesc = false));
@@ -476,6 +538,7 @@ export class SessionView extends ItemView {
 	private drawIdle() {
 		const { due, fresh, total } = this.plugin.counts();
 		this.drawTop(due + fresh > 0);
+		if (total && this.simple) this.drawListMenu(this.headEl.querySelector<HTMLElement>(".nav-buttons-container") ?? this.headEl);
 		const el = this.bodyEl.createDiv({ cls: "pane-empty sw-idle" });
 		if (!total) {
 			el.createDiv({ text: "Nothing to write about yet. Add a note or a folder, or right-click one in the file list." });
@@ -691,13 +754,14 @@ export class SessionView extends ItemView {
 }
 
 /** The small word beside a thing in the simple list. */
-function kindLabel(t: Topic, picture: boolean): string {
+export function kindLabel(t: Topic, picture: boolean): string {
 	if (picture) return "Picture";
 	if (!t.obsi) return "Idea";
 	return obsiKind(t.obsi);
 }
 
 function obsiKind(o: ObsiItem): string {
+	if (o.full) return "Cloze";
 	return o.kind === "word" ? "Word" : o.kind === "card" ? "Card" : o.kind === "highlight" ? "Highlight" : "Quote";
 }
 

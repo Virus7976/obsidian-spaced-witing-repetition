@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { answer, appRandom, counts, DAY, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
-import { appendCard, appendQuote, dictionaryWords, editDistance, firstMeaning, looseMatch, newWord } from "../src/cards";
+import { appendCard, appendCloze, appendQuote, clozeParts, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
 import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
@@ -382,4 +382,39 @@ test("add a card: loose word match, Cards.md lines the apps read, a new word", (
 	assert.equal(firstMeaning("nope"), "");
 	assert.equal(firstMeaning([{ defs: ["n\t(uncountable) (rare) Transience."] }]), "Transience.");
 	assert.deepEqual(dictionaryWords([{ word: "ephemeral", defs: ["adj\tLasting a short time. "] }, { word: "ephemoral", tags: ["f:0"] }, { word: "Ephemeral", defs: ["x\ty"] }, "bad"]), [{ word: "ephemeral", meaning: "Lasting a short time." }]);
+});
+
+test("add a card: a card added with the form is found in the list at once", () => {
+	let md = appendCard("", "What is **mitosis**?", "Cell division");
+	md = appendQuote(md, "Know thyself", "Socrates");
+	md = appendCloze(md, "{{c1::Paris}} is the capital of {{c2::France}}.");
+	md = appendCard(md, "chat", "cat", true);
+	const items = parseCards(md);
+	const found = findAdded(items, ["What is **mitosis**?", "Know thyself", "{{c1::Paris}} is the capital of {{c2::France}}.", "chat", "cat"]);
+	assert.deepEqual(found.map((o) => o.word), ["What is mitosis?", "Know thyself", "[…] is the capital of France.", "Paris is the capital of […].", "chat", "cat"]);
+	assert.deepEqual(findAdded(items, ["not there"]), []);
+});
+
+test("cloze: one question each number, hints, and Hide makes the next number", () => {
+	const parts = clozeParts("{{c1::Paris}} and {{c1::Lyon}} are in {{c2::France::a country}}.");
+	assert.deepEqual(parts, [
+		{ n: 1, cue: "[…] and […] are in France.", answer: "Paris, Lyon" },
+		{ n: 2, cue: "Paris and Lyon are in [a country].", answer: "France" },
+	]);
+	const h = hideAsCloze("Paris is in France.", 0, 5);
+	assert.equal(h.text, "{{c1::Paris}} is in France.");
+	assert.equal(h.at, 13);
+	assert.equal(hideAsCloze(h.text, 20, 26).text, "{{c1::Paris}} is in {{c2::France}}.");
+	const c = parseCards("- {{c1::Paris}} is the capital of France.\nA :: B :: C\n");
+	assert.equal(c[0].meaning, "Paris");
+	assert.equal(c[0].context, "Paris is the capital of France.");
+	assert.match(itemText(c[0]), /\*\*Paris\*\*/);
+	assert.equal(c[1].word, "A");
+});
+
+test("reversed: Front ::: Back asks both ways; a plain card does not", () => {
+	assert.equal(appendCard("", "chat", "cat", true), "chat ::: cat\n");
+	const c = parseCards("chat ::: cat\ndog :: chien\n");
+	assert.deepEqual(c.map((o) => [o.word, o.meaning]), [["chat", "cat"], ["cat", "chat"], ["dog", "chien"]]);
+	assert.notEqual(c[0].id, c[1].id);
 });
