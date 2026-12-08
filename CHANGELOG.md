@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.21 (8 Dec 2026)
+
+- **Check my words: a spelling mistake alone is never Wrong.** When AI's fixed sentence is your own sentence with only the spelling changed (and perhaps a small word like "so" added), the result is Right, and it says only the spelling was off.
+
 ## 0.10.20 (8 Dec 2026)
 
 - **Check my words: a right use is Right, not Almost.** When AI's reason finds no mistake, the result is Right. Another form of the word used right ("he looks emaciated" for "emaciation") is Right.

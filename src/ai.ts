@@ -99,7 +99,7 @@ export class Ai {
 		const list = words.map((w) => `- ${w.word}${w.found ? ` (written as "${w.found}")` : ""}${w.meaning ? ": " + cut(w.meaning, 160) : ""}`).join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
 		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length);
-		const out = parseWordChecks(text, words.map((w) => w.word), words.map((w) => w.found ?? ""));
+		const out = parseWordChecks(text, words.map((w) => w.word), words.map((w) => w.found ?? ""), paragraph);
 		if (!out && text) this.lastError = "AI's answer could not be read. Try again, or pick another model.";
 		return out;
 	}
@@ -277,7 +277,7 @@ export function shortWhy(text: string, max = 220): string {
 }
 
 /** AI's answer for Check my words, made safe. Null when it cannot be read. */
-export function parseWordChecks(text: string, asked: string[], written: string[] = []): WordCheck[] | null {
+export function parseWordChecks(text: string, asked: string[], written: string[] = [], paragraph = ""): WordCheck[] | null {
 	const m = /\{[\s\S]*\}/.exec(text);
 	if (!m) return null;
 	let j: unknown;
@@ -300,16 +300,24 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 		// An example that does not use the word teaches nothing: drop it.
 		const example = str(x.example, 300);
 		const result = str(x.result, 10).toLowerCase();
-		const right = result ? result === "right" : x.right === true || x.right === "true";
+		const found = str(x.found, 80);
+		// Only a real spelling of this word: not "right", not another word.
+		const spelt = spelling.toLowerCase() === found.toLowerCase() || !usesWord(spelling, mine) ? "" : spelling;
+		let right = result ? result === "right" : x.right === true || x.right === "true";
+		let why = shortWhy(str(x.why, 600));
+		// The fix is their own sentence with only the spelling changed: the use was right.
+		if (!right && spelt && onlySpelling(paragraph, found, spelt, str(x.fix, 400))) {
+			right = true;
+			why = `You used it right. Only the spelling was off: ${spelt}.`;
+		}
 		const almost = !right && result === "almost";
 		out.push({
 			word: mine,
-			found: str(x.found, 80),
+			found,
 			right,
 			almost,
-			// Only a real spelling of this word: not "right", not another word.
-			spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() || !usesWord(spelling, mine) ? "" : spelling,
-			why: shortWhy(str(x.why, 600)),
+			spelling: spelt,
+			why,
 			// A fix without the word teaches nothing about it: the instead word says that part.
 			fix: right || !usesWord(str(x.fix, 400), mine) ? "" : str(x.fix, 400),
 			instead: right ? "" : str(x.instead, 40),
@@ -317,6 +325,46 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 		});
 	}
 	return out.length ? out : null;
+}
+
+/** True when `fix` is a sentence of `paragraph` with only `found` spelled as `spelling`. */
+export function onlySpelling(paragraph: string, found: string, spelling: string, fix: string): boolean {
+	const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+	const f = flat(fix);
+	if (!paragraph || !found || f.split(" ").length < 3) return false;
+	const esc = found.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const fixed = paragraph.replace(new RegExp(esc, "gi"), spelling);
+	const want = f.split(" ");
+	// Each sentence: the same words, give or take one or two small ones ("so", "and", "the").
+	return fixed.split(/[.!?\n]+/).some((sentence) => {
+		const have = flat(sentence).split(" ").filter(Boolean);
+		if (!have.includes(spelling.toLowerCase())) return false;
+		const extra = smallDiff(have, want);
+		return extra !== null && extra.length <= 2 && extra.every((w) => SMALL_WORDS.has(w));
+	});
+}
+
+const SMALL_WORDS = new Set("so and but then the a an to that which just".split(" "));
+
+/** The words added or taken away between a and b, when the rest is the same in order. Null when more differs. */
+function smallDiff(a: string[], b: string[]): string[] | null {
+	// Longest common run in order (both are one sentence: short).
+	const n = a.length;
+	const m = b.length;
+	const L: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+	for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+	const out: string[] = [];
+	let i = 0;
+	let j = 0;
+	while (i < n || j < m) {
+		if (i < n && j < m && a[i] === b[j]) {
+			i++;
+			j++;
+		} else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) out.push(b[j++]);
+		else out.push(a[i++]);
+		if (out.length > 4) return null;
+	}
+	return out;
 }
 
 const WORDS_SYSTEM =

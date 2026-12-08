@@ -640,3 +640,18 @@ test("a fix must use the word, and macerate counts for macerated", () => {
 	assert.equal(c?.instead, "soften");
 	assert.equal(c?.example, "Macerate the berries in sugar.");
 });
+
+test("a fix that only corrects the spelling makes the use right", () => {
+	const para = "Feed the boy.\nThat man looks tired, mascerate him in a bath for a quarter hour and then we will talk.";
+	const text = '{"words":[{"word":"macerated","found":"mascerate","result":"wrong","spelling":"macerate","why":"It needs a past tense.","fix":"That man looks tired, so macerate him in a bath for a quarter hour and then we will talk.","instead":"soak"}]}';
+	// Only "so" was added: still only the spelling.
+	assert.equal(parseWordChecks(text, ["macerated"], ["mascerate"], para)?.[0].right, true);
+	// A real change in the words: still wrong.
+	assert.equal(parseWordChecks(text.replace("in a bath", "in a hot spring"), ["macerated"], ["mascerate"], para)?.[0].right, false);
+	const only = text.replace("tired, so macerate", "tired, macerate");
+	const c = parseWordChecks(only, ["macerated"], ["mascerate"], para)?.[0];
+	assert.equal(c?.right, true);
+	assert.equal(c?.fix, "");
+	assert.equal(c?.instead, "");
+	assert.match(c?.why ?? "", /spelling/);
+});
