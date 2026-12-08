@@ -60,6 +60,23 @@ export function mergeSyncTexts(texts: string[]): Map<string, SyncEntry> {
 	return best;
 }
 
+/**
+ * When each topic was last graded Wrong in an app (its "again" time), the newest from every file. Every
+ * copy counts, not only the newest one: a later copy from this plugin, with no "again", must not hide it.
+ */
+export function againTimes(texts: string[]): Map<string, number> {
+	const out = new Map<string, number>();
+	for (const t of texts) {
+		const f = parseFile(t);
+		if (!f) continue;
+		for (const [id, e] of Object.entries(f.items)) {
+			const at = num((e?.data as { again?: unknown } | null | undefined)?.again);
+			if (at > (out.get(id) ?? 0)) out.set(id, at);
+		}
+	}
+	return out;
+}
+
 /** This plugin's own file, with some items put in or changed. Other items in it stay. */
 export function putInSyncFile(existing: string | null, device: string, put: Record<string, SyncEntry>, now: number): string {
 	const old = existing ? parseFile(existing) : null;

@@ -198,6 +198,8 @@ export interface PluginData {
 	checked: Record<string, { at: number; checks: WordCheck[] }>;
 	/** When it last said the saved checks take much room. */
 	checkedWarned: number;
+	/** When you last graded each topic here, on this computer. A Wrong in an app after that puts it first. */
+	wroteAt: Record<string, number>;
 }
 
 /** Fills in anything missing from saved data, so an older data.json still loads. */
@@ -240,6 +242,7 @@ export function mergeData(raw: unknown): PluginData {
 		known: d.known && typeof d.known === "object" ? d.known : {},
 		checked: d.checked && typeof d.checked === "object" ? d.checked : {},
 		checkedWarned: typeof d.checkedWarned === "number" ? d.checkedWarned : 0,
+		wroteAt: d.wroteAt && typeof d.wroteAt === "object" ? d.wroteAt : {},
 	};
 }
 

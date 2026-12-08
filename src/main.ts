@@ -3,11 +3,11 @@ import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
 import { appCardId, editCardBack, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
-import { mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
+import { againTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { hashId, plainText, plural, sectionUnder, splitHeadings } from "./text";
+import { hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
@@ -45,6 +45,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	private topicsTimer = 0;
 	/** Schedules of notes from the apps' topics files, by note path. */
 	private topicCards = new Map<string, AppCard>();
+	/** Topics graded Wrong in an app, with when: they go first in the next list. */
+	private topicAgain = new Map<string, number>();
 	/** Every word, card and quote from the Obsi apps, before Settings filters them. Empty when there are none. */
 	obsiAll: ObsiItem[] = [];
 	/** Where the Obsi apps keep their notes, like "Obsi". "" when no Obsi app writes to this vault. */
@@ -317,7 +319,9 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		// Topics graded in the apps: Obsi/*/Sync/topics-*.json. Per note, the newest wins.
 		this.topicCards.clear();
-		for (const [id, e] of mergeSyncTexts(await read(under(TOPICS_FILE)))) {
+		const topicTexts = await read(under(TOPICS_FILE));
+		this.topicAgain = againTimes(topicTexts);
+		for (const [id, e] of mergeSyncTexts(topicTexts)) {
 			const card = (e.data as { card?: AppCard | null } | null)?.card;
 			if (card && typeof card === "object") this.topicCards.set(id, card);
 		}
@@ -434,7 +438,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** New: a fresh list now, even when one is up. Words you just used wrong or almost right go first. */
 	async startSession(fresh = false) {
 		const open = this.views()[0];
-		const missed = fresh ? (open?.missedIds() ?? []) : [];
+		// Words you just used wrong, then topics you got wrong on the phone since you last wrote about them here.
+		const missed = [...(fresh ? (open?.missedIds() ?? []) : []), ...this.phoneMissed()];
 		if (!fresh && open?.running && this.settings.style === "simple") {
 			await this.openView();
 			return;
@@ -484,6 +489,14 @@ export default class SpacedWritingPlugin extends Plugin {
 		const v = await this.openView();
 		if (picks.length) v.start(picks.map((t) => this.turnFor(t, notes)));
 		else v.refresh();
+	}
+
+	/** Topics graded Wrong in an app after you last wrote about them here, the newest Wrong first. */
+	phoneMissed(): string[] {
+		return [...this.topicAgain]
+			.filter(([id, at]) => at > (this.data.wroteAt[id] ?? 0))
+			.sort((a, b) => b[1] - a[1])
+			.map(([id]) => id);
 	}
 
 	/** "Idea", "Picture", "Word", "Card", "Quote" or "Highlight". */
@@ -584,9 +597,11 @@ export default class SpacedWritingPlugin extends Plugin {
 		for (const f of topicFiles(this.app, this.settings)) {
 			const raw = await this.app.vault.cachedRead(f).catch(() => "");
 			for (const t of this.topicsOf(f)) {
-				const text = plainText(t.part ? sectionUnder(raw, t.part) : raw, 600);
+				const part = t.part ? sectionUnder(raw, t.part) : raw;
+				const text = plainText(part, 600);
+				const images = imageEmbeds(part);
 				const card = this.data.cards[t.id];
-				now[t.id] = { id: t.id, title: t.title, text, path: f.path, vault, card: card ? sharedCard(card, t.id) : null };
+				now[t.id] = { id: t.id, title: t.title, text, ...(images.length ? { images } : {}), path: f.path, vault, card: card ? sharedCard(card, t.id) : null };
 			}
 		}
 		const device = this.syncDevice();
@@ -1105,6 +1120,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const next = answer(card, this.sharedId(t), g, now);
 		next.recent = remember(card?.recent ?? [], kind);
 		this.data.cards[t.id] = next;
+		if (t.file) this.data.wroteAt[t.id] = now;
 		this.data.days = addDay(this.data.days, now);
 		if (this.settings.obsiSync === "both") {
 			const o = t.obsi;

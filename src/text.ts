@@ -142,6 +142,22 @@ export function splitHeadings(heads: { heading: string; level: number; line?: nu
 	return [];
 }
 
+/**
+ * The pictures a note shows, as written: "Heart.png" for ![[Heart.png|200]], the path for ![alt](path).
+ * Picture files only, each once, at most [max].
+ */
+export function imageEmbeds(md: string, max = 6): string[] {
+	const out: string[] = [];
+	const re = /!\[\[([^\]|#^]+)[^\]]*\]\]|!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)[^)]*\)/g;
+	for (const m of md.matchAll(re)) {
+		const target = (m[1] ?? m[2]?.replace(/^<|>$/g, "") ?? "").trim();
+		if (!/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target.replace(/[?#].*$/, "")) || out.includes(target)) continue;
+		out.push(target);
+		if (out.length >= max) break;
+	}
+	return out;
+}
+
 export function sectionUnder(text: string, name: string): string {
 	const lines = text.replace(/\r\n/g, "\n").split("\n");
 	const at = headingLine(lines, name);

@@ -1,5 +1,10 @@
 # What's new
 
+## 0.12.1 (8 Dec 2026)
+
+- **Wrong on the phone comes first here.** When you get a topic wrong in Review in an Obsi app, it goes to the top of your next writing list, until you write about it here again.
+- **Your pictures go to the phone.** A topic now tells the apps which pictures its note (or its heading's part) shows, so Review on the phone can show them.
+
 ## 0.12.0 (8 Dec 2026)
 
 - **No more flashcards on the desktop.** Cards and clozes no longer show in the side bar, and the New card form, its button, its ribbon icon and the Add a card command are gone. Review your cards in the Obsi apps on your phone. Your cards are not deleted. This plugin is now only for writing.

@@ -5,9 +5,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { answer, appRandom, counts, DAY, dayEnd, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
 import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
-import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
+import { againTimes, mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings } from "../src/text";
+import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
 import { addressProblem } from "../src/safety";
@@ -671,4 +671,22 @@ test("a note splits into one topic for each heading at the top level with two or
 	const note = "# Heart\nIntro.\n## Chambers\nFour chambers.\n### Left\nPumps out.\n## Valves\nFour valves.";
 	assert.equal(sectionUnder(note, "Chambers"), "Four chambers.\n### Left\nPumps out.");
 	assert.equal(sectionUnder(note, "Valves"), "Four valves.");
+});
+
+test("a Wrong on the phone counts from every topics file, not only the newest copy", () => {
+	const file = (items: Record<string, { at: number; data: unknown }>) => JSON.stringify({ v: 1, device: "x", at: 1, items, gone: {} });
+	const phone = file({ "Heart.md#Valves": { at: 100, data: { id: "Heart.md#Valves", again: 100 } } });
+	// The plugin wrote the same topic later, with no "again": it is the newest copy, but must not hide the Wrong.
+	const plugin = file({ "Heart.md#Valves": { at: 200, data: { id: "Heart.md#Valves" } }, "Heart.md#Chambers": { at: 50, data: {} } });
+	const older = file({ "Heart.md#Valves": { at: 40, data: { again: 40 } } });
+	const t = againTimes([plugin, phone, older, "not json"]);
+	assert.equal(t.get("Heart.md#Valves"), 100);
+	assert.equal(t.has("Heart.md#Chambers"), false);
+});
+
+test("a topic sends the names of its pictures to the phone", () => {
+	const md = "![[Heart.png|200]] text ![[Heart.png]] ![[Notes.pdf]] ![[Valve diagram.jpg#x]] ![a](img/flow.webp) ![b](<my pic.png>) ![c](https://x.com/a.svg?s=1) [[not.png]] ![[Pump.excalidraw]]";
+	assert.deepEqual(imageEmbeds(md), ["Heart.png", "Valve diagram.jpg", "img/flow.webp", "my pic.png", "https://x.com/a.svg?s=1"]);
+	assert.equal(imageEmbeds("![[1.png]] ![[2.png]] ![[3.png]] ![[4.png]] ![[5.png]] ![[6.png]] ![[7.png]]").length, 6);
+	assert.deepEqual(imageEmbeds("No pictures."), []);
 });
