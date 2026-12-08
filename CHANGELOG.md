@@ -1,5 +1,11 @@
 # What's new
 
+## 0.10.3 (7 Dec 2026)
+
+- **Check my words: almost right.** A word with the right idea but the wrong use (like "capitulate my point": capitulate takes no object) is now yellow, not red. It counts as Hard. The note gets a yellow highlight when coloring is on.
+- **Check my words explains more**: the exact mistake, your own sentence fixed, and a word that fits what you meant.
+- **Start a new list**: a new command and a button at the top of the side bar. It makes a fresh list now. Words you just used wrong or almost right go first.
+
 ## 0.10.2 (7 Dec 2026)
 
 - **Check my words: color them in my note** (off): after a check, each word gets a green highlight when it is right and a red one when it is wrong, in the Highlightr colors. A new check changes the color. Turn it on in **Settings → AI**.

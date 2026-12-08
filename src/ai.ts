@@ -97,7 +97,7 @@ export class Ai {
 		if (!this.usable()) return null;
 		const list = words.map((w) => `- ${w.word}${w.meaning ? ": " + cut(w.meaning, 160) : ""}`).join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
-		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 120 + 110 * words.length);
+		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length);
 		const out = parseWordChecks(text, words.map((w) => w.word));
 		if (!out && text) this.lastError = "AI's answer could not be read. Try again, or pick another model.";
 		return out;
@@ -240,9 +240,15 @@ export interface WordCheck {
 	/** As you wrote it. Empty when it is not in the paragraph. */
 	found: string;
 	right: boolean;
+	/** Close but not quite: the meaning fits, the way it is used does not. Never true with right. */
+	almost: boolean;
 	/** The right spelling, when you spelled it wrong. */
 	spelling: string;
 	why: string;
+	/** Your own sentence, fixed. Only when almost or wrong. */
+	fix: string;
+	/** A word that fits what you meant, when this one does not. */
+	instead: string;
 	/** A sentence that uses it the right way. */
 	example: string;
 }
@@ -268,19 +274,38 @@ export function parseWordChecks(text: string, asked: string[]): WordCheck[] | nu
 		const spelling = str(x.spelling, 80);
 		// An example that does not use the word teaches nothing: drop it.
 		const example = str(x.example, 300);
-		out.push({ word: mine, found: str(x.found, 80), right: x.right === true || x.right === "true", spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() ? "" : spelling, why: str(x.why, 240), example: usesWord(example, mine) ? example : "" });
+		const result = str(x.result, 10).toLowerCase();
+		const right = result ? result === "right" : x.right === true || x.right === "true";
+		const almost = !right && result === "almost";
+		out.push({
+			word: mine,
+			found: str(x.found, 80),
+			right,
+			almost,
+			spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() ? "" : spelling,
+			why: str(x.why, 400),
+			fix: right ? "" : str(x.fix, 400),
+			instead: right ? "" : str(x.instead, 40),
+			example: usesWord(example, mine) ? example : "",
+		});
 	}
 	return out.length ? out : null;
 }
 
 const WORDS_SYSTEM =
-	"You check how a learner used their vocabulary words in a paragraph they wrote. For each listed word, find where they used it. " +
-	"It may be misspelled or in another form (plural, past tense, -ly). Judge if it has the right meaning and fits the sentence. Ignore other mistakes. " +
-	"found: the word as they wrote it, or empty when it is not used. right: true or false. spelling: the right spelling when they misspelled it, else empty. " +
-	"why: under 20 words, plain English, what the word means and why it fits or not. " +
-	"example: one short new sentence that MUST contain the word itself, used with its real meaning. " +
-	"When they used it wrong, do not rewrite their sentence without the word: show a sentence where the word fits. " +
-	'Answer with JSON only: {"words":[{"word":"...","found":"...","right":true,"spelling":"","why":"...","example":"..."}]}';
+	"You check how a learner used their vocabulary words in a paragraph they wrote. Talk to the learner as you. For each listed word, find where they used it. " +
+	"It may be misspelled or in another form (plural, past tense, -ly). Ignore other mistakes in the paragraph. " +
+	"found: the word as they wrote it, or empty when it is not used. " +
+	'result: "right" when the meaning and the grammar both fit. "almost" when the meaning is close but the use is off: wrong grammar for this word ' +
+	"(an object after a verb that takes none, the wrong preposition), or a shade of meaning that is a little off. " +
+	'"wrong" when the meaning does not fit. A spelling mistake alone does not change the result. ' +
+	"spelling: the right spelling when they misspelled it, else empty. " +
+	"why: under 40 words, plain English. Say what the word means and how it is used. For almost or wrong, name the exact mistake, " +
+	"for example: Capitulate takes no object. You capitulate, or capitulate to someone. You do not capitulate a point. " +
+	"fix: for almost or wrong, their own sentence fixed, keeping the word if it can be used right there; else empty. " +
+	"instead: for almost or wrong, one word that fits what they meant, if there is one; else empty. " +
+	"example: one short new sentence that MUST contain the word itself, used right in meaning and grammar. Never repeat their mistake. " +
+	'Answer with JSON only: {"words":[{"word":"...","found":"...","result":"right","spelling":"","why":"...","fix":"","instead":"","example":"..."}]}';
 
 export interface ServiceModel {
 	id: string;

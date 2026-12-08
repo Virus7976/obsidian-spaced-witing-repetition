@@ -35,20 +35,20 @@ export function paragraphDone(editor: Editor): string {
 	return lines.join("\n").trim();
 }
 
-/** Highlightr's red and green, so the marks look like the ones you make with it. */
-export const MARK_COLOR = { right: "#BBFABBA6", wrong: "#FF5582A6" } as const;
+/** Highlightr's green, yellow and red, so the marks look like the ones you make with it. */
+export const MARK_COLOR = { right: "#BBFABBA6", almost: "#FFF3A3A6", wrong: "#FF5582A6" } as const;
 
 /**
- * The paragraph with each checked word in a green (right) or red (wrong) <mark>. A word that has a mark from
+ * The paragraph with each checked word in a green (right), yellow (almost) or red (wrong) <mark>. A word that has a mark from
  * an earlier check gets the new color. Only the first place each word is; a word not found is left.
  */
-export function colorWords(text: string, marks: { found: string; right: boolean }[]): string {
+export function colorWords(text: string, marks: { found: string; color: keyof typeof MARK_COLOR }[]): string {
 	let out = text;
 	for (const m of marks) {
 		const w = m.found.trim();
 		if (!w) continue;
 		const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		const tag = (s: string) => `<mark style="background: ${m.right ? MARK_COLOR.right : MARK_COLOR.wrong};">${s}</mark>`;
+		const tag = (s: string) => `<mark style="background: ${MARK_COLOR[m.color]};">${s}</mark>`;
 		const old = new RegExp(`<mark style="background: #[0-9A-Fa-f]{6,8};">(${esc})</mark>`, "i");
 		if (old.test(out)) {
 			out = out.replace(old, (_, s: string) => tag(s));

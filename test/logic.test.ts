@@ -465,8 +465,8 @@ test("check my words: saved words are found in a paragraph, spelled wrong or in 
 test("check my words: AI's answer is read safely, only for the words asked", () => {
 	const text = 'Sure! {"words":[{"word":"Posterity","found":"posterety","right":false,"spelling":"posterity","why":"Posterity means future generations.","example":"We saved the letters for posterity."},{"word":"hack","found":"x","right":true},{"word":"hedge","found":"hedge","right":"true","spelling":"hedge","why":"Fits.","example":"Hedge your bets."}]}';
 	assert.deepEqual(parseWordChecks(text, ["posterity", "hedge"]), [
-		{ word: "posterity", found: "posterety", right: false, spelling: "posterity", why: "Posterity means future generations.", example: "We saved the letters for posterity." },
-		{ word: "hedge", found: "hedge", right: true, spelling: "", why: "Fits.", example: "Hedge your bets." },
+		{ word: "posterity", found: "posterety", right: false, spelling: "posterity", why: "Posterity means future generations.", almost: false, fix: "", instead: "", example: "We saved the letters for posterity." },
+		{ word: "hedge", found: "hedge", right: true, almost: false, spelling: "", why: "Fits.", fix: "", instead: "", example: "Hedge your bets." },
 	]);
 	assert.equal(parseWordChecks("no json", ["a"]), null);
 	assert.equal(parseWordChecks('{"words":[]}', ["a"]), null);
@@ -575,10 +575,20 @@ test("check my words: an example must use the word", () => {
 test("check my words: color the words in the note", () => {
 	const g = '<mark style="background: #BBFABBA6;">';
 	const r = '<mark style="background: #FF5582A6;">';
-	assert.equal(colorWords("I refuse to capitulate now.", [{ found: "capitulate", right: true }]), `I refuse to ${g}capitulate</mark> now.`);
+	assert.equal(colorWords("I refuse to capitulate now.", [{ found: "capitulate", color: "right" }]), `I refuse to ${g}capitulate</mark> now.`);
 	// Checked again: the color changes, no second mark.
-	assert.equal(colorWords(`I refuse to ${g}capitulate</mark> now.`, [{ found: "capitulate", right: false }]), `I refuse to ${r}capitulate</mark> now.`);
+	assert.equal(colorWords(`I refuse to ${g}capitulate</mark> now.`, [{ found: "capitulate", color: "wrong" }]), `I refuse to ${r}capitulate</mark> now.`);
 	// Not inside a link or a longer word.
-	assert.equal(colorWords("See [[capitulate]] and capitulated.", [{ found: "capitulate", right: true }]), "See [[capitulate]] and capitulated.");
+	assert.equal(colorWords("See [[capitulate]] and capitulated.", [{ found: "capitulate", color: "right" }]), "See [[capitulate]] and capitulated.");
 	assert.deepEqual(suggestFor("arithmetic", suggestIndex([{ word: "arithmetical", meaning: "Of or pertaining to arithmetic" }])), []);
+});
+
+test("check my words: almost right", () => {
+	const text = '{"words":[{"word":"capitulate","found":"capitulate","result":"almost","why":"Capitulate takes no object.","fix":"I refuse to capitulate.","instead":"concede","example":"The city capitulated after a long siege."}]}';
+	const c = parseWordChecks(text, ["capitulate"])?.[0];
+	assert.equal(c?.right, false);
+	assert.equal(c?.almost, true);
+	assert.equal(c?.fix, "I refuse to capitulate.");
+	assert.equal(c?.instead, "concede");
+	assert.equal(colorWords("I refuse to capitulate.", [{ found: "capitulate", color: "almost" }]), 'I refuse to <mark style="background: #FFF3A3A6;">capitulate</mark>.');
 });

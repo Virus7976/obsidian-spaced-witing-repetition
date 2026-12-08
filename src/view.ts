@@ -23,6 +23,8 @@ export const KIND_ORDER = ["Idea", "Picture", "Word", "Card", "Cloze", "Quote", 
 /** Two answers only. Wrong is FSRS "Again", right is "Good". Key 1 is wrong, key 2 is right. */
 const WRONG: Grade = 1;
 const RIGHT: Grade = 3;
+/** Almost right: you practised it, but it was hard. */
+const HARD: Grade = 2;
 const gradeName = (g: Grade) => (g >= RIGHT ? "Right" : "Wrong");
 
 /** Something to write about: a topic note, or a word, card or quote from the Obsi apps. */
@@ -366,6 +368,7 @@ export class SessionView extends ItemView {
 			return b;
 		};
 		if (start) btn("play", "Start writing", () => void this.plugin.startSession());
+		else btn("list-restart", "Start a new list", () => void this.plugin.startSession(true));
 		btn("square-plus", "New card", () => (this.newKind ? this.closeNew(false) : this.newCard("card")), !!this.newKind);
 		btn("file-plus", "Add a note or folder to write about", () => this.plugin.openAdd());
 		btn("book-a", "My words", () => new WordsModal(this.plugin).open());
@@ -855,6 +858,11 @@ export class SessionView extends ItemView {
 	}
 
 	/** The words and cards in the list that are not answered yet, for Check my words. */
+	/** The words Check my words found used wrong or almost right: they go first in a new list. */
+	missedIds(): string[] {
+		return this.items.filter((i) => i.usage?.found && !i.usage.right).map((i) => i.topic.id);
+	}
+
 	listItems(): ObsiItem[] {
 		return this.items.filter((i) => !i.grade && i.topic.obsi).map((i) => i.topic.obsi as ObsiItem);
 	}
@@ -863,13 +871,18 @@ export class SessionView extends ItemView {
 	 * Check my words: AI's answer goes under each word's row. With `markWrong`, a word used wrong is graded
 	 * Wrong, as if you pressed Wrong. Gives the words that were marked.
 	 */
-	showUsage(checks: { id: string; check: WordCheck }[], markWrong: boolean, markRight: boolean): { right: string[]; wrong: string[] } {
-		const marked = { right: [] as string[], wrong: [] as string[] };
+	showUsage(checks: { id: string; check: WordCheck }[], markWrong: boolean, markRight: boolean): { right: string[]; almost: string[]; wrong: string[] } {
+		const marked = { right: [] as string[], almost: [] as string[], wrong: [] as string[] };
 		for (const { id, check } of checks) {
 			const it = this.items.find((i) => i.topic.id === id);
 			if (!it) continue;
 			it.usage = check;
-			if (markWrong && check.found && !check.right) {
+			if (markRight && check.found && check.almost && !it.grade) {
+				// Close: it counts as practice, but as hard.
+				it.open = true;
+				this.grade(it, HARD);
+				marked.almost.push(check.word);
+			} else if (markWrong && check.found && !check.right && !check.almost) {
 				// Used wrong again: it counts again, even when it was answered a moment ago.
 				if (it.grade) Object.assign(it, { grade: null, days: 0 });
 				it.open = true;
@@ -892,10 +905,11 @@ export class SessionView extends ItemView {
 		const c = it.usage;
 		if (!c) return;
 		const box = row.createDiv({ cls: "sw-usage" });
-		box.toggleClass("is-wrong", !!c.found && !c.right);
+		box.toggleClass("is-wrong", !!c.found && !c.right && !c.almost);
+		box.toggleClass("is-almost", !!c.found && c.almost);
 		const head = box.createDiv({ cls: "sw-usage-head" });
-		setIcon(head.createSpan({ cls: "sw-usage-icon" }), !c.found ? "minus" : c.right ? "check" : "x");
-		head.createSpan({ text: !c.found ? "Not used in that paragraph" : c.right ? "Used right" : "Used wrong" });
+		setIcon(head.createSpan({ cls: "sw-usage-icon" }), !c.found ? "minus" : c.right ? "check" : c.almost ? "circle-alert" : "x");
+		head.createSpan({ text: !c.found ? "Not used in that paragraph" : c.right ? "Used right" : c.almost ? "Almost right" : "Used wrong" });
 		const hide = head.createEl("button", { cls: "clickable-icon sw-usage-close", attr: { type: "button", "aria-label": "Hide this" } });
 		setIcon(hide, "x");
 		hide.addEventListener("click", (e) => {
@@ -906,6 +920,13 @@ export class SessionView extends ItemView {
 		if (c.found && c.found.toLowerCase() !== c.word.toLowerCase()) box.createDiv({ cls: "sw-usage-muted", text: `You wrote "${c.found}"` });
 		if (c.spelling) box.createDiv({ text: `Spelling: ${c.spelling}` });
 		if (c.why) box.createDiv({ text: c.why });
+		const line = (label: string, text: string) => {
+			const d = box.createDiv();
+			d.createSpan({ cls: "sw-usage-muted", text: label });
+			d.appendText(text);
+		};
+		if (c.fix) line("Your sentence, fixed: ", c.fix);
+		if (c.instead && c.instead.toLowerCase() !== c.word.toLowerCase()) line("Or use: ", c.instead);
 		// AI gave no good example: use the one from the dictionary, if there is one.
 		const example = c.example || this.plugin.data.dict[c.word.toLowerCase()]?.example || "";
 		if (example) {

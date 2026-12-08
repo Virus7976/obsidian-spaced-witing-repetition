@@ -54,6 +54,7 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
 | Add a card | Opens the New card form at the top of the side bar: a card (front and back) or a quote. **Ctrl+Enter** adds, **Esc** goes back to your note. Also the New card button in the side bar, the ribbon icon, and **Add as a card** when you right-click selected text. |
 | Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
+| Start a new list | A fresh list in the side bar now, even when one is up. Words that Check my words found used wrong or almost right go first, then what is due, then new ones. Also the list button at the top of the side bar. |
 | Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. |
 
 Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check, **Alt+N** to add a card and **Alt+D** to add a word. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
@@ -100,7 +101,7 @@ Right-click a card, cloze, quote or word in the side bar to **Delete** it.
 
 ### Check my words
 
-With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. Each saved word you used, even spelled wrong, opens under its row in the side bar: right or wrong, why, and a sentence that uses it the right way. **Check my words: mark right ones** (on) grades a word used right as Right. Turn on **Check my words: mark wrong ones** to grade those Wrong by themselves. Turn on **Check my words by itself** to check each paragraph when you finish it (a blank line under it). Turn on **Check my words: color them in my note** to give each checked word a green (right) or red (wrong) highlight in the note, in the Highlightr colors.
+With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. Each saved word you used, even spelled wrong, opens under its row in the side bar: right, almost right or wrong, why, your sentence fixed, a word to use instead, and a sentence that uses it the right way. Almost right counts as Hard. **Check my words: mark right ones** (on) grades a word used right as Right. Turn on **Check my words: mark wrong ones** to grade those Wrong by themselves. Turn on **Check my words by itself** to check each paragraph when you finish it (a blank line under it). Turn on **Check my words: color them in my note** to give each checked word a green (right) or red (wrong) highlight in the note, in the Highlightr colors.
 
 ### Words
 

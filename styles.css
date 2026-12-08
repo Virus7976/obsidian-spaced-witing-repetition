@@ -173,9 +173,11 @@ button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padd
 /* Check my words, under a word's row */
 .sw-usage { display: flex; flex-direction: column; gap: var(--size-2-2); margin: var(--size-2-2) 0 var(--size-4-2) var(--size-4-4); padding-inline-start: var(--size-4-3); border-inline-start: 2px solid var(--color-green); font-size: var(--font-ui-small); }
 .sw-usage.is-wrong { border-inline-start-color: var(--color-red); }
+.sw-usage.is-almost { border-inline-start-color: var(--color-yellow); }
 .sw-usage-head { display: flex; align-items: center; gap: var(--size-2-3); font-weight: var(--font-semibold); }
 .sw-usage-icon { display: flex; color: var(--color-green); }
 .sw-usage.is-wrong .sw-usage-icon { color: var(--color-red); }
+.sw-usage.is-almost .sw-usage-icon { color: var(--color-yellow); }
 .sw-usage-muted { color: var(--text-muted); font-weight: normal; }
 button.sw-usage-close { margin-inline-start: auto; padding: 2px; height: auto; }
 

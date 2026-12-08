@@ -81,6 +81,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({ id: "add-card", name: "Add a card", callback: () => this.openAddCard() });
 		this.addCommand({ id: "add-word", name: "Add a word", callback: () => new WordPrompt(this).open() });
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
+		this.addCommand({ id: "new-list", name: "Start a new list", callback: () => void this.startSession(true) });
 		this.addCommand({ id: "check-words", name: "Check my words with AI", editorCallback: (editor) => void this.checkWords(editor) });
 		this.addCommand({ id: "open-words", name: "Open my words", callback: () => new WordsModal(this).open() });
 		// While you write: your saved words that could go where the word you typed is. Tab puts one in.
@@ -415,19 +416,28 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/** Starts today's list. When a list is up, it puts the next question into your note instead. */
-	async startSession() {
+	/** New: a fresh list now, even when one is up. Words you just used wrong or almost right go first. */
+	async startSession(fresh = false) {
 		const open = this.views()[0];
-		if (open?.running && this.settings.style === "simple") {
+		const missed = fresh ? (open?.missedIds() ?? []) : [];
+		if (!fresh && open?.running && this.settings.style === "simple") {
 			await this.openView();
 			return;
 		}
-		if (open?.running) {
+		if (!fresh && open?.running) {
 			if (!(await open.writeNext())) new Notice("Every question is in your note. Check them in the side bar.");
 			return;
 		}
 		const notes = this.noteTopics();
 		const obsi = this.obsiTopics();
 		const seed = Math.floor(Date.now() / DAY);
+		// The words you just missed, first. Then the list as always, without them again.
+		const firstOf = (picks: Topic[]): Topic[] => {
+			if (!missed.length) return picks;
+			const all = new Map([...notes, ...this.allObsiTopics()].map((t) => [t.id, t]));
+			const head = missed.map((id) => all.get(id)).filter((t): t is Topic => !!t);
+			return [...head, ...picks.filter((t) => !missed.includes(t.id))];
+		};
 		// Due today counts as due now: no waiting minutes or hours for a card to come back.
 		const now = dayEnd(Date.now());
 		// One kind only, from the filter menu: every one of that kind that is due or new, with no size limit.
@@ -440,7 +450,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			if (!order.length) order = orderAll(this.queue(all), now, seed, true);
 			const picks = order.map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
 			const v = await this.openView();
-			v.start(picks.map((t) => this.turnFor(t, notes)));
+			v.start(firstOf(picks).map((t) => this.turnFor(t, notes)));
 			return;
 		}
 		const pick = (list: Topic[], n: number) => {
@@ -453,7 +463,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			const byId = new Map(all.map((t) => [t.id, t]));
 			return orderAll(this.queue(all), now, seed, this.settings.show === "all").map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
 		};
-		const picks = this.settings.show === "few" ? [...pick(notes, this.settings.sessionSize), ...pick(obsi, this.settings.obsiPerSession)] : everything();
+		const picks = firstOf(this.settings.show === "few" ? [...pick(notes, this.settings.sessionSize), ...pick(obsi, this.settings.obsiPerSession)] : everything());
 		if (!notes.length && !obsi.length) new Notice(`No topics yet. Add the tag #${this.tagName()} to a note.`);
 		else if (!picks.length) new Notice(`Nothing to write now.${this.nextDueLabel() ? " Next topic: " + this.nextDueLabel() + "." : ""}`);
 		const v = await this.openView();
@@ -654,8 +664,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/** Check my words: color each checked word in the note, green when right, red when wrong. */
-	private colorInNote(editor: Editor, text: string, checks: { found: string; right: boolean }[]) {
-		const colored = colorWords(text, checks.filter((c) => c.found));
+	private colorInNote(editor: Editor, text: string, checks: { found: string; right: boolean; almost: boolean }[]) {
+		const colored = colorWords(text, checks.filter((c) => c.found).map((c) => ({ found: c.found, color: c.right ? "right" : c.almost ? "almost" : "wrong" })));
 		if (colored === text) return;
 		// You may have written more while AI answered: find the paragraph where it is now.
 		const at = editor.getValue().indexOf(text);
@@ -728,11 +738,19 @@ export default class SpacedWritingPlugin extends Plugin {
 			await this.app.workspace.revealLeaf(v.leaf);
 			if (back) this.app.workspace.setActiveLeaf(back, { focus: true });
 		}
-		const wrong = used.filter((c) => !c.right).length;
-		const marks = [marked.right.length ? `Marked right: ${marked.right.join(", ")}.` : "", marked.wrong.length ? `Marked wrong: ${marked.wrong.join(", ")}.` : ""].filter(Boolean).join(" ");
-		// By itself: a notice only when a word is used wrong.
-		if (quiet && !wrong) return;
-		new Notice(!used.length ? "None of your words are used in that paragraph." : `${wrong ? `${wrong} of ${used.length} used wrong` : `All ${used.length} used right`}. See the side bar.${marks ? " " + marks : ""}`);
+		const wrong = used.filter((c) => !c.right && !c.almost).length;
+		const almost = used.filter((c) => c.almost).length;
+		const marks = [
+			marked.right.length ? `Marked right: ${marked.right.join(", ")}.` : "",
+			marked.almost.length ? `Marked hard: ${marked.almost.join(", ")}.` : "",
+			marked.wrong.length ? `Marked wrong: ${marked.wrong.join(", ")}.` : "",
+		]
+			.filter(Boolean)
+			.join(" ");
+		// By itself: a notice only when a word is not used right.
+		if (quiet && !wrong && !almost) return;
+		const said = [wrong ? `${wrong} used wrong` : "", almost ? `${almost} almost right` : ""].filter(Boolean).join(", ");
+		new Notice(!used.length ? "None of your words are used in that paragraph." : `${said ? `${said}, of ${used.length}` : `All ${used.length} used right`}. See the side bar.${marks ? " " + marks : ""}`);
 	}
 
 	/** Plain meanings of the words that meanings point to ("didactic" for "In a didactic manner."). */
