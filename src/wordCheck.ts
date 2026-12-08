@@ -1,5 +1,17 @@
 // Check my words: the paragraph you are writing in. AI's answers show under each word in the side bar.
 import type { Editor } from "obsidian";
+import { hashId } from "./text";
+
+/** A paragraph's key for its saved check: the same after the colors go in, or a space changes. */
+export function checkKey(text: string): string {
+	const plain = text
+		.replace(/<\/?mark[^>]*>/g, "")
+		.replace(/==(\u{1F7E2}|\u{1F7E1}|\u{1F534})?/gu, "")
+		.replace(/\s+/g, " ")
+		.trim()
+		.toLowerCase();
+	return plain ? hashId(plain) : "";
+}
 
 /** The paragraph at the cursor: the lines around it, up to a blank line or a heading. Or what you picked. */
 export function paragraphAt(editor: Editor): string {

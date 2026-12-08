@@ -63,6 +63,8 @@ interface Item extends Turn {
 
 export class SessionView extends ItemView {
 	private items: Item[] = [];
+	/** A paragraph checked before, shown on its own page. Null: the list. */
+	private saved: { items: Item[]; at: number; onLeave: () => void } | null = null;
 	private headEl!: HTMLElement;
 	private bodyEl!: HTMLElement;
 	/** The "New card" form at the top: which kind is open (null: closed), what is typed, and the last result. */
@@ -351,6 +353,7 @@ export class SessionView extends ItemView {
 	}
 
 	private drawRest() {
+		if (this.saved) return this.drawSaved(this.saved);
 		if (!this.items.length) return this.drawIdle();
 		const left = this.items.filter((i) => !i.grade).length;
 		const top = this.drawTop(false);
@@ -554,7 +557,7 @@ export class SessionView extends ItemView {
 					return;
 				}
 				// Answered already, with an AI result: show the result, and keep the answer.
-				if (it.grade && it.usage) {
+				if ((it.grade || this.saved?.items.includes(it)) && it.usage) {
 					it.peek = true;
 					this.draw();
 					return;
@@ -949,6 +952,47 @@ export class SessionView extends ItemView {
 		this.draw();
 		this.bodyEl.querySelector(".sw-usage")?.closest(".sw-thing")?.scrollIntoView({ block: "nearest" });
 		return marked;
+	}
+
+	/**
+	 * A paragraph checked before: its results on a page of their own, open. The list you work on is kept
+	 * as it is; Back goes to it.
+	 */
+	showSaved(turns: Turn[], checks: { id: string; check: WordCheck }[], at: number, onLeave: () => void) {
+		const by = new Map(checks.map((c) => [c.id, c.check]));
+		const items: Item[] = turns.map((t) => {
+			const c = by.get(t.topic.id);
+			return { ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0, usage: c, peek: !!c?.found };
+		});
+		const used = (i: Item) => (i.usage?.found ? 0 : 1);
+		items.sort((a, b) => used(a) - used(b));
+		this.saved = { items, at, onLeave };
+		this.draw();
+		this.bodyEl.scrollTop = 0;
+	}
+
+	/** Back to the list from a saved paragraph. */
+	leaveSaved() {
+		if (!this.saved) return;
+		this.saved.onLeave();
+		this.saved = null;
+		this.draw();
+	}
+
+	private drawSaved(s: NonNullable<SessionView["saved"]>) {
+		const bar = this.headEl.createDiv({ cls: "nav-header" }).createDiv({ cls: "nav-buttons-container" });
+		const back = bar.createDiv({ cls: "clickable-icon nav-action-button", attr: { "aria-label": "Back to my list", role: "button", tabindex: "0" } });
+		setIcon(back, "arrow-left");
+		back.addEventListener("click", () => this.leaveSaved());
+		back.addEventListener("keydown", (e) => {
+			if (e.key !== "Enter" && e.key !== " ") return;
+			e.preventDefault();
+			this.leaveSaved();
+		});
+		const days = Math.floor((Date.now() - s.at) / DAY);
+		this.bodyEl.createDiv({ cls: "sw-muted sw-saved-title", text: `This paragraph, checked ${days < 1 ? "today" : days < 2 ? "yesterday" : days + " days ago"}` });
+		const list = this.bodyEl.createDiv({ cls: "sw-list" });
+		for (const it of s.items) this.drawThing(list, it);
 	}
 
 	/** What AI said about how you used the word, under its row. */

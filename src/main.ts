@@ -13,12 +13,18 @@ import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./key
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, appendCloze, appendQuote, findAdded, firstMeaning, hideAsCloze, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
-import { colorWords, paragraphAt, paragraphDone } from "./wordCheck";
+import { checkKey, colorWords, paragraphAt, paragraphDone } from "./wordCheck";
+import { EditorView } from "@codemirror/view";
+import type { WordCheck } from "./ai";
 import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
 import { suggestExtension } from "./suggest";
 import { WordsModal } from "./wordsModal";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
 import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
+
+/** Saved Check my words results: the newest paragraphs kept, and when a notice says they take much room. */
+const MAX_CHECKS = 2000;
+const CHECKS_WARN_BYTES = 1024 * 1024;
 
 export default class SpacedWritingPlugin extends Plugin {
 	data!: PluginData;
@@ -28,6 +34,9 @@ export default class SpacedWritingPlugin extends Plugin {
 	private settingTab!: SpacedWritingSettingTab;
 	private obsiTimer = 0;
 	private autoTimer = 0;
+	private savedTimer = 0;
+	/** The paragraph whose saved check the side bar shows now. */
+	private shownCheck = "";
 	private unloaded = false;
 	/** Paragraphs Check my words looked at by itself, so none is sent twice. */
 	private autoDone = new Set<string>();
@@ -97,10 +106,18 @@ export default class SpacedWritingPlugin extends Plugin {
 					const path = info.file?.path ?? "";
 					if (path === this.cardsPath() || (this.obsiFolder && path.startsWith(this.obsiFolder + "/"))) return;
 					const text = paragraphDone(editor);
-					if (!text || this.autoDone.has(text)) return;
+					if (!text || this.autoDone.has(text) || this.data.checked[checkKey(text)]) return;
 					this.autoDone.add(text);
 					void this.checkText(text, true, editor);
 				}, 1500);
+			}),
+		);
+		// Go back to a paragraph you checked: its results show in the side bar again, with no new AI call.
+		this.registerEditorExtension(
+			EditorView.updateListener.of((u) => {
+				if (!u.selectionSet && !u.focusChanged) return;
+				window.clearTimeout(this.savedTimer);
+				this.savedTimer = window.setTimeout(() => void this.showSavedAt(), 400);
 			}),
 		);
 		// In any note, in Cards.md too, and with Vim: what you picked becomes {{c1::…}}, the next number in the line.
@@ -234,6 +251,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	private async ready() {
 		await this.loadObsi();
 		this.syncTopicsSoon();
+		this.warnChecksSize();
 		const fresh = !this.data.welcomed;
 		if (fresh) new WelcomeModal(this).open();
 		this.whatsNewAfterUpdate(fresh);
@@ -718,6 +736,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			if (!quiet) new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);
 			return;
 		}
+		this.saveCheck(text, checks);
 		// Each word shows its answer under its row in the side bar. A word not in the list joins it.
 		if (editor && this.settings.ai.colorWords) this.colorInNote(editor, text, checks);
 		const back = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? null;
@@ -728,6 +747,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (quiet && !used.length) return;
 		const v = quiet ? (this.views()[0] ?? null) : await this.openView();
 		if (!v) return;
+		v.leaveSaved();
 		if (v.hasList) v.addTurns(turns);
 		else v.start(turns);
 		const marked = v.showUsage(
@@ -752,6 +772,66 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (quiet && !wrong && !almost) return;
 		const said = [wrong ? `${wrong} used wrong` : "", almost ? `${almost} almost right` : ""].filter(Boolean).join(", ");
 		new Notice(!used.length ? "None of your words are used in that paragraph." : `${said ? `${said}, of ${used.length}` : `All ${used.length} used right`}. See the side bar.${marks ? " " + marks : ""}`);
+	}
+
+	/** Keeps a paragraph's results, so going back to it shows them again. The newest ones are kept. */
+	private saveCheck(text: string, checks: WordCheck[]) {
+		const key = checkKey(text);
+		if (!key) return;
+		this.data.checked[key] = { at: Date.now(), checks };
+		const keys = Object.keys(this.data.checked);
+		if (keys.length > MAX_CHECKS) {
+			keys.sort((a, b) => this.data.checked[a].at - this.data.checked[b].at);
+			for (const k of keys.slice(0, keys.length - MAX_CHECKS)) delete this.data.checked[k];
+		}
+		this.shownCheck = key;
+		this.saveSoon();
+	}
+
+	/** The cursor is in a paragraph checked before: its results show in the side bar. Nothing is graded again. */
+	private showSavedAt() {
+		const editor = this.app.workspace.activeEditor?.editor;
+		if (!editor || editor.somethingSelected()) return;
+		const key = checkKey(paragraphAt(editor));
+		if (!key || key === this.shownCheck) return;
+		const saved = this.data.checked[key];
+		const v = this.views()[0];
+		if (!v) return;
+		// A paragraph not checked yet: back to your list.
+		if (!saved) return v.leaveSaved();
+		const byWord = new Map(this.checkableWords().map((o) => [o.word, o]));
+		const found = saved.checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
+		if (!found.length) return;
+		this.shownCheck = key;
+		const notes = this.noteTopics();
+		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
+		// On a page of its own: the list you work on stays as it is, one click away.
+		v.showSaved(turns, saved.checks.map((c) => ({ id: byWord.get(c.word)?.id ?? "", check: c })), saved.at, () => (this.shownCheck = ""));
+	}
+
+	/** "120 paragraphs, about 95 KB." for Settings. */
+	checksSize(): string {
+		const n = Object.keys(this.data.checked).length;
+		const kb = Math.max(1, Math.round(JSON.stringify(this.data.checked).length / 1024));
+		return `${plural(n, "paragraph")}, about ${kb >= 1024 ? (kb / 1024).toFixed(1) + " MB" : kb + " KB"}.`;
+	}
+
+	clearChecks() {
+		this.data.checked = {};
+		this.shownCheck = "";
+		this.saveSoon();
+		for (const v of this.views()) v.leaveSaved();
+		this.settingTab.update();
+		new Notice("Saved word checks deleted.");
+	}
+
+	/** Now and then (once a week at most): a notice when the saved checks take much room. */
+	private warnChecksSize() {
+		if (JSON.stringify(this.data.checked).length < CHECKS_WARN_BYTES) return;
+		if (Date.now() - this.data.checkedWarned < 7 * DAY) return;
+		this.data.checkedWarned = Date.now();
+		this.saveSoon();
+		new Notice(`Saved word checks: ${this.checksSize()} Delete them in Settings → Spaced Writing → AI check.`, 12000);
 	}
 
 	/** Plain meanings of the words that meanings point to ("didactic" for "In a didactic manner."). */

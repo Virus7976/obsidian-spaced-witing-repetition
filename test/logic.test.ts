@@ -1,4 +1,4 @@
-import { colorWords } from "../src/wordCheck";
+import { checkKey, colorWords } from "../src/wordCheck";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -604,4 +604,12 @@ test("check my words: why is short, and spelling is only a real spelling", () =>
 	const out = parseWordChecks(text, ["didactically", "atrium"]);
 	assert.equal(out?.[0].spelling, "");
 	assert.equal(out?.[1].spelling, "atrium");
+});
+
+test("a paragraph keeps its saved check after the colors go in", () => {
+	const plain = "She fills the atrium of your mind.";
+	assert.equal(checkKey("She fills the ==🟡atrium== of  your mind."), checkKey(plain));
+	assert.equal(checkKey('She fills the <mark style="background: #FF5582A6;">atrium</mark> of your mind.'), checkKey(plain));
+	assert.notEqual(checkKey("She fills the atrium of your heart."), checkKey(plain));
+	assert.equal(checkKey("   "), "");
 });

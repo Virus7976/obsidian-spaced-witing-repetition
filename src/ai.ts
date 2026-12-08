@@ -321,6 +321,7 @@ const WORDS_SYSTEM =
 	"The meaning after each word is the one they are learning, but a word can have more than one meaning. " +
 	"When they used another real meaning of the word the right way, the result is right: say in why that it is another meaning, and give the one they are learning. " +
 	"Check facts before you call a use wrong. " +
+	"A figure of speech (a metaphor: the atrium of your mind) is right when it keeps the real meaning of the word; it is almost or wrong only when that meaning does not fit. Never mark a use down only for being figurative. " +
 	"Judge the form they wrote, in their sentence. Another form of the word that fits the sentence is right: never ask for the listed form when the sentence needs the form they used. " +
 	"found: the word as they wrote it, or empty when it is not used. " +
 	'result: "right" when the meaning and the grammar both fit. "almost" when the meaning is close but the use is off: wrong grammar for this word ' +

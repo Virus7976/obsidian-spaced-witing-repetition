@@ -56,6 +56,7 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
 | Start a new list | A fresh list in the side bar now, even when one is up. Words that Check my words found used wrong or almost right go first, then what is due, then new ones. Also the list button at the top of the side bar. |
 | Open all answered (button) | The double arrow at the top of the side bar opens every word you answered, to show its AI result. Click it again to close them all. |
+| Go back to a checked paragraph | Put the cursor in a paragraph you checked with Check my words. Its results show in the side bar again, with no new AI call, on a page of their own. The back arrow goes to your list. Settings → AI check → Delete saved word checks deletes them. |
 | Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. |
 
 Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check, **Alt+N** to add a card and **Alt+D** to add a word. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.

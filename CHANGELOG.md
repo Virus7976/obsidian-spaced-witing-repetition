@@ -1,5 +1,12 @@
 # What's new
 
+## 0.10.16 (8 Dec 2026)
+
+- **Go back to a paragraph you checked**, and its Check my words results show in the side bar again. There is no new AI call. They show on a page of their own, so the list you work on stays as it is. Click the back arrow, or go to a paragraph you did not check, to see your list again.
+- A paragraph checked before is not sent to AI again by itself. Check my words (the command) still asks AI again.
+- **Delete saved word checks** in Settings → Spaced Writing → AI check. The results are small: about 1 KB a paragraph. The newest 2000 paragraphs are kept. If they ever use more than 1 MB, a notice tells you, once a week at most.
+- **Check my words** accepts a figure of speech, like "the atrium of your mind", when it keeps the real meaning of the word.
+
 ## 0.10.15 (8 Dec 2026)
 
 - **Fixed:** opening or closing a word in the side bar no longer jumps the list back to the top. You stay where you were, with the mouse and with keys.

@@ -333,6 +333,12 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									{ ...toggle("Check my words: color them in my note", "After a check, the word in your note gets a green highlight when it is right and a red one when it is wrong. It uses Obsidian's own colored highlights (==🟢word==), so it changes your note. A new check changes the color.", "ai.colorWords"), visible: () => s.ai.on },
 									{ ...toggle("Check my words: mark wrong ones", "When Check my words finds a saved word used wrong, it counts as wrong in your reviews, here and in the apps.", "ai.markWrong"), visible: () => s.ai.on },
 									{
+										name: "Delete saved word checks",
+										desc: `${this.plugin.checksSize()} Go back to a paragraph you checked, and its results show again from these. Deleting them does not change your notes or your reviews.`,
+										action: () => this.plugin.clearChecks(),
+										visible: () => Object.keys(this.plugin.data.checked).length > 0,
+									},
+									{
 										name: "Remove AI from this device",
 										desc: "Turns AI off and deletes its key from the key store.",
 										action: () => this.plugin.forgetAi(),

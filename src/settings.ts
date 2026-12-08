@@ -2,6 +2,7 @@ import { upgradeCard, type CardState } from "./fsrs";
 import type { OwnState } from "./share";
 import { KINDS } from "./prompts";
 import type { WordInfo } from "./words";
+import type { WordCheck } from "./ai";
 
 /** Where AI runs: a service with a key, or a model app on this device or on your home network. */
 export type AiProvider = "openrouter" | "anthropic" | "openai" | "gemini" | "groq" | "mistral" | "deepseek" | "xai" | "custom" | "local" | "network";
@@ -190,6 +191,10 @@ export interface PluginData {
 	days: string[];
 	/** Cards and words you said you know, by id, with when. They no longer come up. */
 	known: Record<string, number>;
+	/** Check my words results, by paragraph (checkKey), with when: they show again when you go back to it. */
+	checked: Record<string, { at: number; checks: WordCheck[] }>;
+	/** When it last said the saved checks take much room. */
+	checkedWarned: number;
 }
 
 /** Fills in anything missing from saved data, so an older data.json still loads. */
@@ -230,6 +235,8 @@ export function mergeData(raw: unknown): PluginData {
 		dict: d.dict && typeof d.dict === "object" ? d.dict : {},
 		days: Array.isArray(d.days) ? d.days.filter((x): x is string => typeof x === "string") : [],
 		known: d.known && typeof d.known === "object" ? d.known : {},
+		checked: d.checked && typeof d.checked === "object" ? d.checked : {},
+		checkedWarned: typeof d.checkedWarned === "number" ? d.checkedWarned : 0,
 	};
 }
 
