@@ -21,7 +21,9 @@ Writing about an idea in your own words teaches the idea, not one card.
 - **Idea**: a note with the tag. Its name shows.
 - **One part of an idea**: a note with two or more headings gives one topic for each heading, like "Heart: Valves". You write about one part at a time, and AI checks it against that part only. Turn it off in **Settings → Topics → Each heading is its own topic**.
 - **Picture**: a note that starts with a picture. Only the picture shows, until you check it.
-- **Word**, **Card**, **Quote**, **Highlight**: from the Obsi apps, if you use them.
+- **Word**, **Quote**, **Highlight**: from the Obsi apps, if you use them.
+
+Flashcards do not show here. Review them in the Obsi apps on your phone. This plugin is for writing.
 
 Turn each kind on or off in **Settings → What it shows**.
 
@@ -53,14 +55,13 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Check what I wrote | Opens the next one to check. |
 | Write about this note | Only the open note, due or not. |
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
-| Add a card | Opens the New card form at the top of the side bar: a card (front and back) or a quote. **Ctrl+Enter** adds, **Esc** goes back to your note. Also the New card button in the side bar, the ribbon icon, and **Add as a card** when you right-click selected text. |
 | Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
 | Start a new list | A fresh list in the side bar now, even when one is up. Words that Check my words found used wrong or almost right go first, then what is due, then new ones. Also the list button at the top of the side bar. |
 | Open all answered (button) | The double arrow at the top of the side bar opens every word you answered, to show its AI result. Click it again to close them all. |
 | Go back to a checked paragraph | Put the cursor in a paragraph you checked with Check my words. Its results show in the side bar again, with no new AI call, on a page of their own. The back arrow goes to your list. Settings → AI check → Delete saved word checks deletes them. |
 | Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. |
 
-Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check, **Alt+N** to add a card and **Alt+D** to add a word. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
+Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check and **Alt+D** to add a word. Right-click up to 3 selected words and choose **Add as a word**. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
 
 ## Scheduling
 
@@ -71,7 +72,7 @@ Spaced Writing uses FSRS-6 (Free Spaced Repetition Scheduler), with the same rul
 
 ## Obsi apps
 
-If you use ObsiRead, ObsiTube, ObsiLearn or Obsi Bible, the words you saved in them come into the list too. Cards and quotes from `Obsi/Cards.md` come in as well, and highlights you picked to memorize in an app.
+If you use ObsiRead, ObsiTube, ObsiLearn or Obsi Bible, the words you saved in them come into the list too. Quotes from `Obsi/Cards.md` come in as well, and highlights you picked to memorize in an app.
 
 Reviews are shared with the apps (**Settings → Obsi apps → Share reviews with the apps**):
 
@@ -87,20 +88,9 @@ The files Spaced Writing writes (`sw…` is this device):
 | `Obsi/<App>/Sync/vocabulary-sw….json` | Words you checked here. |
 | `Obsi/<App>/Sync/review-sw….json` | Highlights you checked here. |
 
-Cards and quotes in `Cards.md` keep their own schedule here.
+Quotes in `Cards.md` keep their own schedule here.
 
-### Card types in `Cards.md`
-
-| Line | What you get |
-| --- | --- |
-| `Front :: Back` | A card: you see the front, then the back. |
-| `Front ::: Back` | A two-way card: one question each way. |
-| `{{c1::Paris}} is the capital of {{c2::France}}.` | A cloze: one question for each number, with that part hidden. `{{c1::Paris::a city}}` shows the hint "a city". |
-| `> A quote` and then `— Who said it` | A quote. |
-
-You do not have to type these. **New card** in the side bar writes them for you. To type a card in the editor (for example with Vim), open `Cards.md`, write the line, and use **Hide as cloze** (Ctrl+Shift+C) for a cloze. A card can have a picture: `![[photo.png]] What is this? :: A heron`.
-
-Right-click a card, cloze, quote or word in the side bar to **Delete** it.
+Right-click a quote or word in the side bar to **Delete** it.
 
 ### Check my words
 

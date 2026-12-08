@@ -198,8 +198,9 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 						name: "What it shows",
 						desc: "The kinds of things in the list.",
 						displayValue: () => {
-							const on = SHOW_KINDS.filter((k) => s.shows[k]).length;
-							return on === SHOW_KINDS.length ? "All" : `${on} of ${SHOW_KINDS.length}`;
+							const kinds = SHOW_KINDS.filter((k) => k !== "card");
+							const on = kinds.filter((k) => s.shows[k]).length;
+							return on === kinds.length ? "All" : `${on} of ${kinds.length}`;
 						},
 						items: [
 							{
@@ -208,7 +209,6 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									toggle("Ideas", "Your topic notes.", "shows.idea"),
 									toggle("Pictures", "Topic notes that start with a picture.", "shows.picture"),
 									{ ...toggle("Words", "Words from the apps' vocabulary.", "shows.word"), visible: () => obsiCount("word") > 0 },
-									{ ...toggle("Cards", "Cards from the apps and Cards.md.", "shows.card"), visible: () => obsiCount("card") > 0 },
 									{ ...toggle("Quotes", "Quotes from the apps and Cards.md.", "shows.quote"), visible: () => obsiCount("quote") > 0 },
 									{ ...toggle("Highlights", "Highlights you picked to memorize in the apps.", "shows.highlight"), visible: () => obsiCount("highlight") > 0 },
 								],
@@ -288,14 +288,14 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 					{
 						type: "page",
 						name: "Obsi apps",
-						desc: "Words, cards, quotes and highlights you saved in ObsiRead, ObsiTube, ObsiLearn and Obsi Bible.",
+						desc: "Words, quotes and highlights you saved in ObsiRead, ObsiTube, ObsiLearn and Obsi Bible.",
 						visible: () => this.plugin.obsiAll.length > 0 || !!this.plugin.obsiFolder,
 						displayValue: () => (s.obsiPerSession ? `${plural(this.plugin.obsiItems().length, "item")} · ${s.obsiPerSession} a session` : "Off"),
 						items: [
 							{
 								type: "group",
 								items: [
-									slider("A session", "How many words, cards, quotes and highlights come in each session, after your topic notes. 0: none. Which kinds: What it shows.", "obsiPerSession", 0, 10),
+									slider("A session", "How many words, quotes and highlights come in each session, after your topic notes. 0: none. Which kinds: What it shows.", "obsiPerSession", 0, 10),
 									{
 										name: "Share reviews with the apps",
 										desc: `Both ways: what you check here counts in the apps too, and what you review in an app is not asked here too soon. Your topic notes go to the apps in ${this.plugin.obsiFolder || "Obsi"}/Spaced Writing. Spaced Writing writes only its own files. Read only: it uses the apps' schedule and writes nothing.`,

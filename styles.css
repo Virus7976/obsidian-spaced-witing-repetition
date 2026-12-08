@@ -156,18 +156,6 @@ a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
 
 .sw-thing.is-later .sw-thing-cue { color: var(--text-muted); }
 
-/* New card, at the top of the side bar: plain text tabs and Obsidian's own inputs */
-.sw-new { display: flex; flex-direction: column; gap: var(--size-4-2); padding-bottom: var(--size-4-3); margin-bottom: var(--size-4-2); border-bottom: 1px solid var(--background-modifier-border); }
-.sw-new-tabs { display: flex; align-items: center; gap: var(--size-4-3); }
-button.sw-new-tab { background: none; box-shadow: none; border: none; padding: 0 0 2px; height: auto; border-radius: 0; color: var(--text-muted); font-size: var(--font-ui-small); border-bottom: 2px solid transparent; }
-button.sw-new-tab:hover { color: var(--text-normal); background: none; }
-button.sw-new-tab.is-active { color: var(--text-normal); border-bottom-color: var(--interactive-accent); }
-button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padding: 2px; }
-.sw-new textarea, .sw-new input[type="text"] { width: 100%; resize: vertical; }
-.sw-new-row { display: flex; align-items: center; gap: var(--size-4-2); }
-.sw-new-check { display: flex; align-items: center; gap: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-small); }
-.sw-new-row .sw-new-pic { flex: none; }
-
 /* Check my words, under a word's row */
 .sw-usage { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: var(--size-4-3); row-gap: var(--size-2-2); }
 .sw-usage-why { grid-column: 1 / -1; }
@@ -181,11 +169,6 @@ button.sw-usage-close { position: absolute; top: var(--size-2-1); inset-inline-e
 .sw-thing-kind.sw-verdict-right { color: var(--color-green); }
 .sw-thing-kind.sw-verdict-almost { color: var(--color-yellow); }
 .sw-thing-kind.sw-verdict-wrong { color: var(--color-red); }
-
-button.sw-new-hide { align-self: flex-start; font-size: var(--font-ui-small); }
-.sw-new-msg { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.is-mobile .sw-new textarea, .is-mobile .sw-new input[type="text"] { font-size: 16px; }
-.is-mobile button.sw-new-tab { min-height: 36px; }
 
 /* Add a word: one line of meaning a row, like file paths in the Quick switcher */
 .sw-word-prompt .suggestion-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

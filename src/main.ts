@@ -12,7 +12,7 @@ import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTop
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
-import { appendCard, appendCloze, appendQuote, findAdded, firstMeaning, hideAsCloze, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
+import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
 import { checkKey, colorWords, paragraphAt, paragraphDone } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
@@ -87,7 +87,6 @@ export default class SpacedWritingPlugin extends Plugin {
 				return true;
 			},
 		});
-		this.addCommand({ id: "add-card", name: "Add a card", callback: () => this.openAddCard() });
 		this.addCommand({ id: "add-word", name: "Add a word", callback: () => new WordPrompt(this).open() });
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
 		this.addCommand({ id: "new-list", name: "Start a new list", callback: () => void this.startSession(true) });
@@ -120,33 +119,16 @@ export default class SpacedWritingPlugin extends Plugin {
 				this.savedTimer = window.setTimeout(() => void this.showSavedAt(), 400);
 			}),
 		);
-		// In any note, in Cards.md too, and with Vim: what you picked becomes {{c1::…}}, the next number in the line.
-		this.addCommand({
-			id: "hide-as-cloze",
-			name: "Hide as cloze",
-			editorCallback: (editor) => {
-				const from = editor.getCursor("from");
-				const to = editor.getCursor("to");
-				if (from.line !== to.line) {
-					new Notice("Pick a part of one line.");
-					return;
-				}
-				const r = hideAsCloze(editor.getLine(from.line), from.ch, to.ch);
-				editor.setLine(from.line, r.text);
-				editor.setCursor({ line: from.line, ch: r.at });
-			},
-		});
-		this.addRibbonIcon("square-plus", "Add a card", () => this.openAddCard());
-		// Right-click selected text: add it as a word (a few words) or a quote (more), filled in.
+		// Right-click a few selected words: add them as a word, filled in.
 		this.registerEvent(
-			this.app.workspace.on("editor-menu", (menu, editor, info) => {
+			this.app.workspace.on("editor-menu", (menu, editor) => {
 				const text = editor.getSelection().trim();
-				if (!text) return;
+				if (!text || text.split(/s+/).length > 3) return;
 				menu.addItem((i) =>
 					i
-						.setTitle("Add as a card")
-						.setIcon("square-plus")
-						.onClick(() => this.openAddCard(text, info.file?.basename ?? "")),
+						.setTitle("Add as a word")
+						.setIcon("book-a")
+						.onClick(() => new WordPrompt(this, text).open()),
 				);
 			}),
 		);
@@ -376,7 +358,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	obsiItems(): ObsiItem[] {
 		const s = this.settings;
 		if (s.obsiPerSession <= 0) return [];
-		return this.obsiAll.filter((o) => s.shows[o.kind] !== false && (s.obsiKnown || !this.isKnown(o)));
+		return this.obsiAll.filter((o) => o.kind !== "card" && s.shows[o.kind] !== false && (s.obsiKnown || !this.isKnown(o)));
 	}
 
 	/** Marked Known in the apps, or "I know it" here. */
@@ -396,7 +378,10 @@ export default class SpacedWritingPlugin extends Plugin {
 	topicsOf(f: TFile): Topic[] {
 		const whole: Topic = { id: f.path, title: f.basename, file: f, obsi: null };
 		if (!this.settings.splitHeadings || cueImage(this.app, f)) return [whole];
-		const parts = splitHeadings(this.app.metadataCache.getFileCache(f)?.headings ?? []);
+		const cache = this.app.metadataCache.getFileCache(f);
+		const heads = (cache?.headings ?? []).map((h) => ({ heading: h.heading, level: h.level, line: h.position.start.line }));
+		const text = (cache?.sections ?? []).filter((s) => s.type !== "heading" && s.type !== "yaml").map((s) => s.position.start.line);
+		const parts = splitHeadings(heads, text);
 		if (!parts.length) return [whole];
 		return parts.map((h) => ({ id: `${f.path}#${h}`, title: `${f.basename}: ${h}`, file: f, obsi: null, part: h }));
 	}
@@ -509,7 +494,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** Every Obsi item that Settings lets in, with no limit a session. */
 	private allObsiTopics(): Topic[] {
 		const s = this.settings;
-		return this.obsiAll.filter((o) => s.shows[o.kind] !== false && (s.obsiKnown || !this.isKnown(o))).map((o) => ({ id: o.id, title: itemTitle(o), file: null, obsi: o }));
+		return this.obsiAll.filter((o) => o.kind !== "card" && s.shows[o.kind] !== false && (s.obsiKnown || !this.isKnown(o))).map((o) => ({ id: o.id, title: itemTitle(o), file: null, obsi: o }));
 	}
 
 	/** How many of each kind you have, for the filter menu. Kinds with none are left out. */
@@ -643,23 +628,6 @@ export default class SpacedWritingPlugin extends Plugin {
 		o.card = word.card as AppCard;
 		const put = { [o.word.toLowerCase()]: { at: now, data: word } };
 		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
-	}
-
-	/**
-	 * Add a card: the New card form at the top of the side bar. Selected text comes in as a word (up to 3
-	 * words, in the word prompt) or as a quote, with the note as where it is from.
-	 */
-	async openAddCard(text = "", from = "") {
-		const words = text.split(/\s+/).filter(Boolean).length;
-		if (text && words <= 3) {
-			new WordPrompt(this, text).open();
-			return;
-		}
-		// Remember the note you are in, so Esc in the form takes you back to it.
-		const back = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? this.app.workspace.getMostRecentLeaf();
-		const v = await this.openView();
-		this.app.workspace.setActiveLeaf(v.leaf, { focus: true });
-		v.newCard(text ? "quote" : "card", text, text ? from : "", back);
 	}
 
 	/** Obsi/Cards.md: where new cards and quotes go. The apps read it too. */
@@ -1056,16 +1024,6 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/** A cloze line: "{{c1::Paris}} is the capital of France." */
-	addCloze(sentence: string): Promise<boolean> {
-		this.added.push(sentence);
-		return this.changeCards((old) => appendCloze(old, sentence));
-	}
-
-	addQuote(quote: string, from: string): Promise<boolean> {
-		this.added.push(quote);
-		return this.changeCards((old) => appendQuote(old, quote, from));
-	}
-
 	/** Where a new word is saved, for the Add a card window. */
 	wordsGoTo(): string {
 		return this.syncFolders.length ? "to your words in the Obsi apps" : `to ${this.cardsPath()}`;

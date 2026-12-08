@@ -125,11 +125,19 @@ export function headingLine(lines: string[], name: string): number {
 /**
  * The headings that split a note into parts: the top level with two or more headings.
  * Empty when there is no such level, so the note is one part.
+ * With `text` (the line numbers that hold text, not headings), a heading with nothing under it is left out.
  */
-export function splitHeadings(heads: { heading: string; level: number }[]): string[] {
+export function splitHeadings(heads: { heading: string; level: number; line?: number }[], text?: number[]): string[] {
 	for (let l = 1; l <= 6; l++) {
-		const at = heads.filter((h) => h.level === l).map((h) => h.heading.trim()).filter(Boolean);
-		if (at.length >= 2) return [...new Set(at)];
+		const at = heads.filter((h) => h.level === l && h.heading.trim());
+		if (at.length < 2) continue;
+		const filled = (h: (typeof heads)[number]) => {
+			if (!text || h.line === undefined) return true;
+			const start = h.line;
+			const end = heads.find((n) => n.line !== undefined && n.line > start && n.level <= l)?.line ?? Infinity;
+			return text.some((x) => x > start && x < end);
+		};
+		return [...new Set(at.filter(filled).map((h) => h.heading.trim()))];
 	}
 	return [];
 }

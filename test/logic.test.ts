@@ -663,6 +663,11 @@ test("a note splits into one topic for each heading at the top level with two or
 	assert.deepEqual(splitHeadings([h("Only one", 2)]), []);
 	assert.deepEqual(splitHeadings([]), []);
 	assert.deepEqual(splitHeadings([h("Same", 2), h("Same", 2)]), ["Same"]);
+	// A heading with nothing under it yet is not a topic.
+	const at = (heading: string, level: number, line: number) => ({ heading, level, line });
+	const heads = [at("Heart", 1, 0), at("Chambers", 2, 2), at("Left", 3, 4), at("Valves", 2, 6), at("Flow", 2, 7)];
+	assert.deepEqual(splitHeadings(heads, [1, 5, 8]), ["Chambers", "Flow"]);
+	assert.deepEqual(splitHeadings(heads, [1]), []);
 	const note = "# Heart\nIntro.\n## Chambers\nFour chambers.\n### Left\nPumps out.\n## Valves\nFour valves.";
 	assert.equal(sectionUnder(note, "Chambers"), "Four chambers.\n### Left\nPumps out.");
 	assert.equal(sectionUnder(note, "Valves"), "Four valves.");

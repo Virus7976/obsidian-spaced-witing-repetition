@@ -18,7 +18,6 @@ export const SUGGESTED: { id: string; keys: Hotkey[]; what: string }[] = [
 	{ id: "start-session", keys: [{ modifiers: ["Alt"], key: "W" }], what: "Start writing" },
 	{ id: "heading-for-next", keys: [{ modifiers: ["Alt"], key: "H" }], what: "Add a heading for the next one" },
 	{ id: "check-answer", keys: [{ modifiers: ["Alt"], key: "C" }], what: "Check the next one" },
-	{ id: "add-card", keys: [{ modifiers: ["Alt"], key: "N" }], what: "Add a card" },
 	{ id: "add-word", keys: [{ modifiers: ["Alt"], key: "D" }], what: "Add a word" },
 	{ id: "check-words", keys: [{ modifiers: ["Alt"], key: "K" }], what: "Check my words with AI" },
 	{ id: "hide-as-cloze", keys: [{ modifiers: ["Mod", "Shift"], key: "C" }], what: "Hide as cloze" },

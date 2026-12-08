@@ -1,5 +1,12 @@
 # What's new
 
+## 0.12.0 (8 Dec 2026)
+
+- **No more flashcards on the desktop.** Cards and clozes no longer show in the side bar, and the New card form, its button, its ribbon icon and the Add a card command are gone. Review your cards in the Obsi apps on your phone. Your cards are not deleted. This plugin is now only for writing.
+- Right-click up to 3 selected words and choose **Add as a word**.
+- **A heading with nothing under it is not a topic yet.** It becomes one when you write under it.
+- **AI checks the right question.** In Simple, no question shows, so AI now checks your writing as "explain it in your own words", not as a question you never saw.
+
 ## 0.11.0 (8 Dec 2026)
 
 - **Learn a big topic one part at a time.** A topic note with two or more headings now gives one topic for each heading. A note "Heart" with the headings Chambers, Valves and Blood flow gives three: "Heart: Chambers", "Heart: Valves" and "Heart: Blood flow". Each comes back on its own schedule, and AI checks what you wrote against that heading's part of the note only. Turn it off in **Settings → Topics → Each heading is its own topic**.

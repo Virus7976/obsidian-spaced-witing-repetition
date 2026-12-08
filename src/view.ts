@@ -1,9 +1,8 @@
 // The side bar. It lists today's questions. You write them in your own note, with your own headings.
 // Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
-import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, Scope, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import { DAY, dayEnd, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
-import { hideAsCloze, isCloze } from "./cards";
 import { answerText, itemText, itemTitle, type ObsiItem } from "./obsi";
 import { WordsModal } from "./wordsModal";
 import type { Prompt } from "./prompts";
@@ -11,9 +10,7 @@ import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
 import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
-import { WordPrompt } from "./wordPrompt";
 
-type NewKind = "card" | "cloze" | "quote";
 
 export const VIEW_TYPE = "spaced-writing-panel";
 
@@ -69,46 +66,6 @@ export class SessionView extends ItemView {
 	private saved: { items: Item[]; at: number; onLeave: () => void } | null = null;
 	private headEl!: HTMLElement;
 	private bodyEl!: HTMLElement;
-	/** The "New card" form at the top: which kind is open (null: closed), what is typed, and the last result. */
-	private newKind: NewKind | null = null;
-	/** Card: also ask back to front. Kept for the next card. */
-	private newRev = false;
-	private newA = "";
-	private newB = "";
-	private newMsg = "";
-	/** Where you were before a key brought you here. Esc takes you back. */
-	private backTo: WorkspaceLeaf | null = null;
-	/**
-	 * Keys for the form. Obsidian runs its own hotkeys (Ctrl+Enter is one) before a text box sees the key,
-	 * so the form's keys go in a Scope that is on top while the form has focus.
-	 */
-	private formScope: Scope | null = null;
-	private formSubmit: (() => void) | null = null;
-
-	private formKeys(on: boolean) {
-		if (on && !this.formScope) {
-			const scope = new Scope(this.app.scope);
-			scope.register(["Mod"], "Enter", () => {
-				this.formSubmit?.();
-				return false;
-			});
-			scope.register([], "Escape", () => {
-				this.closeNew(true);
-				return false;
-			});
-			// As in Anki: hides what you picked as the next cloze.
-			scope.register(["Mod", "Shift"], "C", () => {
-				this.hidePicked();
-				return false;
-			});
-			this.app.keymap.pushScope(scope);
-			this.formScope = scope;
-		} else if (!on && this.formScope) {
-			this.app.keymap.popScope(this.formScope);
-			this.formScope = null;
-		}
-	}
-
 	constructor(
 		leaf: WorkspaceLeaf,
 		private plugin: SpacedWritingPlugin,
@@ -149,7 +106,6 @@ export class SessionView extends ItemView {
 	}
 
 	async onClose() {
-		this.formKeys(false);
 		this.contentEl.empty();
 	}
 
@@ -233,54 +189,6 @@ export class SessionView extends ItemView {
 		return true;
 	}
 
-	/** Opens the New card form at the top of the panel, with text in it when given. */
-	/** The box a picture goes in: the last one you were in. */
-	private picField: "a" | "b" = "a";
-
-	/** A box in the New card form takes pictures you paste or drop in it. */
-	private takeImages(box: HTMLTextAreaElement, field: "a" | "b") {
-		const first = (list: FileList | null | undefined) => [...(list ?? [])].find((f) => f.type.startsWith("image/"));
-		box.addEventListener("focus", () => (this.picField = field));
-		box.addEventListener("paste", (e) => {
-			const f = first(e.clipboardData?.files);
-			if (!f) return;
-			e.preventDefault();
-			void this.putImage(field, f);
-		});
-		box.addEventListener("drop", (e) => {
-			const f = first(e.dataTransfer?.files);
-			if (!f) return;
-			e.preventDefault();
-			void this.putImage(field, f);
-		});
-	}
-
-	/** Saves the picture where Obsidian puts attachments, and puts "![[name.png]]" in the box at the cursor. */
-	private async putImage(field: "a" | "b", file: File) {
-		const box = this.contentEl.querySelector<HTMLTextAreaElement>(`textarea[data-sw-field="${field}"]`);
-		const cards = this.plugin.cardsPath();
-		const ext = (file.name.split(".").pop() || file.type.split("/")[1] || "png").toLowerCase();
-		const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
-		try {
-			const path = await this.app.fileManager.getAvailablePathForAttachment(`Card image ${stamp}.${ext}`, cards);
-			const made = await this.app.vault.createBinary(path, await file.arrayBuffer());
-			let link = this.app.fileManager.generateMarkdownLink(made, cards);
-			if (!link.startsWith("!")) link = "!" + link;
-			const old = field === "a" ? this.newA : this.newB;
-			const at = box ? box.selectionStart : old.length;
-			const end = box ? box.selectionEnd : old.length;
-			const gap = at > 0 && !/\s$/.test(old.slice(0, at)) ? " " : "";
-			const text = old.slice(0, at) + gap + link + old.slice(end);
-			if (field === "a") this.newA = text;
-			else this.newB = text;
-			this.draw();
-			const c = at + gap.length + link.length;
-			this.focusNew(field, c, c);
-		} catch (e) {
-			new Notice("Could not save the picture: " + (e instanceof Error ? e.message : String(e)));
-		}
-	}
-
 	/** The first picture in a card's text, as a src the side bar can show, and the text without it. */
 	private textPicture(text: string): { src: string; rest: string } | null {
 		const m = /!\[\[([^\]|#]+)[^\]]*\]\]|!\[[^\]]*\]\(([^)\s]+)\)/.exec(text);
@@ -292,66 +200,17 @@ export class SessionView extends ItemView {
 		return f ? { src: this.app.vault.getResourcePath(f), rest } : null;
 	}
 
-	/** Cloze: hides the part you picked in the sentence, and goes to the Cloze tab when you are on Card. */
-	private hidePicked() {
-		const a = this.contentEl.querySelector<HTMLTextAreaElement>('[data-sw-field="a"]');
-		if (!a || !this.newKind || this.newKind === "quote") return;
-		const r = hideAsCloze(a.value, a.selectionStart, a.selectionEnd);
-		this.newA = r.text;
-		if (this.newKind === "card") {
-			this.newKind = "cloze";
-			this.newB = "";
-		}
-		this.draw();
-		this.focusNew("a", r.at, r.at);
-	}
-
-	newCard(kind: NewKind, a = "", b = "", backTo: WorkspaceLeaf | null = null) {
-		this.newKind = kind;
-		this.newA = a;
-		this.newB = b;
-		this.newMsg = "";
-		if (backTo && backTo !== this.leaf) this.backTo = backTo;
-		this.draw();
-		this.focusNew("a");
-	}
-
-	/** Closes the New card form and goes back to the note you were in, with the cursor where it was. */
-	private closeNew(goBack: boolean) {
-		this.formKeys(false);
-		this.newKind = null;
-		this.newMsg = "";
-		this.draw();
-		const leaf = this.backTo;
-		this.backTo = null;
-		if (!goBack || !leaf || !leaf.view?.containerEl.isConnected) return;
-		this.app.workspace.setActiveLeaf(leaf, { focus: true });
-		if (leaf.view instanceof MarkdownView) leaf.view.editor.focus();
-	}
-
-	private focusNew(field: string, from?: number, to?: number) {
-		const el = this.bodyEl.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-sw-field="${field}"]`);
-		if (!el) return;
-		el.focus();
-		if (from !== undefined) el.setSelectionRange(from, to ?? from);
-	}
-
 	private draw() {
-		// A redraw must not take away the place you are typing in the New card form.
-		const ae = activeDocument.activeElement as HTMLTextAreaElement | null;
-		const field = ae && this.bodyEl?.contains(ae) ? ae.dataset.swField : undefined;
-		const sel = field ? [ae!.selectionStart ?? 0, ae!.selectionEnd ?? 0] : null;
+		const ae = activeDocument.activeElement as HTMLElement | null;
 		// Nor your place in the list: emptying the box scrolls it to the top, so put it back.
 		const top = this.bodyEl.scrollTop;
 		// The row you were on (with the keyboard), to put the keyboard back on it.
 		const onRow = ae && this.bodyEl.contains(ae) ? ae.closest<HTMLElement>(".sw-thing")?.dataset.swId : undefined;
 		this.headEl.empty();
 		this.bodyEl.empty();
-		this.drawNew(this.bodyEl);
 		this.drawRest();
 		this.bodyEl.scrollTop = top;
-		if (field && sel) this.focusNew(field, sel[0], sel[1]);
-		else if (onRow) this.bodyEl.querySelector<HTMLElement>(`.sw-thing[data-sw-id="${CSS.escape(onRow)}"] > .sw-thing-head`)?.focus({ preventScroll: true });
+		if (onRow) this.bodyEl.querySelector<HTMLElement>(`.sw-thing[data-sw-id="${CSS.escape(onRow)}"] > .sw-thing-head`)?.focus({ preventScroll: true });
 	}
 
 	private drawRest() {
@@ -402,110 +261,17 @@ export class SessionView extends ItemView {
 				this.draw();
 			});
 		}
-		btn("square-plus", "New card", () => (this.newKind ? this.closeNew(false) : this.newCard("card")), !!this.newKind);
 		btn("file-plus", "Add a note or folder to write about", () => this.plugin.openAdd());
 		btn("book-a", "My words", () => new WordsModal(this.plugin).open());
 		return bar;
 	}
 
 	/**
-	 * "+ New card" at the top of the panel. Click it and it opens in place: Card or Quote, two boxes, and
-	 * Add. It stays open for the next one. "Word" opens the word prompt.
+	 * The question AI checks your answer against. Simple shows no question, so you write freely under
+	 * the heading: for a note, that is "explain it". Guided: the question put in your note.
 	 */
-	private drawNew(el: HTMLElement) {
-		if (!this.newKind) return;
-		const kind = this.newKind;
-		const card = kind === "card";
-		const cloze = kind === "cloze";
-		const box = el.createDiv({ cls: "sw-new" });
-		const tabs = box.createDiv({ cls: "sw-new-tabs", attr: { role: "tablist" } });
-		const tab = (text: string, on: boolean, click: () => void) => {
-			const t = tabs.createEl("button", { cls: "sw-new-tab", text, attr: { type: "button", role: "tab", "aria-selected": String(on) } });
-			t.toggleClass("is-active", on);
-			t.addEventListener("click", click);
-		};
-		tab("Card", card, () => card || this.newCard("card", this.newA, ""));
-		tab("Cloze", cloze, () => cloze || this.newCard("cloze", this.newA, ""));
-		tab("Quote", kind === "quote", () => kind === "quote" || this.newCard("quote", this.newA, ""));
-		tab("Word…", false, () => new WordPrompt(this.plugin, this.newA.split(/\s+/).length <= 3 ? this.newA.trim() : "").open());
-		const close = tabs.createEl("button", { cls: "clickable-icon sw-new-close", attr: { type: "button", "aria-label": "Close" } });
-		setIcon(close, "x");
-		close.addEventListener("click", () => this.closeNew(false));
-
-		const mod = Platform.isMacOS ? "⌘" : "Ctrl+";
-		const aText = card ? ["Front: a question or a term", "Front"] : cloze ? ["A sentence. Pick a part, then Hide it.", "Sentence"] : ["The quote", "Quote"];
-		const a = box.createEl("textarea", { attr: { rows: cloze ? "3" : "2", "data-sw-field": "a", placeholder: aText[0], "aria-label": aText[1] } });
-		a.value = this.newA;
-		a.addEventListener("input", () => (this.newA = a.value));
-		if (kind !== "quote") this.takeImages(a, "a");
-		if (cloze) {
-			const hide = box.createEl("button", { cls: "sw-new-hide", text: "Hide the part you picked", attr: { type: "button", "aria-label": `Hide the part you picked (${mod}Shift+C)` } });
-			// Keep the pick in the sentence when you click the button.
-			hide.addEventListener("mousedown", (e) => e.preventDefault());
-			hide.addEventListener("click", () => this.hidePicked());
-		} else {
-			const b = card
-				? box.createEl("textarea", { attr: { rows: "2", "data-sw-field": "b", placeholder: "Back: the answer", "aria-label": "Back" } })
-				: box.createEl("input", { attr: { type: "text", "data-sw-field": "b", placeholder: "From: who said it, or where it is from", "aria-label": "From" } });
-			b.value = this.newB;
-			b.addEventListener("input", () => (this.newB = b.value));
-			if (card) this.takeImages(b as HTMLTextAreaElement, "b");
-		}
-		if (card) {
-			const lab = box.createEl("label", { cls: "sw-new-check" });
-			const cb = lab.createEl("input", { attr: { type: "checkbox" } });
-			cb.checked = this.newRev;
-			cb.addEventListener("change", () => (this.newRev = cb.checked));
-			lab.appendText("Also ask back to front");
-		}
-
-		const row = box.createDiv({ cls: "sw-new-row" });
-		const add = row.createEl("button", { cls: "mod-cta", text: card ? "Add card" : cloze ? "Add cloze" : "Add quote", attr: { type: "button" } });
-		if (kind !== "quote") {
-			// A picture from a file. Paste (Ctrl+V) or drop one in a box works too.
-			const pic = row.createDiv({ cls: "clickable-icon sw-new-pic", attr: { role: "button", tabindex: "0", "aria-label": "Add a picture" } });
-			setIcon(pic, "image-plus");
-			const input = row.createEl("input", { attr: { type: "file", accept: "image/*", hidden: "" } });
-			pic.addEventListener("mousedown", (e) => e.preventDefault());
-			pic.addEventListener("click", () => input.click());
-			pic.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" || e.key === " ") {
-					e.preventDefault();
-					input.click();
-				}
-			});
-			input.addEventListener("change", () => {
-				const f = input.files?.[0];
-				if (f) void this.putImage(this.picField, f);
-			});
-		}
-		// The keys, until something was added: Ctrl+Enter adds, Esc goes back to your note.
-		const hint = Platform.isMobile ? "" : cloze ? `${mod}Shift+C hides · ${mod}Enter adds` : `${mod}Enter to add · Esc to go back`;
-		row.createSpan({ cls: "sw-new-msg", text: this.newMsg || hint, attr: { "aria-live": "polite" } });
-		const submit = async () => {
-			const x = this.newA.trim();
-			const y = this.newB.trim();
-			if (!x || (card && !y) || (cloze && !isCloze(x))) {
-				this.newMsg = card ? "Write the front and the back." : cloze ? (x ? "Pick a part and hide it first." : "Write a sentence.") : "Write the quote.";
-				this.draw();
-				this.focusNew(card && x ? "b" : "a");
-				return;
-			}
-			const ok = card ? this.plugin.addCardLine(x, y, this.newRev) : cloze ? this.plugin.addCloze(x) : this.plugin.addQuote(x, y);
-			if (!(await ok)) return;
-			this.newA = "";
-			this.newB = "";
-			this.newMsg = `Added to ${this.plugin.cardsPath()}.`;
-			this.draw();
-			this.focusNew("a");
-		};
-		add.addEventListener("click", () => void submit());
-		this.formSubmit = () => void submit();
-		box.addEventListener("focusin", () => this.formKeys(true));
-		box.addEventListener("focusout", (e) => {
-			// Only when focus leaves the form, not when it moves from Front to Back.
-			if (!box.contains(e.relatedTarget as Node | null)) this.formKeys(false);
-		});
+	private question(it: Item): string {
+		return this.simple && it.topic.file ? `Explain ${it.topic.title} in your own words.` : it.prompt.text;
 	}
 
 	private get simple(): boolean {
@@ -891,7 +657,7 @@ export class SessionView extends ItemView {
 		if (it.topic.obsi) await this.plugin.fillMeaning(it.topic.obsi);
 		const raw = it.topic.file ? await this.app.vault.cachedRead(it.topic.file) : "";
 		it.noteText = it.topic.file ? (it.topic.part ? sectionUnder(raw, it.topic.part) : raw) : it.topic.obsi ? itemText(it.topic.obsi) : "";
-		it.ai = it.answer ? this.plugin.ai.kept(it.prompt.text, it.noteText, it.answer) : null;
+		it.ai = it.answer ? this.plugin.ai.kept(this.question(it), it.noteText, it.answer) : null;
 		it.open = true;
 		this.draw();
 		// Keys 1 (wrong) and 2 (right) work in the side bar. Focus moves here, so they do not type in the note.
@@ -905,7 +671,7 @@ export class SessionView extends ItemView {
 		if (it.aiBusy || !it.answer) return;
 		it.aiBusy = true;
 		this.draw();
-		it.ai = await this.plugin.ai.checkAnswer(it.prompt.text, it.noteText, it.answer);
+		it.ai = await this.plugin.ai.checkAnswer(this.question(it), it.noteText, it.answer);
 		it.aiBusy = false;
 		this.draw();
 		this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
