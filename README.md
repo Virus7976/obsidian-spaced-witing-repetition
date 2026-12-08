@@ -25,11 +25,11 @@ Writing about an idea in your own words teaches the idea, not one card.
 
 Flashcards do not show here. Review them in the Obsi apps on your phone. This plugin is for writing.
 
-Turn each kind on or off in **Settings → What it shows**.
+Turn each kind on or off in **Settings → Topics → What shows in the list**.
 
 ## How much it shows
 
-**Settings → Show**:
+**Settings → Writing → Show**:
 
 - **A few at a time** (the default): the sizes in **Topics** and **Obsi apps**. About 5 minutes.
 - **Everything due**: every idea and word that is due or new.
@@ -41,10 +41,10 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 
 ## Two ways to use it
 
-**Settings → How it works**:
+**Settings → Writing → How it works**:
 
 - **Simple** (the default): the plain list above.
-- **Guided**: a different question for each one ("Give a real example", "Explain it to a 10-year-old", …), put into your note for you. You write under it. Turn questions on or off, or add your own, in **Settings → Prompts**.
+- **Guided**: a different question for each one ("Give a real example", "Explain it to a 10-year-old", …), put into your note for you. You write under it. Turn questions on or off, or add your own, in **Settings → Writing → Prompts**.
 
 ## Commands
 
@@ -58,7 +58,7 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
 | Start a new list | A fresh list in the side bar now, even when one is up. Words that Check my words found used wrong or almost right go first, then what is due, then new ones. Also the list button at the top of the side bar. |
 | Open all answered (button) | The double arrow at the top of the side bar opens every word you answered, to show its AI result. Click it again to close them all. |
-| Go back to a checked paragraph | Put the cursor in a paragraph you checked with Check my words. Its results show in the side bar again, with no new AI call, on a page of their own. The back arrow goes to your list. Settings → AI check → Delete saved word checks deletes them. |
+| Go back to a checked paragraph | Put the cursor in a paragraph you checked with Check my words. Its results show in the side bar again, with no new AI call, on a page of their own. The back arrow goes to your list. Settings → Words → Delete saved word checks deletes them. |
 | Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. |
 
 Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check and **Alt+D** to add a word. Right-click up to 3 selected words and choose **Add as a word**. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.

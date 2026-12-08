@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.0 (8 Dec 2026)
+
+- **A short guide at the top of Settings.** Four steps: pick what to learn, start writing, write what you remember, check it. Step 2 starts writing when you click it.
+- **Settings are grouped.** Six pages: **Topics** (tags, folders, parts, what shows in the list), **Writing** (how the list works, how much, text size, and the Guided pages), **Words** (your words and Check my words), **AI check**, **Obsi apps**, and **Reminders and keys**. "Topics a session" shows only for A few at a time.
+
 ## 0.12.3 (8 Dec 2026)
 
 - **Fuzzy on the phone comes first here.** The phone apps now have a quick look for your topics: Got it or Fuzzy. It never changes your writing schedule. When you tap Fuzzy, the topic goes to the top of your next writing list here, until you check it here. A Fuzzy you take back on the phone does not count. (This replaces the 0.12.1 change for a Wrong on the phone.)
