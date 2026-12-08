@@ -730,7 +730,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const byWord = new Map(items.map((o) => [o.word, o]));
 		const names = hits.map((h) => h.word);
 		const wait = quiet ? null : new Notice(`Checking ${names.join(", ")}…`, 0);
-		const checks = await this.ai.checkWords(text, hits.map((h) => ({ word: h.word, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })));
+		const checks = await this.ai.checkWords(text, hits.map((h) => ({ word: h.word, found: h.found, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })));
 		wait?.hide();
 		if (!checks) {
 			if (!quiet) new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);

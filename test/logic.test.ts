@@ -613,3 +613,15 @@ test("a paragraph keeps its saved check after the colors go in", () => {
 	assert.notEqual(checkKey("She fills the atrium of your heart."), checkKey(plain));
 	assert.equal(checkKey("   "), "");
 });
+
+test("a word is found in another form of its family", () => {
+	assert.deepEqual(wordsIn("Stay inscrutable to avoid public emaciation.", ["inscrutability", "emaciation"]).map((h) => h.found), ["inscrutable", "emaciation"]);
+	assert.deepEqual(wordsIn("He was emaciated.", ["emaciation"]).map((h) => h.found), ["emaciated"]);
+});
+
+test("AI calling a word that is there missing gives no result", () => {
+	const text = '{"words":[{"word":"emaciation","found":"","result":"wrong","why":"It is missing."},{"word":"indignation","found":"indignation","result":"right","why":"x"}]}';
+	const out = parseWordChecks(text, ["emaciation", "indignation"], ["emaciation", "indignation"]);
+	assert.deepEqual(out?.map((c) => c.word), ["indignation"]);
+	assert.equal(parseWordChecks(text, ["emaciation", "indignation"])?.length, 2);
+});

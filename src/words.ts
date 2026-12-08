@@ -48,6 +48,11 @@ export function wordForms(word: string): Set<string> {
 		if (/ous$/.test(w)) add(w + "ly", w + "ness");
 		if (/al$/.test(w)) add(w + "ity", w + "ly", w + "ize", w + "ise");
 	}
+	// One family: "inscrutability" and "inscrutable", "emaciation" and "emaciate".
+	const able = /^(.{3,})(a|i)bility$/.exec(w) ?? /^(.{3,})(a|i)ble$/.exec(w) ?? /^(.{3,})(a|i)bly$/.exec(w);
+	if (able) add(...["bility", "ble", "bly"].map((x) => able[1] + able[2] + x));
+	const ation = /^(.{3,})ation$/.exec(w);
+	if (ation) add(ation[1] + "ate", ation[1] + "ated", ation[1] + "ates", ation[1] + "ating");
 	out.delete("");
 	return out;
 }

@@ -93,12 +93,13 @@ export class Ai {
 	}
 
 	/** Check my words: for each word, if the paragraph uses it right, and a right sentence. Null when AI did not answer. */
-	async checkWords(paragraph: string, words: { word: string; meaning: string }[]): Promise<WordCheck[] | null> {
+	async checkWords(paragraph: string, words: { word: string; meaning: string; found?: string }[]): Promise<WordCheck[] | null> {
 		if (!this.usable()) return null;
-		const list = words.map((w) => `- ${w.word}${w.meaning ? ": " + cut(w.meaning, 160) : ""}`).join("\n");
+		// Where each word is: AI can miss a word that is there, or a form of it.
+		const list = words.map((w) => `- ${w.word}${w.found ? ` (written as "${w.found}")` : ""}${w.meaning ? ": " + cut(w.meaning, 160) : ""}`).join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
 		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length);
-		const out = parseWordChecks(text, words.map((w) => w.word));
+		const out = parseWordChecks(text, words.map((w) => w.word), words.map((w) => w.found ?? ""));
 		if (!out && text) this.lastError = "AI's answer could not be read. Try again, or pick another model.";
 		return out;
 	}
@@ -276,7 +277,7 @@ export function shortWhy(text: string, max = 220): string {
 }
 
 /** AI's answer for Check my words, made safe. Null when it cannot be read. */
-export function parseWordChecks(text: string, asked: string[]): WordCheck[] | null {
+export function parseWordChecks(text: string, asked: string[], written: string[] = []): WordCheck[] | null {
 	const m = /\{[\s\S]*\}/.exec(text);
 	if (!m) return null;
 	let j: unknown;
@@ -293,6 +294,8 @@ export function parseWordChecks(text: string, asked: string[]): WordCheck[] | nu
 		const word = str(x?.word, 80);
 		const mine = asked.find((a) => a.toLowerCase() === word.toLowerCase());
 		if (!mine || out.some((o) => o.word === mine)) continue;
+		// "Not used", for a word that is in the paragraph: AI missed it. No result is better than a wrong one.
+		if (!str(x.found, 80) && written[asked.indexOf(mine)]) continue;
 		const spelling = str(x.spelling, 80);
 		// An example that does not use the word teaches nothing: drop it.
 		const example = str(x.example, 300);
@@ -323,7 +326,7 @@ const WORDS_SYSTEM =
 	"Check facts before you call a use wrong. " +
 	"A figure of speech (a metaphor: the atrium of your mind) is right when it keeps the real meaning of the word; it is almost or wrong only when that meaning does not fit. Never mark a use down only for being figurative. " +
 	"Judge the form they wrote, in their sentence. Another form of the word that fits the sentence is right: never ask for the listed form when the sentence needs the form they used. " +
-	"found: the word as they wrote it, or empty when it is not used. " +
+	"found: the word as they wrote it, or empty when it is not used. A word with (written as ...) is in the paragraph in that form: judge that use, never call it missing. " +
 	'result: "right" when the meaning and the grammar both fit. "almost" when the meaning is close but the use is off: wrong grammar for this word ' +
 	"(an object after a verb that takes none, the wrong preposition), or a shade of meaning that is a little off. " +
 	'"wrong" when the meaning does not fit. A spelling mistake alone does not change the result. ' +

@@ -1,5 +1,10 @@
 # What's new
 
+## 0.10.17 (8 Dec 2026)
+
+- **Check my words finds more forms of a word.** "inscrutable" counts for the saved word "inscrutability", and "emaciated" for "emaciation". The same for -able, -ably and -ability, and -ation and -ate.
+- **AI no longer calls a word missing when it is there.** AI is told where each word is. If it still says a word is not used, that word gets no result, not a wrong one.
+
 ## 0.10.16 (8 Dec 2026)
 
 - **Go back to a paragraph you checked**, and its Check my words results show in the side bar again. There is no new AI call. They show on a page of their own, so the list you work on stays as it is. Click the back arrow, or go to a paragraph you did not check, to see your list again.
