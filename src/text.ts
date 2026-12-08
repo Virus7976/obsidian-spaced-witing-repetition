@@ -122,6 +122,18 @@ export function headingLine(lines: string[], name: string): number {
 }
 
 /** What is under the heading with name in it, up to the next heading of the same level or higher. */
+/**
+ * The headings that split a note into parts: the top level with two or more headings.
+ * Empty when there is no such level, so the note is one part.
+ */
+export function splitHeadings(heads: { heading: string; level: number }[]): string[] {
+	for (let l = 1; l <= 6; l++) {
+		const at = heads.filter((h) => h.level === l).map((h) => h.heading.trim()).filter(Boolean);
+		if (at.length >= 2) return [...new Set(at)];
+	}
+	return [];
+}
+
 export function sectionUnder(text: string, name: string): string {
 	const lines = text.replace(/\r\n/g, "\n").split("\n");
 	const at = headingLine(lines, name);

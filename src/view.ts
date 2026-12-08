@@ -34,6 +34,8 @@ export interface Topic {
 	title: string;
 	file: TFile | null;
 	obsi: ObsiItem | null;
+	/** One heading of the note: only the text under it is checked. */
+	part?: string;
 }
 
 export interface Turn {
@@ -887,7 +889,8 @@ export class SessionView extends ItemView {
 		for (const o of this.items) o.open = false;
 		it.answer = this.simple ? this.writingAbout(it) : it.file ? answerRegion(await liveText(this.app, it.file), it.marker) : "";
 		if (it.topic.obsi) await this.plugin.fillMeaning(it.topic.obsi);
-		it.noteText = it.topic.file ? await this.app.vault.cachedRead(it.topic.file) : it.topic.obsi ? itemText(it.topic.obsi) : "";
+		const raw = it.topic.file ? await this.app.vault.cachedRead(it.topic.file) : "";
+		it.noteText = it.topic.file ? (it.topic.part ? sectionUnder(raw, it.topic.part) : raw) : it.topic.obsi ? itemText(it.topic.obsi) : "";
 		it.ai = it.answer ? this.plugin.ai.kept(it.prompt.text, it.noteText, it.answer) : null;
 		it.open = true;
 		this.draw();

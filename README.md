@@ -19,6 +19,7 @@ Writing about an idea in your own words teaches the idea, not one card.
 ## What shows in the list
 
 - **Idea**: a note with the tag. Its name shows.
+- **One part of an idea**: a note with two or more headings gives one topic for each heading, like "Heart: Valves". You write about one part at a time, and AI checks it against that part only. Turn it off in **Settings → Topics → Each heading is its own topic**.
 - **Picture**: a note that starts with a picture. Only the picture shows, until you check it.
 - **Word**, **Card**, **Quote**, **Highlight**: from the Obsi apps, if you use them.
 

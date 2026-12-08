@@ -1,5 +1,10 @@
 # What's new
 
+## 0.11.0 (8 Dec 2026)
+
+- **Learn a big topic one part at a time.** A topic note with two or more headings now gives one topic for each heading. A note "Heart" with the headings Chambers, Valves and Blood flow gives three: "Heart: Chambers", "Heart: Valves" and "Heart: Blood flow". Each comes back on its own schedule, and AI checks what you wrote against that heading's part of the note only. Turn it off in **Settings → Topics → Each heading is its own topic**.
+- A note with one heading, or none, is one topic, as before. A heading topic starts new: the old schedule of the whole note is not used.
+
 ## 0.10.21 (8 Dec 2026)
 
 - **Check my words: a spelling mistake alone is never Wrong.** When AI's fixed sentence is your own sentence with only the spelling changed (and perhaps a small word like "so" added), the result is Right, and it says only the spelling was off.

@@ -7,7 +7,7 @@ import { mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { hashId, plainText, plural } from "./text";
+import { hashId, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
@@ -199,12 +199,15 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.registerEvent(
 			this.app.vault.on("rename", (f, old) => {
 				if (!(f instanceof TFile)) return;
-				const c = this.data.cards[old];
-				if (c) {
-					delete this.data.cards[old];
-					this.data.cards[f.path] = c;
-					this.saveSoon();
+				// The note's own schedule, and one for each of its headings ("path#heading").
+				let moved = false;
+				for (const k of Object.keys(this.data.cards)) {
+					if (k !== old && !k.startsWith(old + "#")) continue;
+					this.data.cards[f.path + k.slice(old.length)] = this.data.cards[k];
+					delete this.data.cards[k];
+					moved = true;
 				}
+				if (moved) this.saveSoon();
 				this.syncTopicsSoon();
 			}),
 		);
@@ -212,10 +215,9 @@ export default class SpacedWritingPlugin extends Plugin {
 			this.app.vault.on("delete", (f) => {
 				if (!(f instanceof TFile)) return;
 				for (const v of this.views()) v.fileGone(f);
-				if (this.data.cards[f.path]) {
-					delete this.data.cards[f.path];
-					this.saveSoon();
-				}
+				const gone = Object.keys(this.data.cards).filter((k) => k === f.path || k.startsWith(f.path + "#"));
+				for (const k of gone) delete this.data.cards[k];
+				if (gone.length) this.saveSoon();
 				if (f.extension === "md") this.syncTopicsSoon();
 			}),
 		);
@@ -387,7 +389,16 @@ export default class SpacedWritingPlugin extends Plugin {
 		const { idea, picture } = this.settings.shows;
 		return topicFiles(this.app, this.settings)
 			.filter((f) => (idea && picture) || (cueImage(this.app, f) ? picture : idea))
-			.map((f) => ({ id: f.path, title: f.basename, file: f, obsi: null }));
+			.flatMap((f) => this.topicsOf(f));
+	}
+
+	/** A note's topics: one for each heading when it has two or more (Settings → Topics), else the whole note. */
+	topicsOf(f: TFile): Topic[] {
+		const whole: Topic = { id: f.path, title: f.basename, file: f, obsi: null };
+		if (!this.settings.splitHeadings || cueImage(this.app, f)) return [whole];
+		const parts = splitHeadings(this.app.metadataCache.getFileCache(f)?.headings ?? []);
+		if (!parts.length) return [whole];
+		return parts.map((h) => ({ id: `${f.path}#${h}`, title: `${f.basename}: ${h}`, file: f, obsi: null, part: h }));
 	}
 
 	/** The id the apps know a thing by: "vocab:<word>" for a word, the highlight's own id, or the note path. */
@@ -395,7 +406,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const o = t.obsi;
 		if (o?.kind === "highlight" && o.hid) return o.hid;
 		if (o?.data) return appCardId(o);
-		return t.file ? t.file.path : t.id;
+		return t.id;
 	}
 
 	private obsiTopics(): Topic[] {
@@ -526,7 +537,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	async writeAbout(file: TFile) {
 		const notes = this.noteTopics();
 		const v = await this.openView();
-		v.start([this.turnFor({ id: file.path, title: file.basename, file, obsi: null }, notes)]);
+		v.start(this.topicsOf(file).map((t) => this.turnFor(t, notes)));
 	}
 
 	/** The Sync folders of the Obsi apps in this vault, like "Obsi/ObsiRead/Sync". */
@@ -586,9 +597,12 @@ export default class SpacedWritingPlugin extends Plugin {
 		const vault = this.app.vault.getName();
 		const now: Record<string, unknown> = {};
 		for (const f of topicFiles(this.app, this.settings)) {
-			const text = plainText(await this.app.vault.cachedRead(f).catch(() => ""), 600);
-			const card = this.data.cards[f.path];
-			now[f.path] = { id: f.path, title: f.basename, text, path: f.path, vault, card: card ? sharedCard(card, f.path) : null };
+			const raw = await this.app.vault.cachedRead(f).catch(() => "");
+			for (const t of this.topicsOf(f)) {
+				const text = plainText(t.part ? sectionUnder(raw, t.part) : raw, 600);
+				const card = this.data.cards[t.id];
+				now[t.id] = { id: t.id, title: t.title, text, path: f.path, vault, card: card ? sharedCard(card, t.id) : null };
+			}
 		}
 		const device = this.syncDevice();
 		const out = topicsFile(this.data.topicSync, now, device, Date.now(), hashId);

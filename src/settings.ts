@@ -62,6 +62,8 @@ export interface Settings {
 	customPrompts: string;
 	/** Show the note's text after you write. */
 	showNote: boolean;
+	/** A note with two or more headings: each heading is its own topic. */
+	splitHeadings: boolean;
 	writeIn: WriteIn;
 	/** The folder for "one note a day" and "one note a topic". */
 	saveFolder: string;
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	kinds: Object.fromEntries(KINDS.map((k) => [k.id, true])),
 	customPrompts: "",
 	showNote: true,
+	splitHeadings: true,
 	writeIn: "open",
 	saveFolder: "Writing",
 	dayFormat: "YYYY-MM-DD",

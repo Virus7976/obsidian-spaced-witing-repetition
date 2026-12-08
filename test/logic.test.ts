@@ -7,7 +7,7 @@ import { answer, appRandom, counts, DAY, dayEnd, interval, javaHash, MINUTE, new
 import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
 import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
+import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
 import { addressProblem } from "../src/safety";
@@ -654,4 +654,16 @@ test("a fix that only corrects the spelling makes the use right", () => {
 	assert.equal(c?.fix, "");
 	assert.equal(c?.instead, "");
 	assert.match(c?.why ?? "", /spelling/);
+});
+
+test("a note splits into one topic for each heading at the top level with two or more", () => {
+	const h = (heading: string, level: number) => ({ heading, level });
+	assert.deepEqual(splitHeadings([h("Heart", 1), h("Chambers", 2), h("Valves", 2), h("Left", 3)]), ["Chambers", "Valves"]);
+	assert.deepEqual(splitHeadings([h("Parts", 1), h("Flow", 1)]), ["Parts", "Flow"]);
+	assert.deepEqual(splitHeadings([h("Only one", 2)]), []);
+	assert.deepEqual(splitHeadings([]), []);
+	assert.deepEqual(splitHeadings([h("Same", 2), h("Same", 2)]), ["Same"]);
+	const note = "# Heart\nIntro.\n## Chambers\nFour chambers.\n### Left\nPumps out.\n## Valves\nFour valves.";
+	assert.equal(sectionUnder(note, "Chambers"), "Four chambers.\n### Left\nPumps out.");
+	assert.equal(sectionUnder(note, "Valves"), "Four valves.");
 });

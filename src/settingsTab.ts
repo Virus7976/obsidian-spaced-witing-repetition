@@ -131,6 +131,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								type: "group",
 								items: [
 									slider("Topics a session", "Topics due first, the most overdue first. Then new topics. Keep it small: 3 topics is about 5 minutes.", "sessionSize", 1, 10),
+									toggle("Each heading is its own topic", "A note with two or more headings gives one topic for each heading. You write about one part at a time. Off: the whole note is one topic.", "splitHeadings"),
 									toggle("Show the note after you write", "The note's text shows under your answer, so you can see what you missed. Off: only a link to open it.", "showNote"),
 								],
 							},
