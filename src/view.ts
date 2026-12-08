@@ -10,7 +10,7 @@ import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
 import { paragraphAt } from "./wordCheck";
 import { topicFor } from "./text";
-import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
+import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
 
 export const VIEW_TYPE = "spaced-writing-panel";
@@ -306,6 +306,8 @@ export class SessionView extends ItemView {
 				cue.createEl("img", { attr: { src: pic.src, alt: pic.rest || "A picture" } });
 				if (pic.rest) cue.createSpan({ text: " " + pic.rest });
 			} else {
+				const pics = this.pictureCount(it.topic);
+				if (pics) setIcon(cue.createSpan({ cls: "sw-pic-mark", attr: { "aria-label": pics === 1 ? "Has a picture" : `Has ${pics} pictures`, "data-tooltip-position": "top" } }), "image");
 				if (it.topic.example) setIcon(cue.createSpan({ cls: "sw-example-mark", attr: { "aria-label": "Example note", "data-tooltip-position": "top" } }), "graduation-cap");
 				cue.appendText(text);
 			}
@@ -472,9 +474,30 @@ export class SessionView extends ItemView {
 		});
 	}
 
+	/** How many pictures a topic has: in its part, or in the whole note. */
+	private pictureCount(t: Topic): number {
+		if (!t.file) return 0;
+		const cache = this.app.metadataCache.getFileCache(t.file);
+		let from = 0;
+		let to = Infinity;
+		if (t.part) {
+			const heads = cache?.headings ?? [];
+			const i = heads.findIndex((h) => h.heading === t.part);
+			if (i < 0) return 0;
+			from = heads[i].position.start.offset;
+			const next = heads.slice(i + 1).find((h) => h.level <= heads[i].level);
+			if (next) to = next.position.start.offset;
+		}
+		return (cache?.embeds ?? []).filter((e) => {
+			if (e.position.start.offset < from || e.position.start.offset >= to) return false;
+			const dest = this.app.metadataCache.getFirstLinkpathDest(e.link, t.file!.path);
+			return !!dest && /^(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(dest.extension);
+		}).length;
+	}
+
 	/** The picture a topic note starts with. Null when it starts with words, or is not a note. */
 	private cueImage(t: Topic): string | null {
-		return t.file ? cueImage(this.app, t.file) : null;
+		return t.file && !t.part ? cueImage(this.app, t.file) : null;
 	}
 
 	/** The heading a thing gets in your note: its name, or "Picture 2" for a picture, so the name stays hidden. */
@@ -612,7 +635,7 @@ export class SessionView extends ItemView {
 			const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
 			// An Obsi thing: the row shows the front, so only the back and where it is from show here.
 			const text = it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.topic.obsi ? answerText(it.topic.obsi, this.plugin.wordInfo(it.topic.obsi)) : it.noteText;
-			void MarkdownRenderer.render(this.app, text, body, it.topic.file?.path ?? this.plugin.cardsPath(), this);
+			void this.renderNote(text, body, it.topic.file?.path ?? this.plugin.cardsPath());
 			return;
 		}
 		const head = box.createDiv({ cls: "sw-note-head" });
@@ -628,7 +651,25 @@ export class SessionView extends ItemView {
 		// An Obsi item is short, so it always shows. A note shows when Settings says.
 		if (file && !this.plugin.settings.showNote) return;
 		const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
-		void MarkdownRenderer.render(this.app, noteBody(it.noteText) || "_(This note is empty.)_", body, file?.path ?? "", this);
+		void this.renderNote(noteBody(it.noteText) || "_(This note is empty.)_", body, file?.path ?? "");
+	}
+
+	/** The note's text, with its pictures in it. Click a picture to see it big in a new tab. */
+	private async renderNote(text: string, body: HTMLElement, path: string) {
+		await MarkdownRenderer.render(this.app, text, body, path, this);
+		body.querySelectorAll<HTMLElement>(".internal-embed.image-embed").forEach((embed) => {
+			const link = embed.getAttribute("src");
+			const file = link ? this.app.metadataCache.getFirstLinkpathDest(link.split("|")[0], path) : null;
+			if (!file) return;
+			embed.addClass("sw-note-pic");
+			embed.setAttr("aria-label", "Open the picture in a window");
+			embed.addEventListener("click", (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				// Obsidian's own pop-out window on a computer. A phone has no windows: a new tab.
+				void (Platform.isDesktopApp ? this.app.workspace.openPopoutLeaf({ size: { width: 900, height: 700 } }) : this.app.workspace.getLeaf("tab")).openFile(file);
+			});
+		});
 	}
 
 	private drawAi(el: HTMLElement, it: Item) {
@@ -649,6 +690,10 @@ export class SessionView extends ItemView {
 			};
 			list(c.right, "check", "is-right");
 			list(c.missed, "x", "is-missed");
+			// The topic's pictures go under AI's answer, beside what it said. They leave the note text above, so they show once.
+			const pics = it.topic.file ? imageEmbeds(it.noteText) : [];
+			el.parentElement?.toggleClass("sw-pics-below", pics.length > 0);
+			if (pics.length) void this.renderNote(pics.map((l) => `![[${l}]]`).join("\n\n"), el.createDiv({ cls: "sw-note-body sw-ai-pics markdown-rendered" }), it.topic.file!.path);
 			return;
 		}
 		if (it.aiBusy) {

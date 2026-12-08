@@ -398,11 +398,12 @@ export default class SpacedWritingPlugin extends Plugin {
 		const example = f.basename === EXAMPLE_NOTE;
 		const name = example ? EXAMPLE_TOPIC : f.basename;
 		const whole: Topic = { id: f.path, title: name, file: f, obsi: null, ...(example ? { example } : {}) };
-		if (!this.settings.splitHeadings || cueImage(this.app, f)) return [whole];
+		if (!this.settings.splitHeadings) return [whole];
 		const cache = this.app.metadataCache.getFileCache(f);
 		const heads = (cache?.headings ?? []).map((h) => ({ heading: h.heading, level: h.level, line: h.position.start.line }));
 		const text = (cache?.sections ?? []).filter((s) => s.type !== "heading" && s.type !== "yaml").map((s) => s.position.start.line);
 		const parts = splitHeadings(heads, text);
+		// A note with parts splits, even when a picture is at the top. Each part shows its own pictures.
 		if (!parts.length) return [whole];
 		return parts.map((h) => ({ id: `${f.path}#${h}`, title: `${name}: ${h}`, file: f, obsi: null, part: h, ...(example ? { example } : {}) }));
 	}
@@ -522,7 +523,7 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** "Idea", "Picture", "Word", "Card", "Quote" or "Highlight". */
 	topicKind(t: Topic): string {
-		return kindLabel(t, !!t.file && !!cueImage(this.app, t.file));
+		return kindLabel(t, !!t.file && !t.part && !!cueImage(this.app, t.file));
 	}
 
 	/** Every Obsi item that Settings lets in, with no limit a session. */

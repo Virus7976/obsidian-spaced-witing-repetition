@@ -1,5 +1,13 @@
 # What's new
 
+## 0.13.6 (8 Dec 2026)
+
+- **Pictures in your notes show well.** When you check a topic, its pictures show in the side bar, as wide as the side bar, with round corners.
+- **Pictures go under the AI answer.** After AI checks your writing, the topic's pictures show at the bottom of its answer, so you see them next to what it said.
+- **Click a picture to see it big.** It opens in Obsidian's own pop-out window. On a phone it opens in a new tab.
+- **The side bar shows which topics have pictures.** A small picture icon is before the name. Point at it to see how many.
+- A note that starts with a picture now splits by heading too, when it has parts. Each part shows its own pictures.
+
 ## 0.13.5 (8 Dec 2026)
 
 - **Alt+K checks your writing about a topic too.** Put the cursor in a paragraph and press Alt+K (Check my words). It finds the topic in your list that the paragraph is about, from the heading above it or from the words you used. That topic opens in the side bar with your paragraph as your answer, and AI checks it. Saved words in the paragraph are checked as before.
