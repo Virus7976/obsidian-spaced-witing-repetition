@@ -441,6 +441,7 @@ test("meaning: one that only points to another word gets that word's meaning (sa
 	assert.deepEqual(pointsTo("In a didactic manner."), { lead: "In a didactic way", base: "didactic" });
 	assert.deepEqual(pointsTo("The quality of being kind."), { lead: "The quality of being kind", base: "kind" });
 	assert.deepEqual(pointsTo("in an orderly fashion; neatly"), { lead: "in an orderly way", base: "orderly" });
+	assert.deepEqual(pointsTo("In a pedagogical manner, like a pedagogue."), { lead: "In a pedagogical way", base: "pedagogical" });
 	assert.equal(pointsTo("Patient self-control; restraint, tolerance."), null);
 	assert.equal(pointsTo("In a hurry, people forget things."), null);
 	assert.equal(joinMeaning("In a didactic way", "Instructive or intended to teach or demonstrate, especially with regard to morality."), "In a didactic way: instructive or intended to teach or demonstrate, especially with regard to morality.");

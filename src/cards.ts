@@ -201,8 +201,10 @@ export function appendQuote(text: string, quote: string, from: string): string {
  * base "didactic". The same rule as Lookup.pointsTo in obsi-core, so the apps and here show the same.
  */
 export function pointsTo(meaning: string): { lead: string; base: string } | null {
-	const m = /^((?:in an? |the (?:state|quality|condition|fact) of being )([a-z][a-z'-]*)(?: manner| way| fashion)?)\s*(?:[.;].*)?$/i.exec(meaning.trim());
+	const m = /^((?:in an? |the (?:state|quality|condition|fact) of being )([a-z][a-z'-]*)( manner| way| fashion)?)\s*([.;,].*)?$/i.exec(meaning.trim());
 	if (!m) return null;
+	// "In a pedagogical manner, like a pedagogue." points; "In a hurry, people forget." does not.
+	if (m[4]?.startsWith(",") && !m[3]) return null;
 	return { lead: m[1].replace(/ (manner|fashion)$/i, " way"), base: m[2] };
 }
 

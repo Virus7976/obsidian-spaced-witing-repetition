@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.5 (7 Dec 2026)
+
+- A meaning like "In a pedagogical manner, like a pedagogue." now gets the meaning of the word it points to, the same as "In a pedagogical manner." does. Before, the part after the comma stopped it.
+
 ## 0.10.4 (7 Dec 2026)
 
 - **Check my words: color them in my note** now uses Obsidian's own colored highlights: `==🟢word==`, `==🟡word==`, `==🔴word==`. No more `<mark>` tags. A word colored the old way gets the new syntax the next time it is checked. Your own highlights are never changed.
