@@ -22,6 +22,8 @@ export interface SyncFile {
 export const TOPICS_FILE = /(^|\/)Sync\/topics-[^/]+\.json$/;
 export const REVIEW_FILE = /(^|\/)Sync\/review-[^/]+\.json$/;
 export const PICKED_FILE = /(^|\/)Review\/picked-[^/]+\.json$/;
+/** "Fuzzy" in an app's quick look: Obsi/<App>/Sync/fuzzy-<device>.json. */
+export const FUZZY_FILE = /(^|\/)Sync\/fuzzy-[^/]+\.json$/;
 
 /** This plugin's folder among the apps' folders: <Obsi root>/Spaced Writing/Sync. */
 export const OWN_APP_FOLDER = "Spaced Writing";
@@ -61,18 +63,14 @@ export function mergeSyncTexts(texts: string[]): Map<string, SyncEntry> {
 }
 
 /**
- * When each topic was last graded Wrong in an app (its "again" time), the newest from every file. Every
- * copy counts, not only the newest one: a later copy from this plugin, with no "again", must not hide it.
+ * When you tapped Fuzzy on each topic in an app's quick look. Per topic the newest written copy wins, from
+ * every device. Its data.at is when you tapped it; 0 means you took it back, so the topic is left out.
  */
-export function againTimes(texts: string[]): Map<string, number> {
+export function fuzzyTimes(texts: string[]): Map<string, number> {
 	const out = new Map<string, number>();
-	for (const t of texts) {
-		const f = parseFile(t);
-		if (!f) continue;
-		for (const [id, e] of Object.entries(f.items)) {
-			const at = num((e?.data as { again?: unknown } | null | undefined)?.again);
-			if (at > (out.get(id) ?? 0)) out.set(id, at);
-		}
+	for (const [id, e] of mergeSyncTexts(texts)) {
+		const at = num((e.data as { at?: unknown } | null)?.at);
+		if (at > 0) out.set(id, at);
 	}
 	return out;
 }

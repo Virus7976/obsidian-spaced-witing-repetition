@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { answer, appRandom, counts, DAY, dayEnd, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
 import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
-import { againTimes, mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
+import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
@@ -673,15 +673,17 @@ test("a note splits into one topic for each heading at the top level with two or
 	assert.equal(sectionUnder(note, "Valves"), "Four valves.");
 });
 
-test("a Wrong on the phone counts from every topics file, not only the newest copy", () => {
-	const file = (items: Record<string, { at: number; data: unknown }>) => JSON.stringify({ v: 1, device: "x", at: 1, items, gone: {} });
-	const phone = file({ "Heart.md#Valves": { at: 100, data: { id: "Heart.md#Valves", again: 100 } } });
-	// The plugin wrote the same topic later, with no "again": it is the newest copy, but must not hide the Wrong.
-	const plugin = file({ "Heart.md#Valves": { at: 200, data: { id: "Heart.md#Valves" } }, "Heart.md#Chambers": { at: 50, data: {} } });
-	const older = file({ "Heart.md#Valves": { at: 40, data: { again: 40 } } });
-	const t = againTimes([plugin, phone, older, "not json"]);
-	assert.equal(t.get("Heart.md#Valves"), 100);
+test("Fuzzy on the phone: the newest copy of each topic wins, and 0 means taken back", () => {
+	const file = (device: string, items: Record<string, { at: number; data: unknown }>) => JSON.stringify({ v: 1, device, name: "ObsiRead", at: 1, items, gone: {} });
+	const phone = file("p1", { "Heart.md#Valves": { at: 100, data: { at: 90 } }, "Heart.md#Chambers": { at: 100, data: { at: 95 } }, "DNA.md": { at: 10, data: { at: 10 } } });
+	// The tablet took Chambers back later (0), and tapped DNA again later.
+	const tablet = file("p2", { "Heart.md#Chambers": { at: 200, data: { at: 0 } }, "DNA.md": { at: 300, data: { at: 300 } } });
+	const t = fuzzyTimes([phone, tablet, "not json"]);
+	assert.equal(t.get("Heart.md#Valves"), 90);
 	assert.equal(t.has("Heart.md#Chambers"), false);
+	assert.equal(t.get("DNA.md"), 300);
+	assert.ok(FUZZY_FILE.test("Obsi/ObsiRead/Sync/fuzzy-abc.json"));
+	assert.ok(!FUZZY_FILE.test("Obsi/ObsiRead/Sync/topics-abc.json"));
 });
 
 test("a topic sends the names of its pictures to the phone", () => {

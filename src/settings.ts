@@ -198,7 +198,7 @@ export interface PluginData {
 	checked: Record<string, { at: number; checks: WordCheck[] }>;
 	/** When it last said the saved checks take much room. */
 	checkedWarned: number;
-	/** When you last graded each topic here, on this computer. A Wrong in an app after that puts it first. */
+	/** When you last graded each topic here, on this computer. A Fuzzy in an app after that puts it first. */
 	wroteAt: Record<string, number>;
 }
 

@@ -3,7 +3,7 @@ import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
 import { appCardId, editCardBack, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
-import { againTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
+import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
@@ -45,8 +45,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	private topicsTimer = 0;
 	/** Schedules of notes from the apps' topics files, by note path. */
 	private topicCards = new Map<string, AppCard>();
-	/** Topics graded Wrong in an app, with when: they go first in the next list. */
-	private topicAgain = new Map<string, number>();
+	/** Topics you tapped Fuzzy on in an app's quick look, with when: they go first in the next list. */
+	private topicFuzzy = new Map<string, number>();
 	/** Every word, card and quote from the Obsi apps, before Settings filters them. Empty when there are none. */
 	obsiAll: ObsiItem[] = [];
 	/** Where the Obsi apps keep their notes, like "Obsi". "" when no Obsi app writes to this vault. */
@@ -209,7 +209,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		// The Obsi apps' files change when a phone syncs. Read them again a moment after.
 		const obsiChange = (path: string) => {
 			if (this.isOwnFile(path)) return;
-			if ([SYNC_FILE, TOPICS_FILE, REVIEW_FILE, PICKED_FILE].some((r) => r.test(path)) || (this.obsiFolder && path === this.obsiFolder + "/Cards.md")) this.loadObsiSoon();
+			if ([SYNC_FILE, TOPICS_FILE, REVIEW_FILE, PICKED_FILE, FUZZY_FILE].some((r) => r.test(path)) || (this.obsiFolder && path === this.obsiFolder + "/Cards.md")) this.loadObsiSoon();
 		};
 		this.registerEvent(
 			this.app.vault.on("modify", (f) => {
@@ -297,7 +297,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	 */
 	async loadObsi() {
 		const all = this.app.vault.getFiles();
-		const any = all.find((f) => [SYNC_FILE, TOPICS_FILE, REVIEW_FILE, PICKED_FILE].some((r) => r.test(f.path)));
+		const any = all.find((f) => [SYNC_FILE, TOPICS_FILE, REVIEW_FILE, PICKED_FILE, FUZZY_FILE].some((r) => r.test(f.path)));
 		this.obsiFolder = any ? obsiRoot(any.path) : this.app.vault.getAbstractFileByPath("Obsi") instanceof TFolder ? "Obsi" : "";
 		const root = this.obsiFolder;
 		const under = (r: RegExp) => (root ? all.filter((f) => f.path.startsWith(root + "/") && r.test(f.path)) : []);
@@ -319,9 +319,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		// Topics graded in the apps: Obsi/*/Sync/topics-*.json. Per note, the newest wins.
 		this.topicCards.clear();
-		const topicTexts = await read(under(TOPICS_FILE));
-		this.topicAgain = againTimes(topicTexts);
-		for (const [id, e] of mergeSyncTexts(topicTexts)) {
+		this.topicFuzzy = fuzzyTimes(await read(under(FUZZY_FILE)));
+		for (const [id, e] of mergeSyncTexts(await read(under(TOPICS_FILE)))) {
 			const card = (e.data as { card?: AppCard | null } | null)?.card;
 			if (card && typeof card === "object") this.topicCards.set(id, card);
 		}
@@ -438,7 +437,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** New: a fresh list now, even when one is up. Words you just used wrong or almost right go first. */
 	async startSession(fresh = false) {
 		const open = this.views()[0];
-		// Words you just used wrong, then topics you got wrong on the phone since you last wrote about them here.
+		// Words you just used wrong, then topics you tapped Fuzzy on, on the phone, since you last wrote about them here.
 		const missed = [...(fresh ? (open?.missedIds() ?? []) : []), ...this.phoneMissed()];
 		if (!fresh && open?.running && this.settings.style === "simple") {
 			await this.openView();
@@ -491,9 +490,9 @@ export default class SpacedWritingPlugin extends Plugin {
 		else v.refresh();
 	}
 
-	/** Topics graded Wrong in an app after you last wrote about them here, the newest Wrong first. */
+	/** Topics you tapped Fuzzy on in an app after you last wrote about them here, the newest first. */
 	phoneMissed(): string[] {
-		return [...this.topicAgain]
+		return [...this.topicFuzzy]
 			.filter(([id, at]) => at > (this.data.wroteAt[id] ?? 0))
 			.sort((a, b) => b[1] - a[1])
 			.map(([id]) => id);

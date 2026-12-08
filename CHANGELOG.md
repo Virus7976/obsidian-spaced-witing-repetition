@@ -1,5 +1,9 @@
 # What's new
 
+## 0.12.3 (8 Dec 2026)
+
+- **Fuzzy on the phone comes first here.** The phone apps now have a quick look for your topics: Got it or Fuzzy. It never changes your writing schedule. When you tap Fuzzy, the topic goes to the top of your next writing list here, until you check it here. A Fuzzy you take back on the phone does not count. (This replaces the 0.12.1 change for a Wrong on the phone.)
+
 ## 0.12.2 (8 Dec 2026)
 
 - **Pictures reach the phone from any folder.** Each picture is now sent with its full place in the vault (like "Attachments/heart.png"), found the same way Obsidian finds it. A link to a picture that is not there is left out.
