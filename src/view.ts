@@ -504,7 +504,12 @@ export class SessionView extends ItemView {
 		const card = this.plugin.data.cards[it.topic.id];
 		const later = !it.grade && !!card && !isNew(card) && card.due > dayEnd(Date.now());
 		row.toggleClass("is-later", later);
-		head.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "sw-thing-kind tree-item-flair", text: it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays((card.due - Date.now()) / DAY)}` : kindLabel(it.topic, !!img) });
+		// Check my words: what AI said is the label, in its color. "Almost · 2d" when it is graded too.
+		const u = it.usage?.found ? it.usage : null;
+		const verdict = u ? (u.right ? "right" : u.almost ? "almost" : "wrong") : "";
+		const label = u ? { right: "Right", almost: "Almost", wrong: "Wrong" }[verdict as "right"] + (it.grade ? ` · ${shortDays(it.days)}` : "") : it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays((card.due - Date.now()) / DAY)}` : kindLabel(it.topic, !!img);
+		const flair = head.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "sw-thing-kind tree-item-flair", text: label });
+		if (verdict) flair.addClass(`sw-verdict-${verdict}`);
 		{
 			// Answered ones can be done again at once: the time shown is only when it is best to.
 			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : it.grade ? "Do it again" : "Check it" });
@@ -904,36 +909,31 @@ export class SessionView extends ItemView {
 	private drawUsage(row: HTMLElement, it: Item) {
 		const c = it.usage;
 		if (!c) return;
+		// Quiet, like a search result under a file: the label on the right says right or wrong.
 		const box = row.createDiv({ cls: "sw-usage" });
-		box.toggleClass("is-wrong", !!c.found && !c.right && !c.almost);
-		box.toggleClass("is-almost", !!c.found && c.almost);
-		const head = box.createDiv({ cls: "sw-usage-head" });
-		setIcon(head.createSpan({ cls: "sw-usage-icon" }), !c.found ? "minus" : c.right ? "check" : c.almost ? "circle-alert" : "x");
-		head.createSpan({ text: !c.found ? "Not used in that paragraph" : c.right ? "Used right" : c.almost ? "Almost right" : "Used wrong" });
-		const hide = head.createEl("button", { cls: "clickable-icon sw-usage-close", attr: { type: "button", "aria-label": "Hide this" } });
+		if (c.found) box.addClass(c.right ? "is-right" : c.almost ? "is-almost" : "is-wrong");
+		const hide = box.createEl("button", { cls: "clickable-icon sw-usage-close", attr: { type: "button", "aria-label": "Hide this" } });
 		setIcon(hide, "x");
 		hide.addEventListener("click", (e) => {
 			e.stopPropagation();
 			it.usage = undefined;
 			this.draw();
 		});
-		if (c.found && c.found.toLowerCase() !== c.word.toLowerCase()) box.createDiv({ cls: "sw-usage-muted", text: `You wrote "${c.found}"` });
-		if (c.spelling) box.createDiv({ text: `Spelling: ${c.spelling}` });
-		if (c.why) box.createDiv({ text: c.why });
+		if (!c.found) {
+			box.createDiv({ cls: "sw-usage-why", text: "Not in that paragraph." });
+			return;
+		}
+		if (c.why) box.createDiv({ cls: "sw-usage-why", text: c.why });
 		const line = (label: string, text: string) => {
-			const d = box.createDiv();
-			d.createSpan({ cls: "sw-usage-muted", text: label });
-			d.appendText(text);
+			box.createDiv({ cls: "sw-usage-label", text: label });
+			box.createDiv({ cls: "sw-usage-value", text });
 		};
-		if (c.fix) line("Your sentence, fixed: ", c.fix);
-		if (c.instead && c.instead.toLowerCase() !== c.word.toLowerCase()) line("Or use: ", c.instead);
+		if (c.spelling) line("Spelling", c.spelling);
+		if (c.fix) line("Fixed", c.fix);
+		if (c.instead && c.instead.toLowerCase() !== c.word.toLowerCase()) line("Or use", c.instead);
 		// AI gave no good example: use the one from the dictionary, if there is one.
 		const example = c.example || this.plugin.data.dict[c.word.toLowerCase()]?.example || "";
-		if (example) {
-			const ex = box.createDiv();
-			ex.createSpan({ cls: "sw-usage-muted", text: c.right ? "Also right: " : "Right use: " });
-			ex.appendText(example);
-		}
+		if (example) line("Example", example);
 	}
 
 	private grade(it: Item, g: Grade) {

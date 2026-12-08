@@ -122,7 +122,19 @@ export class Ai {
 		return h;
 	}
 
+	/**
+	 * On OpenRouter many models think first by default (Claude Haiku 5.5 does), and the thinking can use up
+	 * every token, so no answer comes back. This job is small: ask with no thinking. A model that must think
+	 * (Gemini 3.8 Flash) says no to that, or answers empty: then ask once more with a little thinking and more room.
+	 */
 	private async call(s: AiTarget, key: string, system: string, user: string, maxTokens: number): Promise<string> {
+		if (s.provider !== "openrouter") return this.callOnce(s, key, system, user, maxTokens, "");
+		const answer = await this.callOnce(s, key, system, user, maxTokens, "none");
+		if (answer || this.lastError === "The key was not accepted.") return answer;
+		return this.callOnce(s, key, system, user, maxTokens + 2048, "low");
+	}
+
+	private async callOnce(s: AiTarget, key: string, system: string, user: string, maxTokens: number, effort: "" | "none" | "low"): Promise<string> {
 		this.lastError = "";
 		// Checked at each call: a key never goes to an address that could be read on the way.
 		const problem = addressProblem(s.baseUrl, key !== "");
@@ -147,6 +159,8 @@ export class Ai {
 								max_tokens: maxTokens,
 								// Thinking models in Ollama would spend every token thinking. This job is small.
 								...(own ? { reasoning_effort: "none" } : {}),
+								// OpenRouter: how much to think, and keep the thinking out of the answer.
+								...(effort ? { reasoning: { effort, exclude: true } } : {}),
 								messages: [
 									{ role: "system", content: system },
 									{ role: "user", content: user },

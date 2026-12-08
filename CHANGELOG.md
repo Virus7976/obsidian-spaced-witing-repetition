@@ -1,5 +1,10 @@
 # What's new
 
+## 0.10.8 (7 Dec 2026)
+
+- **Check my words looks calmer.** The label on the right of the word says Right, Almost or Wrong, in its color. Under it, in small text on a light fade of that color: why, then Spelling, Fixed, Or use and Example. No more bar, icon and big heading. The close button shows when you point at the row.
+- **AI on OpenRouter**: models that think first by default, like Claude Haiku 5.5, now answer. AI is asked not to think, since this job is small. A model that must think gets a little thinking and more room.
+
 ## 0.10.7 (7 Dec 2026)
 
 - **Check my words**: a word used right with another of its meanings now counts as right. "atrium" as a hall in a building is right, even when you saved it for the heart. The side bar says it is another meaning, and gives the one you are learning.

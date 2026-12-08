@@ -171,15 +171,21 @@ button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padd
 .sw-new-row .sw-new-pic { flex: none; }
 
 /* Check my words, under a word's row */
-.sw-usage { display: flex; flex-direction: column; gap: var(--size-2-2); margin: var(--size-2-2) 0 var(--size-4-2) var(--size-4-4); padding-inline-start: var(--size-4-3); border-inline-start: 2px solid var(--color-green); font-size: var(--font-ui-small); }
-.sw-usage.is-wrong { border-inline-start-color: var(--color-red); }
-.sw-usage.is-almost { border-inline-start-color: var(--color-yellow); }
-.sw-usage-head { display: flex; align-items: center; gap: var(--size-2-3); font-weight: var(--font-semibold); }
-.sw-usage-icon { display: flex; color: var(--color-green); }
-.sw-usage.is-wrong .sw-usage-icon { color: var(--color-red); }
-.sw-usage.is-almost .sw-usage-icon { color: var(--color-yellow); }
-.sw-usage-muted { color: var(--text-muted); font-weight: normal; }
-button.sw-usage-close { margin-inline-start: auto; padding: 2px; height: auto; }
+.sw-usage { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: var(--size-4-3); row-gap: var(--size-2-2); margin: calc(-1 * var(--size-2-1)) 0 var(--size-4-2); margin-inline: var(--size-2-2); padding: var(--size-2-3) var(--size-4-6) var(--size-2-3) var(--size-4-4); border-radius: var(--radius-s); font-size: var(--font-ui-smaller); line-height: var(--line-height-tight); color: var(--text-muted); }
+/* A light fade of the verdict's color, from the left. */
+.sw-usage.is-right { background: linear-gradient(to right, rgba(var(--color-green-rgb), 0.1), transparent 75%); }
+.sw-usage.is-almost { background: linear-gradient(to right, rgba(var(--color-yellow-rgb), 0.1), transparent 75%); }
+.sw-usage.is-wrong { background: linear-gradient(to right, rgba(var(--color-red-rgb), 0.1), transparent 75%); }
+.sw-usage-why { grid-column: 1 / -1; }
+.sw-usage-label { color: var(--text-faint); }
+.sw-usage-value { color: var(--text-normal); min-width: 0; overflow-wrap: anywhere; }
+button.sw-usage-close { position: absolute; top: var(--size-2-1); inset-inline-end: 0; padding: 2px; height: auto; opacity: 0; }
+.sw-usage-close svg { width: var(--icon-xs); height: var(--icon-xs); }
+.sw-thing:hover .sw-usage-close, .sw-usage-close:focus-visible { opacity: 1; }
+@media (hover: none) { button.sw-usage-close { opacity: 1; } }
+.sw-thing-kind.sw-verdict-right { color: var(--color-green); }
+.sw-thing-kind.sw-verdict-almost { color: var(--color-yellow); }
+.sw-thing-kind.sw-verdict-wrong { color: var(--color-red); }
 
 button.sw-new-hide { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-new-msg { color: var(--text-muted); font-size: var(--font-ui-smaller); }
