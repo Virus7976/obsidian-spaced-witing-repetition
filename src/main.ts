@@ -8,13 +8,13 @@ import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PI
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
+import { EXAMPLE_NOTE, EXAMPLE_TOPIC, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
-import { checkKey, colorWords, paragraphAt, paragraphDone } from "./wordCheck";
+import { checkKey, colorWords, markQuotes, paragraphAt, paragraphDone } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
 import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
@@ -60,8 +60,22 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.data = mergeData(await this.loadData());
 		this.settings = this.data.settings;
 		// Before 0.10 the days were not kept: take them from when each thing was last checked.
-		if (!this.data.days.length) this.data.days = [...new Set(Object.values(this.data.cards).map((c) => c.lastAt).filter((t) => t > 0).map(dayKey))].sort().slice(-400);
-		this.ai = new Ai(this.app, () => this.data, () => this.saveSoon());
+		if (!this.data.days.length)
+			this.data.days = [
+				...new Set(
+					Object.values(this.data.cards)
+						.map((c) => c.lastAt)
+						.filter((t) => t > 0)
+						.map(dayKey),
+				),
+			]
+				.sort()
+				.slice(-400);
+		this.ai = new Ai(
+			this.app,
+			() => this.data,
+			() => this.saveSoon(),
+		);
 
 		this.registerView(VIEW_TYPE, (leaf) => new SessionView(leaf, this));
 		this.registerView(WHATS_NEW_VIEW, (leaf) => new WhatsNewView(leaf, this));
@@ -380,14 +394,17 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** A note's topics: one for each heading when it has two or more (Settings → Topics), else the whole note. */
 	topicsOf(f: TFile): Topic[] {
-		const whole: Topic = { id: f.path, title: f.basename, file: f, obsi: null };
+		// The example note is about the heart: its rows say so, with an example mark, not the file name.
+		const example = f.basename === EXAMPLE_NOTE;
+		const name = example ? EXAMPLE_TOPIC : f.basename;
+		const whole: Topic = { id: f.path, title: name, file: f, obsi: null, ...(example ? { example } : {}) };
 		if (!this.settings.splitHeadings || cueImage(this.app, f)) return [whole];
 		const cache = this.app.metadataCache.getFileCache(f);
 		const heads = (cache?.headings ?? []).map((h) => ({ heading: h.heading, level: h.level, line: h.position.start.line }));
 		const text = (cache?.sections ?? []).filter((s) => s.type !== "heading" && s.type !== "yaml").map((s) => s.position.start.line);
 		const parts = splitHeadings(heads, text);
 		if (!parts.length) return [whole];
-		return parts.map((h) => ({ id: `${f.path}#${h}`, title: `${f.basename}: ${h}`, file: f, obsi: null, part: h }));
+		return parts.map((h) => ({ id: `${f.path}#${h}`, title: `${name}: ${h}`, file: f, obsi: null, part: h, ...(example ? { example } : {}) }));
 	}
 
 	/** The id the apps know a thing by: "vocab:<word>" for a word, the highlight's own id, or the note path. */
@@ -475,13 +492,17 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		const pick = (list: Topic[], n: number) => {
 			const byId = new Map(list.map((t) => [t.id, t]));
-			return pickSession(this.queue(list), now, n, seed).map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
+			return pickSession(this.queue(list), now, n, seed)
+				.map((q) => byId.get(q.path))
+				.filter((t): t is Topic => !!t);
 		};
 		// "Everything due" and "Everything": one list of notes and words together, the due ones first.
 		const everything = () => {
 			const all = [...notes, ...obsi];
 			const byId = new Map(all.map((t) => [t.id, t]));
-			return orderAll(this.queue(all), now, seed, this.settings.show === "all").map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
+			return orderAll(this.queue(all), now, seed, this.settings.show === "all")
+				.map((q) => byId.get(q.path))
+				.filter((t): t is Topic => !!t);
 		};
 		const picks = firstOf(this.settings.show === "few" ? [...pick(notes, this.settings.sessionSize), ...pick(obsi, this.settings.obsiPerSession)] : everything());
 		if (!notes.length && !obsi.length) new Notice(`No topics yet. Add the tag #${this.tagName()} to a note.`);
@@ -700,30 +721,62 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/** Check my words: color each checked word in the note, green when right, red when wrong. */
-	private colorInNote(editor: Editor, text: string, checks: { found: string; right: boolean; almost: boolean }[]) {
-		const colored = colorWords(text, checks.filter((c) => c.found).map((c) => ({ found: c.found, color: c.right ? "right" : c.almost ? "almost" : "wrong" })));
-		if (colored === text) return;
+	private colorInNote(editor: Editor, text: string, checks: { found: string; right: boolean; almost: boolean }[]): string {
+		return this.putInNote(
+			editor,
+			text,
+			colorWords(
+				text,
+				checks.filter((c) => c.found).map((c) => ({ found: c.found, color: c.right ? "right" : c.almost ? "almost" : "wrong" })),
+			),
+		);
+	}
+
+	/** Puts [colored] where [text] is in the note. Gives the paragraph as it is now. */
+	private putInNote(editor: Editor, text: string, colored: string): string {
+		if (colored === text) return text;
 		// You may have written more while AI answered: find the paragraph where it is now.
 		const at = editor.getValue().indexOf(text);
-		if (at < 0) return;
+		if (at < 0) return text;
 		editor.replaceRange(colored, editor.offsetToPos(at), editor.offsetToPos(at + text.length));
 		// The new text is not a new paragraph to check.
 		this.autoDone.add(colored.trim());
+		return colored;
 	}
 
 	/** Check my words: the paragraph at the cursor, every saved word in it, even spelled wrong. */
+	/**
+	 * Check my words (Alt+K): checks the paragraph at the cursor two ways. The topic in your list it is
+	 * about opens, with the paragraph as your answer. And AI checks each saved word in it.
+	 */
 	async checkWords(editor: Editor) {
-		if (!this.ai.usable()) {
-			new Notice("Check my words needs AI. Turn it on in Settings → Spaced Writing → AI.");
-			return;
-		}
 		const text = paragraphAt(editor);
 		if (!text) {
 			new Notice("Put the cursor in a paragraph you wrote.");
 			return;
 		}
+		let heading = "";
+		for (let n = editor.getCursor().line; n >= 0; n--) {
+			const m = /^#{1,6}\s+(.*)$/.exec(editor.getLine(n));
+			if (m) {
+				heading = m[1].trim();
+				break;
+			}
+		}
+		const v = this.views()[0];
+		const topic = v ? await v.checkWriting(text, heading) : false;
+		if (!this.ai.usable()) {
+			if (topic === false) new Notice("Check my words needs AI. Turn it on in Settings → Spaced Writing → AI check.");
+			return;
+		}
 		this.autoDone.add(text);
-		await this.checkText(text, false, editor);
+		// With a topic found, say nothing more when no saved word is in it.
+		const now = await this.checkText(text, topic !== false, editor);
+		// The parts of your writing about the topic that are wrong go red, and partly right ones yellow.
+		if (topic && this.settings.ai.colorWords) {
+			const marks = [...(topic.unclear ?? []).map((quote) => ({ quote, color: "almost" as const })), ...(topic.wrong ?? []).map((quote) => ({ quote, color: "wrong" as const }))];
+			this.putInNote(editor, now, markQuotes(now, marks));
+		}
 	}
 
 	/**
@@ -731,39 +784,54 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * bar. Quiet: by itself, after a paragraph. It says nothing when there are no words, and does not open
 	 * a closed side bar.
 	 */
-	async checkText(text: string, quiet: boolean, editor?: Editor) {
+	async checkText(text: string, quiet: boolean, editor?: Editor): Promise<string> {
 		// The words in the side bar first: those are the ones you are writing with. Else every saved word.
-		const inList = [...new Map(this.views().flatMap((v) => v.listItems()).map((o) => [o.id, o])).values()].filter((o) => this.checkableWords().includes(o));
+		const inList = [
+			...new Map(
+				this.views()
+					.flatMap((v) => v.listItems())
+					.map((o) => [o.id, o]),
+			).values(),
+		].filter((o) => this.checkableWords().includes(o));
 		let items = inList;
-		let hits = wordsIn(text, items.map((o) => o.word));
+		let hits = wordsIn(
+			text,
+			items.map((o) => o.word),
+		);
 		if (!hits.length) {
 			items = this.checkableWords();
-			hits = wordsIn(text, items.map((o) => o.word));
+			hits = wordsIn(
+				text,
+				items.map((o) => o.word),
+			);
 		}
 		if (!hits.length) {
-			if (!quiet) new Notice("None of your saved words are in this paragraph. To check what you wrote about a topic, click the topic in the side bar.");
-			return;
+			if (!quiet) new Notice("No saved word and no topic in your list is in this paragraph. Start writing first, then write about a topic in the list.");
+			return text;
 		}
 		const byWord = new Map(items.map((o) => [o.word, o]));
 		const names = hits.map((h) => h.word);
 		const wait = quiet ? null : new Notice(`Checking ${names.join(", ")}…`, 0);
-		const checks = await this.ai.checkWords(text, hits.map((h) => ({ word: h.word, found: h.found, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })));
+		const checks = await this.ai.checkWords(
+			text,
+			hits.map((h) => ({ word: h.word, found: h.found, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })),
+		);
 		wait?.hide();
 		if (!checks) {
 			if (!quiet) new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);
-			return;
+			return text;
 		}
 		this.saveCheck(text, checks);
 		// Each word shows its answer under its row in the side bar. A word not in the list joins it.
-		if (editor && this.settings.ai.colorWords) this.colorInNote(editor, text, checks);
+		const now = editor && this.settings.ai.colorWords ? this.colorInNote(editor, text, checks) : text;
 		const back = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? null;
 		const found = checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
 		const notes = this.noteTopics();
 		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
 		const used = checks.filter((c) => c.found);
-		if (quiet && !used.length) return;
+		if (quiet && !used.length) return now;
 		const v = quiet ? (this.views()[0] ?? null) : await this.openView();
-		if (!v) return;
+		if (!v) return now;
 		v.leaveSaved();
 		if (v.hasList) v.addTurns(turns);
 		else v.start(turns);
@@ -786,9 +854,12 @@ export default class SpacedWritingPlugin extends Plugin {
 			.filter(Boolean)
 			.join(" ");
 		// By itself: a notice only when a word is not used right.
-		if (quiet && !wrong && !almost) return;
+		if (quiet && !wrong && !almost) return now;
 		const said = [wrong ? `${wrong} used wrong` : "", almost ? `${almost} almost right` : ""].filter(Boolean).join(", ");
-		new Notice(!used.length ? "None of your words are used in that paragraph." : `${said ? `${said}, of ${used.length}` : `All ${used.length} used right`}. See the side bar.${marks ? " " + marks : ""}`);
+		new Notice(
+			!used.length ? "None of your words are used in that paragraph." : `${said ? `${said}, of ${used.length}` : `All ${used.length} used right`}. See the side bar.${marks ? " " + marks : ""}`,
+		);
+		return now;
 	}
 
 	/** Keeps a paragraph's results, so going back to it shows them again. The newest ones are kept. */
@@ -823,7 +894,12 @@ export default class SpacedWritingPlugin extends Plugin {
 		const notes = this.noteTopics();
 		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
 		// On a page of its own: the list you work on stays as it is, one click away.
-		v.showSaved(turns, saved.checks.map((c) => ({ id: byWord.get(c.word)?.id ?? "", check: c })), saved.at, () => (this.shownCheck = ""));
+		v.showSaved(
+			turns,
+			saved.checks.map((c) => ({ id: byWord.get(c.word)?.id ?? "", check: c })),
+			saved.at,
+			() => (this.shownCheck = ""),
+		);
 	}
 
 	/** "120 paragraphs, about 95 KB." for Settings. */
@@ -907,7 +983,10 @@ export default class SpacedWritingPlugin extends Plugin {
 			return r && r.status === 200 ? (r.json as unknown) : null;
 		};
 		try {
-			const [dict, like] = await Promise.all([get(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(k)}`), get(`https://api.datamuse.com/words?ml=${encodeURIComponent(k)}&max=10`)]);
+			const [dict, like] = await Promise.all([
+				get(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(k)}`),
+				get(`https://api.datamuse.com/words?ml=${encodeURIComponent(k)}&max=10`),
+			]);
 			if (dict === null && like === null) return false;
 			this.data.dict[k] = { ...parseWordInfo(dict, like, Date.now()), ...(had?.meaning ? { meaning: had.meaning } : {}) };
 			this.saveSoon();
@@ -1165,7 +1244,7 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** Makes "Spaced Writing example.md" from your tag and settings, and opens it. An old one is opened, not changed. */
 	async makeExample() {
-		const path = "Spaced Writing example.md";
+		const path = `${EXAMPLE_NOTE}.md`;
 		let file = this.app.vault.getAbstractFileByPath(path);
 		const had = file instanceof TFile;
 		try {
@@ -1235,7 +1314,11 @@ export default class SpacedWritingPlugin extends Plugin {
 		const title = at(n).split("/").pop()!.replace(/\.md$/, "");
 		let file: TFile | null = null;
 		try {
-			const tp = (this.app as unknown as { plugins?: { plugins?: Record<string, { templater?: { create_new_note_from_template?: (t: TFile, f: unknown, name: string, open: boolean) => Promise<TFile | undefined> } }> } }).plugins?.plugins?.["templater-obsidian"]?.templater;
+			const tp = (
+				this.app as unknown as {
+					plugins?: { plugins?: Record<string, { templater?: { create_new_note_from_template?: (t: TFile, f: unknown, name: string, open: boolean) => Promise<TFile | undefined> } }> };
+				}
+			).plugins?.plugins?.["templater-obsidian"]?.templater;
 			if (template && hasTemplater(this.app) && tp?.create_new_note_from_template) {
 				file = (await tp.create_new_note_from_template(template, parent, title, false)) ?? null;
 			}
@@ -1286,7 +1369,10 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	private views(): SessionView[] {
-		return this.app.workspace.getLeavesOfType(VIEW_TYPE).map((l) => l.view).filter((v): v is SessionView => v instanceof SessionView);
+		return this.app.workspace
+			.getLeavesOfType(VIEW_TYPE)
+			.map((l) => l.view)
+			.filter((v): v is SessionView => v instanceof SessionView);
 	}
 
 	/** The side bar panel, opened in the right side bar when it is not open. */

@@ -112,13 +112,25 @@ export function removeEmptyBlock(text: string, marker: string): string {
 
 /** A file name with no letters that are not allowed in a file name. */
 export function safeName(name: string): string {
-	return name.replace(/[\\/:*?"<>|#^[\]]/g, "-").replace(/\s+/g, " ").trim() || "Untitled";
+	return (
+		name
+			.replace(/[\\/:*?"<>|#^[\]]/g, "-")
+			.replace(/\s+/g, " ")
+			.trim() || "Untitled"
+	);
 }
 
 /** The line of the first heading that has name in it (any case). -1 when there is none. */
 export function headingLine(lines: string[], name: string): number {
 	const n = name.toLowerCase().trim();
-	return lines.findIndex((l) => /^#{1,6}\s/.test(l) && l.replace(/^#+\s*/, "").toLowerCase().includes(n));
+	return lines.findIndex(
+		(l) =>
+			/^#{1,6}\s/.test(l) &&
+			l
+				.replace(/^#+\s*/, "")
+				.toLowerCase()
+				.includes(n),
+	);
 }
 
 /** What is under the heading with name in it, up to the next heading of the same level or higher. */
@@ -172,16 +184,20 @@ export function sectionUnder(text: string, name: string): string {
 	return out.join("\n").trim();
 }
 
+/** The example note's file name, and the topic it is about: its rows say "Heart: Valves", with an example mark. */
+export const EXAMPLE_NOTE = "Spaced Writing example";
+export const EXAMPLE_TOPIC = "Heart";
+
 /** The example topic note: made from your tag and settings, to show how a note is written. */
 export function exampleNote(tag: string, split: boolean): string {
 	const how = split
-		? `> Each \`##\` heading below is its own topic: "Spaced Writing example: Chambers", "…: Valves" and "…: Blood flow". You write about one part at a time.`
+		? `> Each \`##\` heading below is its own topic. In the side bar they show as "Heart: Chambers", "Heart: Valves" and "Heart: Blood flow", with a small cap that marks the example. You write about one part at a time.`
 		: "> The whole note is one topic. (Turn on Settings → Topics → Each heading is its own topic to learn it one part at a time.)";
 	return [
 		"---",
 		`tags: [${tag}]`,
 		"---",
-		"> [!tip] An example from Spaced Writing",
+		"> [!tip] An example from Spaced Writing: the heart",
 		`> The tag #${tag} makes this note a topic. Write the facts here, in your own words, once.`,
 		how,
 		"> Then click Start writing. Write what you remember in another note, and check it against this one.",
@@ -216,4 +232,40 @@ export function fillTemplate(text: string, title: string, date: string, time: st
 		.replace(/\{\{\s*title\s*\}\}/gi, title)
 		.replace(/\{\{\s*date\s*\}\}/gi, date)
 		.replace(/\{\{\s*time\s*\}\}/gi, time);
+}
+
+const SKIP_WORDS = new Set(
+	"that this with from they them their there have been were what when which about into your than then also only just more most some such very will would could should does each".split(" "),
+);
+
+/** The words that say what a text is about: 4 letters or more, lower case, without common small words. */
+function keyWords(text: string): Set<string> {
+	return new Set((text.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []).filter((w) => !SKIP_WORDS.has(w)));
+}
+
+/**
+ * Which topic a paragraph you wrote is about. First the heading above it: a topic with that name, or that
+ * part's name. Else the topic whose note shares the most words with it (its name counts twice), at least 2.
+ * Null when none fits.
+ */
+export function topicFor(paragraph: string, heading: string, topics: { id: string; title: string; part?: string; text: string }[]): string | null {
+	const h = heading.trim().toLowerCase();
+	if (h) {
+		const hit = topics.find((t) => t.title.toLowerCase() === h || (t.part ?? "").toLowerCase() === h);
+		if (hit) return hit.id;
+	}
+	const mine = keyWords(paragraph);
+	let best: string | null = null;
+	let top = 1;
+	for (const t of topics) {
+		const name = keyWords(t.title);
+		const body = keyWords(t.text);
+		let score = 0;
+		for (const w of mine) score += (name.has(w) ? 2 : 0) + (body.has(w) ? 1 : 0);
+		if (score > top) {
+			top = score;
+			best = t.id;
+		}
+	}
+	return best;
 }

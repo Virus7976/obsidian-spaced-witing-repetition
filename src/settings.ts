@@ -157,9 +157,24 @@ export interface Provider {
 
 export const PROVIDERS: Record<AiProvider, Provider> = {
 	openrouter: { name: "OpenRouter", url: "https://openrouter.ai/api/v1", model: "google/gemini-2.5-flash-lite", key: true, keyPage: "https://openrouter.ai/keys", keyHint: /^sk-or-/ },
-	anthropic: { name: "Anthropic", url: "https://api.anthropic.com/v1", model: "claude-haiku-5-5", key: true, keyPage: "https://console.anthropic.com/settings/keys", keyHint: /^sk-ant-/, style: "anthropic" },
+	anthropic: {
+		name: "Anthropic",
+		url: "https://api.anthropic.com/v1",
+		model: "claude-haiku-5-5",
+		key: true,
+		keyPage: "https://console.anthropic.com/settings/keys",
+		keyHint: /^sk-ant-/,
+		style: "anthropic",
+	},
 	openai: { name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4.1-mini", key: true, keyPage: "https://platform.openai.com/api-keys", keyHint: /^sk-(?!or-|ant-)/ },
-	gemini: { name: "Google Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash-lite", key: true, keyPage: "https://aistudio.google.com/apikey", keyHint: /^AIza/ },
+	gemini: {
+		name: "Google Gemini",
+		url: "https://generativelanguage.googleapis.com/v1beta/openai",
+		model: "gemini-2.5-flash-lite",
+		key: true,
+		keyPage: "https://aistudio.google.com/apikey",
+		keyHint: /^AIza/,
+	},
 	groq: { name: "Groq", url: "https://api.groq.com/openai/v1", model: "llama-3.1-8b-instant", key: true, keyPage: "https://console.groq.com/keys", keyHint: /^gsk_/ },
 	mistral: { name: "Mistral", url: "https://api.mistral.ai/v1", model: "mistral-small-latest", key: true, keyPage: "https://console.mistral.ai/api-keys" },
 	deepseek: { name: "DeepSeek", url: "https://api.deepseek.com/v1", model: "deepseek-chat", key: true, keyPage: "https://platform.deepseek.com/api_keys", keyHint: /^sk-/ },
@@ -177,6 +192,10 @@ export interface AiCheck {
 	grade: 1 | 2 | 3 | 4;
 	right: string[];
 	missed: string[];
+	/** Exact parts of the answer that are wrong. Not in checks kept before 0.13.5. */
+	wrong?: string[];
+	/** Exact parts of the answer that are partly right or unclear. */
+	unclear?: string[];
 }
 
 export interface PluginData {

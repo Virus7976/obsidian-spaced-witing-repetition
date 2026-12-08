@@ -248,3 +248,5 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 
 /* New topic note: the name box is the full width of the dialog */
 .sw-new-topic-name { width: 100%; }
+.sw-example-mark { display: inline-flex; vertical-align: -2px; margin-inline-end: var(--size-2-2); color: var(--text-accent); }
+.sw-example-mark svg { width: 14px; height: 14px; }

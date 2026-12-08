@@ -9,9 +9,9 @@ import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
 import { paragraphAt } from "./wordCheck";
+import { topicFor } from "./text";
 import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
-
 
 export const VIEW_TYPE = "spaced-writing-panel";
 
@@ -34,6 +34,8 @@ export interface Topic {
 	obsi: ObsiItem | null;
 	/** One heading of the note: only the text under it is checked. */
 	part?: string;
+	/** From the example note: its row has an example mark. */
+	example?: boolean;
 }
 
 export interface Turn {
@@ -303,7 +305,10 @@ export class SessionView extends ItemView {
 			if (pic) {
 				cue.createEl("img", { attr: { src: pic.src, alt: pic.rest || "A picture" } });
 				if (pic.rest) cue.createSpan({ text: " " + pic.rest });
-			} else cue.setText(text);
+			} else {
+				if (it.topic.example) setIcon(cue.createSpan({ cls: "sw-example-mark", attr: { "aria-label": "Example note", "data-tooltip-position": "top" } }), "graduation-cap");
+				cue.appendText(text);
+			}
 		}
 		// Not due yet (only in "Everything"): when it is due, instead of its kind.
 		const card = this.plugin.data.cards[it.topic.id];
@@ -312,7 +317,13 @@ export class SessionView extends ItemView {
 		// Check my words: what AI said is the label, in its color. "Almost · 2d" when it is graded too.
 		const u = it.usage?.found ? it.usage : null;
 		const verdict = u ? (u.right ? "right" : u.almost ? "almost" : "wrong") : "";
-		const label = u ? { right: "Right", almost: "Almost", wrong: "Wrong" }[verdict as "right"] + (it.grade ? ` · ${shortDays(it.days)}` : "") : it.grade ? `${gradeName(it.grade)} · ${shortDays(it.days)}` : later ? `in ${shortDays((card.due - Date.now()) / DAY)}` : kindLabel(it.topic, !!img);
+		const label = u
+			? { right: "Right", almost: "Almost", wrong: "Wrong" }[verdict as "right"] + (it.grade ? ` · ${shortDays(it.days)}` : "")
+			: it.grade
+				? `${gradeName(it.grade)} · ${shortDays(it.days)}`
+				: later
+					? `in ${shortDays((card.due - Date.now()) / DAY)}`
+					: kindLabel(it.topic, !!img);
 		const flair = head.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "sw-thing-kind tree-item-flair", text: label });
 		if (verdict) flair.addClass(`sw-verdict-${verdict}`);
 		{
@@ -418,7 +429,13 @@ export class SessionView extends ItemView {
 		b.addEventListener("click", (e) => {
 			const m = new Menu();
 			const item = (section: string, title: string, on: boolean, change: () => void) =>
-				m.addItem((i) => i.setSection(section).setTitle(title).setChecked(on).onClick(() => set(change)));
+				m.addItem((i) =>
+					i
+						.setSection(section)
+						.setTitle(title)
+						.setChecked(on)
+						.onClick(() => set(change)),
+				);
 			const pickKind = (k: string) => {
 				if (s.listKind === k) return;
 				s.listKind = k;
@@ -426,9 +443,27 @@ export class SessionView extends ItemView {
 				void this.plugin.rebuildList();
 			};
 			const total = [...counts.values()].reduce((a, b) => a + b, 0);
-			m.addItem((i) => i.setSection("show").setTitle(`All (${total})`).setChecked(!kind).onClick(() => pickKind("")));
-			for (const k of kinds) m.addItem((i) => i.setSection("show").setTitle(`${k}s (${counts.get(k)})`).setChecked(kind === k).onClick(() => pickKind(k)));
-			const sorts: [ListSort, string][] = [["due", "Due first"], ["name", "Name"], ["kind", "Kind"], ["answered", "Last answered"]];
+			m.addItem((i) =>
+				i
+					.setSection("show")
+					.setTitle(`All (${total})`)
+					.setChecked(!kind)
+					.onClick(() => pickKind("")),
+			);
+			for (const k of kinds)
+				m.addItem((i) =>
+					i
+						.setSection("show")
+						.setTitle(`${k}s (${counts.get(k)})`)
+						.setChecked(kind === k)
+						.onClick(() => pickKind(k)),
+				);
+			const sorts: [ListSort, string][] = [
+				["due", "Due first"],
+				["name", "Name"],
+				["kind", "Kind"],
+				["answered", "Last answered"],
+			];
 			for (const [k, t] of sorts) item("sort", t, s.listSort === k, () => (s.listSort = k));
 			item("order", s.listSort === "name" || s.listSort === "kind" ? "A to Z" : "Normal order", !s.listDesc, () => (s.listDesc = false));
 			item("order", s.listSort === "name" || s.listSort === "kind" ? "Z to A" : "Reversed", s.listDesc, () => (s.listDesc = true));
@@ -633,7 +668,7 @@ export class SessionView extends ItemView {
 			const b = row.createEl("button", { cls: "sw-answer-btn", attr: { type: "button", title: `Back in ${daysLabel(days[g])}`, "aria-label": `${gradeName(g)}, back in ${daysLabel(days[g])}` } });
 			setIcon(b.createSpan({ cls: "sw-answer-icon" }), icon);
 			b.createSpan({ text: gradeName(g) });
-			if (it.ai && (it.ai.grade >= RIGHT) === (g === RIGHT)) b.addClass("is-suggested");
+			if (it.ai && it.ai.grade >= RIGHT === (g === RIGHT)) b.addClass("is-suggested");
 			if (g === RIGHT) b.addClass("sw-default");
 			b.addEventListener("click", () => this.grade(it, g));
 		};
@@ -661,11 +696,33 @@ export class SessionView extends ItemView {
 		}
 	}
 
-	/** Reads what you wrote under the question, then shows what the topic really says. */
-	private async check(it: Item) {
+	/**
+	 * Check my words (Alt+K) on a paragraph: finds the topic in the list it is about, opens it with the
+	 * paragraph as your answer, and asks AI. Gives AI's answer (null without AI). False when no topic in the list fits.
+	 */
+	async checkWriting(paragraph: string, heading: string): Promise<AiCheck | null | false> {
+		const open = this.items.filter((i) => i.topic.file && !i.grade);
+		const topics = await Promise.all(
+			open.map(async (i) => {
+				const raw = await this.app.vault.cachedRead(i.topic.file!);
+				return { id: i.topic.id, title: i.topic.title, part: i.topic.part, text: i.topic.part ? sectionUnder(raw, i.topic.part) : raw };
+			}),
+		);
+		const id = topicFor(paragraph, heading, topics);
+		const it = open.find((i) => i.topic.id === id);
+		if (!it) return false;
+		await this.check(it, paragraph);
+		if (it.grade || !this.plugin.ai.usable()) return it.ai;
+		// check() may have asked AI already: the same question is asked once, and this waits for it.
+		if (!it.ai) await this.askAi(it);
+		return it.ai ?? (await this.plugin.ai.checkAnswer(this.question(it), it.noteText, paragraph));
+	}
+
+	/** Reads what you wrote under the question (or takes [answer]), then shows what the topic really says. */
+	private async check(it: Item, answer?: string) {
 		if (it.grade) return;
 		for (const o of this.items) o.open = false;
-		it.answer = this.simple ? this.writingAbout(it) : it.file ? answerRegion(await liveText(this.app, it.file), it.marker) : "";
+		it.answer = answer !== undefined ? answer : this.simple ? this.writingAbout(it) : it.file ? answerRegion(await liveText(this.app, it.file), it.marker) : "";
 		if (it.topic.obsi) await this.plugin.fillMeaning(it.topic.obsi);
 		const raw = it.topic.file ? await this.app.vault.cachedRead(it.topic.file) : "";
 		it.noteText = it.topic.file ? (it.topic.part ? sectionUnder(raw, it.topic.part) : raw) : it.topic.obsi ? itemText(it.topic.obsi) : "";

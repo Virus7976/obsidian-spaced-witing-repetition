@@ -9,7 +9,7 @@ import { usesWord } from "./words";
 /** How much of the note and the answer AI sees, in letters. About 4 letters a token. */
 const NOTE_MAX = 2400;
 const ANSWER_MAX = 1400;
-const MAX_TOKENS = 220;
+const MAX_TOKENS = 360;
 const MAX_MEMO = 300;
 
 /** What one call needs: where it goes and which model. */
@@ -21,7 +21,9 @@ const SYSTEM =
 	"Grade: 1 = wrong or mostly missing, 2 = partly right with real gaps, 3 = right, small gaps, 4 = clear and complete. " +
 	"right: up to 3 things the answer got right. missed: up to 3 things wrong or missing that matter, most important first. " +
 	"Each item under 15 words, plain English. Use the note's facts. " +
-	'Answer with JSON only: {"grade": n, "right": ["..."], "missed": ["..."]}';
+	"wrong: up to 3 parts of the answer that are wrong. unclear: up to 3 parts of the answer that are only partly right or unclear. " +
+	"For wrong and unclear, copy the answer's own words exactly, 2 to 12 words each, no changes. Leave them empty when there are none. " +
+	'Answer with JSON only: {"grade": n, "right": ["..."], "missed": ["..."], "wrong": ["..."], "unclear": ["..."]}';
 
 export class Ai {
 	/** Set when the last call failed, for the view and Settings to explain. */
@@ -77,7 +79,7 @@ export class Ai {
 		const job = (async () => {
 			const user = `Question: ${prompt}\n\nNote:\n${forAi(note, NOTE_MAX)}\n\nAnswer:\n${cut(answer.trim(), ANSWER_MAX)}`;
 			const text = await this.call(this.s, this.key(), SYSTEM, user, MAX_TOKENS);
-			const out = parseCheck(text);
+			const out = parseCheck(text, answer);
 			if (!out) {
 				if (text) this.lastError = "AI's answer could not be read. Try again, or pick another model.";
 				return null;
@@ -99,7 +101,12 @@ export class Ai {
 		const list = words.map((w) => `- ${w.word}${w.found ? ` (written as "${w.found}")` : ""}${w.meaning ? ": " + cut(w.meaning, 160) : ""}`).join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
 		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length);
-		const out = parseWordChecks(text, words.map((w) => w.word), words.map((w) => w.found ?? ""), paragraph);
+		const out = parseWordChecks(
+			text,
+			words.map((w) => w.word),
+			words.map((w) => w.found ?? ""),
+			paragraph,
+		);
 		if (!out && text) this.lastError = "AI's answer could not be read. Try again, or pick another model.";
 		return out;
 	}
@@ -187,7 +194,10 @@ export class Ai {
 				return "";
 			}
 			const text = anthropic
-				? ((json as { content?: { type?: string; text?: string }[] } | null)?.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("")
+				? ((json as { content?: { type?: string; text?: string }[] } | null)?.content ?? [])
+						.filter((c) => c.type === "text")
+						.map((c) => c.text ?? "")
+						.join("")
 				: ((json as { choices?: { message?: { content?: string } }[] } | null)?.choices?.[0]?.message?.content ?? "");
 			const answer = text.replace(/<think>[\s\S]*?(<\/think>|$)/gi, "").trim();
 			this.lastError = answer ? "" : "This model gave no answer. A small model that does not think first works best.";
@@ -232,8 +242,11 @@ function memoKey(prompt: string, note: string, answer: string): string {
 	return hashId(prompt + "\u0000" + forAi(note, NOTE_MAX) + "\u0000" + answer.trim());
 }
 
-/** Reads AI's JSON. Null when it is not there or not right. */
-export function parseCheck(text: string): AiCheck | null {
+/** Same text with case and spaces ignored, to find AI's quotes in the answer. */
+const loose = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Reads AI's JSON. Null when it is not there or not right. With [answer], quotes that are not really in the answer are dropped. */
+export function parseCheck(text: string, answer?: string): AiCheck | null {
 	const m = /\{[\s\S]*\}/.exec(text);
 	if (!m) return null;
 	let j: unknown;
@@ -242,11 +255,19 @@ export function parseCheck(text: string): AiCheck | null {
 	} catch {
 		return null;
 	}
-	const o = j as { grade?: unknown; right?: unknown; missed?: unknown };
+	const o = j as { grade?: unknown; right?: unknown; missed?: unknown; wrong?: unknown; unclear?: unknown };
 	const g = typeof o.grade === "number" ? o.grade : parseInt(String(o.grade), 10);
 	if (!(g >= 1 && g <= 4)) return null;
-	const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim().slice(0, 200)).slice(0, 3) : []);
-	return { grade: Math.round(g) as AiCheck["grade"], right: list(o.right), missed: list(o.missed) };
+	const list = (v: unknown) =>
+		Array.isArray(v)
+			? v
+					.filter((x): x is string => typeof x === "string" && x.trim() !== "")
+					.map((x) => x.trim().slice(0, 200))
+					.slice(0, 3)
+			: [];
+	const whole = answer === undefined ? null : loose(answer);
+	const quotes = (v: unknown) => list(v).filter((q) => q.length >= 3 && (whole === null || whole.includes(loose(q))));
+	return { grade: Math.round(g) as AiCheck["grade"], right: list(o.right), missed: list(o.missed), wrong: quotes(o.wrong), unclear: quotes(o.unclear) };
 }
 
 /** AI's answer for one word in Check my words. */
@@ -329,7 +350,11 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 
 /** True when `fix` is a sentence of `paragraph` with only `found` spelled as `spelling`. */
 export function onlySpelling(paragraph: string, found: string, spelling: string, fix: string): boolean {
-	const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+	const flat = (t: string) =>
+		t
+			.toLowerCase()
+			.replace(/[^\p{L}\p{N}]+/gu, " ")
+			.trim();
 	const f = flat(fix);
 	if (!paragraph || !found || f.split(" ").length < 3) return false;
 	const esc = found.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.5 (8 Dec 2026)
+
+- **Alt+K checks your writing about a topic too.** Put the cursor in a paragraph and press Alt+K (Check my words). It finds the topic in your list that the paragraph is about, from the heading above it or from the words you used. That topic opens in the side bar with your paragraph as your answer, and AI checks it. Saved words in the paragraph are checked as before.
+- **Wrong parts go red, half-right parts go yellow.** After AI checks your writing about a topic, the wrong parts of your paragraph get a red highlight and the partly right parts a yellow one. This uses **Settings → Words → Check my words → Color them in my note**.
+- **The example note has a cap icon.** Its rows in the side bar show a small cap icon, and say they are about the heart ("Heart: Chambers").
+
 ## 0.13.4 (8 Dec 2026)
 
 - **You do not need a heading to be checked.** When you click a topic in the side bar, it looks for what you wrote in the note you last wrote in: under a heading with the topic's name, or only the part's name ("Valves"). With no such heading, it takes the whole note when the note has no headings, or else the paragraph your cursor is in.

@@ -1,13 +1,64 @@
-import { checkKey, colorWords } from "../src/wordCheck";
+import { checkKey, colorWords, markQuotes } from "../src/wordCheck";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { answer, appRandom, counts, DAY, dayEnd, interval, javaHash, MINUTE, newCard, orderAll, pickSession, preview, sharedCard, shortDays, daysLabel, upgradeCard, type CardState } from "../src/fsrs";
-import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
+import {
+	answer,
+	appRandom,
+	counts,
+	DAY,
+	dayEnd,
+	interval,
+	javaHash,
+	MINUTE,
+	newCard,
+	orderAll,
+	pickSession,
+	preview,
+	sharedCard,
+	shortDays,
+	daysLabel,
+	upgradeCard,
+	type CardState,
+} from "../src/fsrs";
+import {
+	appendCard,
+	appendCloze,
+	appendQuote,
+	clozeParts,
+	joinMeaning,
+	pointsTo,
+	wordsIn,
+	dictionaryWords,
+	editDistance,
+	findAdded,
+	firstMeaning,
+	hideAsCloze,
+	looseMatch,
+	newWord,
+} from "../src/cards";
 import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds, exampleNote, templateNote, fillTemplate } from "../src/text";
+import {
+	answerRegion,
+	cut,
+	forAi,
+	hashId,
+	headingLine,
+	noteBody,
+	plainText,
+	questionBlock,
+	removeEmptyBlock,
+	safeName,
+	sectionUnder,
+	splitHeadings,
+	imageEmbeds,
+	exampleNote,
+	templateNote,
+	fillTemplate,
+	topicFor,
+} from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
 import { addressProblem } from "../src/safety";
@@ -130,7 +181,7 @@ test("text: front matter and comments go; long text is cut at a sentence", () =>
 	const long = "One two three. ".repeat(50);
 	const c = cut(long, 100);
 	assert.ok(c.length <= 101 && c.endsWith("…"));
-	assert.equal(safeName('a/b: c?'), "a-b- c-");
+	assert.equal(safeName("a/b: c?"), "a-b- c-");
 });
 
 test("note: what you wrote under a question is found, with your own headings", () => {
@@ -168,7 +219,7 @@ test("note: a note a day and a note a topic", () => {
 });
 
 test("AI: the answer is read safely; bad answers are null", () => {
-	assert.deepEqual(parseCheck('Sure! {"grade": 3, "right": ["a", 5, ""], "missed": ["b","c","d","e"]}'), { grade: 3, right: ["a"], missed: ["b", "c", "d"] });
+	assert.deepEqual(parseCheck('Sure! {"grade": 3, "right": ["a", 5, ""], "missed": ["b","c","d","e"]}'), { grade: 3, right: ["a"], missed: ["b", "c", "d"], wrong: [], unclear: [] });
 	assert.equal(parseCheck('{"grade": 9}'), null);
 	assert.equal(parseCheck("no json"), null);
 	assert.equal(parseCheck("{bad json}"), null);
@@ -204,8 +255,22 @@ test("settings: old or broken data still loads", () => {
 });
 
 test("Obsi: sync files merge, the newest change wins, removed words go", () => {
-	const a = JSON.stringify({ v: 1, items: { Ephemeral: { at: 10, data: { word: "ephemeral", meaning: "short-lived", context: "An ephemeral joy.", source: "Dune", status: "learning", at: 10 } }, gone: { at: 5, data: { word: "gone", at: 5 } } }, gone: {} });
-	const b = JSON.stringify({ v: 1, items: { ephemeral: { at: 20, data: { word: "ephemeral", meaning: "lasting a short time", status: "mastered", at: 20 } }, card1: { at: 3, data: { word: "What is ATP?", meaning: "Cell energy", kind: "card" } } }, gone: { gone: 9 } });
+	const a = JSON.stringify({
+		v: 1,
+		items: {
+			Ephemeral: { at: 10, data: { word: "ephemeral", meaning: "short-lived", context: "An ephemeral joy.", source: "Dune", status: "learning", at: 10 } },
+			gone: { at: 5, data: { word: "gone", at: 5 } },
+		},
+		gone: {},
+	});
+	const b = JSON.stringify({
+		v: 1,
+		items: {
+			ephemeral: { at: 20, data: { word: "ephemeral", meaning: "lasting a short time", status: "mastered", at: 20 } },
+			card1: { at: 3, data: { word: "What is ATP?", meaning: "Cell energy", kind: "card" } },
+		},
+		gone: { gone: 9 },
+	});
 	const items = parseSync([a, b, "not json"]);
 	assert.equal(items.length, 2);
 	const e = items.find((i) => i.id === "obsi:ephemeral");
@@ -261,7 +326,25 @@ test("folders: a note in an added folder is a topic, at any depth", () => {
 });
 
 test("Obsi sync: the apps' schedule comes in, a checked word goes out", () => {
-	const sync = JSON.stringify({ v: 1, device: "phone", at: 1, items: { ephemeral: { at: 50, data: { word: "ephemeral", status: "learning", meaning: "short", at: 50, knewIt: 2, card: { id: "vocab:ephemeral", due: 5000, step: 2, stability: 4, difficulty: 6, lastAt: 40, state: 2, lapses: 1 } } } }, gone: {} });
+	const sync = JSON.stringify({
+		v: 1,
+		device: "phone",
+		at: 1,
+		items: {
+			ephemeral: {
+				at: 50,
+				data: {
+					word: "ephemeral",
+					status: "learning",
+					meaning: "short",
+					at: 50,
+					knewIt: 2,
+					card: { id: "vocab:ephemeral", due: 5000, step: 2, stability: 4, difficulty: 6, lastAt: 40, state: 2, lapses: 1 },
+				},
+			},
+		},
+		gone: {},
+	});
 	const [w] = parseSync([sync]);
 	const theirs = fromAppCard(w.card);
 	assert.deepEqual([theirs?.id, theirs?.stability, theirs?.lastAt, theirs?.state, theirs?.step], ["vocab:ephemeral", 4, 40, 2, 2]);
@@ -321,12 +404,25 @@ test("share: the topics file keeps change times, and marks removed topics", () =
 });
 
 test("share: highlights picked in the apps, with their schedules", () => {
-	const picked = JSON.stringify({ v: 1, app: "ObsiRead", device: "p1", at: 1, items: [{ id: "h1", text: "  The map is not\nthe territory. ", note: "Korzybski", title: "Science and Sanity", place: "ch. 4", created: 1 }, { id: "", text: "no id" }, { id: "h2", text: "" }] });
+	const picked = JSON.stringify({
+		v: 1,
+		app: "ObsiRead",
+		device: "p1",
+		at: 1,
+		items: [
+			{ id: "h1", text: "  The map is not\nthe territory. ", note: "Korzybski", title: "Science and Sanity", place: "ch. 4", created: 1 },
+			{ id: "", text: "no id" },
+			{ id: "h2", text: "" },
+		],
+	});
 	const again = JSON.stringify({ v: 1, app: "ObsiRead", device: "p2", at: 2, items: [{ id: "h1", text: "dup" }] });
 	const items = parsePicked([picked, again, "nope"], "ObsiRead");
 	assert.equal(items.length, 1);
 	const h = items[0];
-	assert.deepEqual([h.id, h.kind, h.word, h.meaning, h.source, h.context, h.hid, h.folder], ["hl:ObsiRead:h1", "highlight", "The map is not the territory.", "Korzybski", "Science and Sanity", "ch. 4", "h1", "ObsiRead"]);
+	assert.deepEqual(
+		[h.id, h.kind, h.word, h.meaning, h.source, h.context, h.hid, h.folder],
+		["hl:ObsiRead:h1", "highlight", "The map is not the territory.", "Korzybski", "Science and Sanity", "ch. 4", "h1", "ObsiRead"],
+	);
 	assert.ok(itemText(h).includes("Science and Sanity"));
 	// Its review card goes out keyed by the highlight id.
 	const card = sharedCard(answer(undefined, "h1", 3, T0), "h1");
@@ -344,8 +440,14 @@ test("orderAll: due first, then new, then later ones when asked", () => {
 		{ path: "due-new", card: c(now - DAY) },
 		{ path: "soon", card: c(now + DAY) },
 	];
-	assert.deepEqual(orderAll(items, now, 1, true).map((i) => i.path), ["due-old", "due-new", "new", "soon", "later"]);
-	assert.deepEqual(orderAll(items, now, 1, false).map((i) => i.path), ["due-old", "due-new", "new"]);
+	assert.deepEqual(
+		orderAll(items, now, 1, true).map((i) => i.path),
+		["due-old", "due-new", "new", "soon", "later"],
+	);
+	assert.deepEqual(
+		orderAll(items, now, 1, false).map((i) => i.path),
+		["due-old", "due-new", "new"],
+	);
 	assert.equal(mergeData({ settings: { show: "all" } }).settings.show, "all");
 	assert.equal(mergeData(null).settings.show, "few");
 	// 0.4 toggles become one toggle a kind.
@@ -368,11 +470,14 @@ test("add a card: loose word match, Cards.md lines the apps read, a new word", (
 	md = appendCard(md, "A :: B", "C");
 	assert.equal(md, "# Cards\nWhat is ATP? :: The cell's energy\n\n> The unexamined life\n> is not worth living.\n— Socrates\n\nA : B :: C\n");
 	const c = parseCards(md);
-	assert.deepEqual(c.map((x) => [x.kind, x.word, x.meaning, x.source]), [
-		["card", "What is ATP?", "The cell's energy", ""],
-		["quote", "The unexamined life is not worth living.", "", "Socrates"],
-		["card", "A : B", "C", ""],
-	]);
+	assert.deepEqual(
+		c.map((x) => [x.kind, x.word, x.meaning, x.source]),
+		[
+			["card", "What is ATP?", "The cell's energy", ""],
+			["quote", "The unexamined life is not worth living.", "", "Socrates"],
+			["card", "A : B", "C", ""],
+		],
+	);
 	assert.equal(appendCard("", "x", "y"), "x :: y\n");
 
 	const w = newWord(" ephemeral ", "short-lived", 5);
@@ -382,7 +487,9 @@ test("add a card: loose word match, Cards.md lines the apps read, a new word", (
 	assert.equal(firstMeaning([{ word: "ephemeral", defs: ["adj\tlasting a very short time", "n\tx"] }]), "lasting a very short time");
 	assert.equal(firstMeaning("nope"), "");
 	assert.equal(firstMeaning([{ defs: ["n\t(uncountable) (rare) Transience."] }]), "Transience.");
-	assert.deepEqual(dictionaryWords([{ word: "ephemeral", defs: ["adj\tLasting a short time. "] }, { word: "ephemoral", tags: ["f:0"] }, { word: "Ephemeral", defs: ["x\ty"] }, "bad"]), [{ word: "ephemeral", meaning: "Lasting a short time." }]);
+	assert.deepEqual(dictionaryWords([{ word: "ephemeral", defs: ["adj\tLasting a short time. "] }, { word: "ephemoral", tags: ["f:0"] }, { word: "Ephemeral", defs: ["x\ty"] }, "bad"]), [
+		{ word: "ephemeral", meaning: "Lasting a short time." },
+	]);
 });
 
 test("add a card: a card added with the form is found in the list at once", () => {
@@ -392,7 +499,10 @@ test("add a card: a card added with the form is found in the list at once", () =
 	md = appendCard(md, "chat", "cat", true);
 	const items = parseCards(md);
 	const found = findAdded(items, ["What is **mitosis**?", "Know thyself", "{{c1::Paris}} is the capital of {{c2::France}}.", "chat", "cat"]);
-	assert.deepEqual(found.map((o) => o.word), ["What is mitosis?", "Know thyself", "[…] is the capital of France.", "Paris is the capital of […].", "chat", "cat"]);
+	assert.deepEqual(
+		found.map((o) => o.word),
+		["What is mitosis?", "Know thyself", "[…] is the capital of France.", "Paris is the capital of […].", "chat", "cat"],
+	);
 	assert.deepEqual(findAdded(items, ["not there"]), []);
 });
 
@@ -416,7 +526,14 @@ test("cloze: one question each number, hints, and Hide makes the next number", (
 test("reversed: Front ::: Back asks both ways; a plain card does not", () => {
 	assert.equal(appendCard("", "chat", "cat", true), "chat ::: cat\n");
 	const c = parseCards("chat ::: cat\ndog :: chien\n");
-	assert.deepEqual(c.map((o) => [o.word, o.meaning]), [["chat", "cat"], ["cat", "chat"], ["dog", "chien"]]);
+	assert.deepEqual(
+		c.map((o) => [o.word, o.meaning]),
+		[
+			["chat", "cat"],
+			["cat", "chat"],
+			["dog", "chien"],
+		],
+	);
 	assert.notEqual(c[0].id, c[1].id);
 });
 
@@ -444,7 +561,10 @@ test("meaning: one that only points to another word gets that word's meaning (sa
 	assert.deepEqual(pointsTo("In a pedagogical manner, like a pedagogue."), { lead: "In a pedagogical way", base: "pedagogical" });
 	assert.equal(pointsTo("Patient self-control; restraint, tolerance."), null);
 	assert.equal(pointsTo("In a hurry, people forget things."), null);
-	assert.equal(joinMeaning("In a didactic way", "Instructive or intended to teach or demonstrate, especially with regard to morality."), "In a didactic way: instructive or intended to teach or demonstrate, especially with regard to morality.");
+	assert.equal(
+		joinMeaning("In a didactic way", "Instructive or intended to teach or demonstrate, especially with regard to morality."),
+		"In a didactic way: instructive or intended to teach or demonstrate, especially with regard to morality.",
+	);
 	const w = { id: "obsi:didactically", kind: "word" as const, word: "didactically", meaning: "In a didactic manner.", context: "", source: "", known: false };
 	assert.equal(answerText({ ...w, shown: "In a didactic way: instructive." }), "In a didactic way: instructive.");
 	assert.equal(answerText(w), "In a didactic manner.");
@@ -464,9 +584,20 @@ test("check my words: saved words are found in a paragraph, spelled wrong or in 
 });
 
 test("check my words: AI's answer is read safely, only for the words asked", () => {
-	const text = 'Sure! {"words":[{"word":"Posterity","found":"posterety","right":false,"spelling":"posterity","why":"Posterity means future generations.","example":"We saved the letters for posterity."},{"word":"hack","found":"x","right":true},{"word":"hedge","found":"hedge","right":"true","spelling":"hedge","why":"Fits.","example":"Hedge your bets."}]}';
+	const text =
+		'Sure! {"words":[{"word":"Posterity","found":"posterety","right":false,"spelling":"posterity","why":"Posterity means future generations.","example":"We saved the letters for posterity."},{"word":"hack","found":"x","right":true},{"word":"hedge","found":"hedge","right":"true","spelling":"hedge","why":"Fits.","example":"Hedge your bets."}]}';
 	assert.deepEqual(parseWordChecks(text, ["posterity", "hedge"]), [
-		{ word: "posterity", found: "posterety", right: false, spelling: "posterity", why: "Posterity means future generations.", almost: false, fix: "", instead: "", example: "We saved the letters for posterity." },
+		{
+			word: "posterity",
+			found: "posterety",
+			right: false,
+			spelling: "posterity",
+			why: "Posterity means future generations.",
+			almost: false,
+			fix: "",
+			instead: "",
+			example: "We saved the letters for posterity.",
+		},
 		{ word: "hedge", found: "hedge", right: true, almost: false, spelling: "", why: "Fits.", fix: "", instead: "", example: "Hedge your bets." },
 	]);
 	assert.equal(parseWordChecks("no json", ["a"]), null);
@@ -489,7 +620,10 @@ test("no waiting: a card due later today is due now; tomorrow's is not", () => {
 		{ path: "in10min", card: card(now + 10 * 60000) },
 		{ path: "past", card: card(now - 3600000) },
 	];
-	assert.deepEqual(orderAll(items, dayEnd(now), 1, false).map((i) => i.path), ["past", "in10min"]);
+	assert.deepEqual(
+		orderAll(items, dayEnd(now), 1, false).map((i) => i.path),
+		["past", "in10min"],
+	);
 	assert.deepEqual(counts(items, dayEnd(now)), { due: 2, fresh: 0 });
 	assert.equal(dayEnd(now), new Date(2026, 11, 7, 23, 59, 59, 999).getTime());
 });
@@ -507,12 +641,18 @@ test("word forms and stems", () => {
 	assert.equal(stemOf("teaches"), "teach");
 	assert.equal(stemOf("stopping"), "stop");
 	assert.equal(stemOf("carries"), "carry");
-	assert.deepEqual(wordsIn("He spoke didactically and carried it.", ["didactic", "carry"]).map((h) => h.found), ["didactically", "carried"]);
+	assert.deepEqual(
+		wordsIn("He spoke didactically and carried it.", ["didactic", "carry"]).map((h) => h.found),
+		["didactically", "carried"],
+	);
 });
 
 test("suggest my words", () => {
 	assert.deepEqual(meaningKeys("Intended to teach, especially in a moral way."), ["intend", "teach", "moral"]);
-	const idx = suggestIndex([{ word: "didactic", meaning: "Intended to teach.", synonyms: ["instructive", "preachy"] }, { word: "ephemeral", meaning: "Lasting a very short time." }]);
+	const idx = suggestIndex([
+		{ word: "didactic", meaning: "Intended to teach.", synonyms: ["instructive", "preachy"] },
+		{ word: "ephemeral", meaning: "Lasting a very short time." },
+	]);
 	assert.deepEqual(suggestFor("teaching", idx), ["didactic"]);
 	assert.deepEqual(suggestFor("Instructive", idx), ["didactic"]);
 	assert.deepEqual(suggestFor("lasting", idx), ["ephemeral"]);
@@ -542,7 +682,14 @@ test("streak and progress", () => {
 	assert.equal(wordStatus({ stability: 3, lastAt: 1 }, false), "learning");
 	assert.equal(wordStatus({ stability: 30, lastAt: 1 }, false), "known");
 	assert.equal(wordStatus(undefined, true), "known");
-	const st = wordStats([{ status: "new", lastAt: 0 }, { status: "known", lastAt: now }], [day(0)], now);
+	const st = wordStats(
+		[
+			{ status: "new", lastAt: 0 },
+			{ status: "known", lastAt: now },
+		],
+		[day(0)],
+		now,
+	);
 	assert.deepEqual(st, { total: 2, fresh: 1, learning: 0, known: 1, today: 1, streak: 1 });
 });
 
@@ -556,7 +703,10 @@ test("edit a card's back", () => {
 test("suggest: no noise", () => {
 	assert.equal(stemOf("fugacious"), "fugacious");
 	assert.equal(stemOf("ephemeralness"), "ephemeralness");
-	const idx = suggestIndex([{ word: "ephemeral", meaning: "Lasting a short time.", synonyms: ["fleeting"] }, { word: "ephemerality", meaning: "The state of being ephemeral.", synonyms: ["ephemeral", "transience"] }]);
+	const idx = suggestIndex([
+		{ word: "ephemeral", meaning: "Lasting a short time.", synonyms: ["fleeting"] },
+		{ word: "ephemerality", meaning: "The state of being ephemeral.", synonyms: ["ephemeral", "transience"] },
+	]);
 	assert.deepEqual(suggestFor("ephemeral", idx), []);
 	assert.deepEqual(suggestFor("last", idx), []);
 	assert.deepEqual(suggestFor("fleeting", idx), ["ephemeral"]);
@@ -587,20 +737,22 @@ test("check my words: color the words in the note", () => {
 });
 
 test("check my words: almost right", () => {
-	const text = '{"words":[{"word":"capitulate","found":"capitulate","result":"almost","why":"Capitulate takes no object.","fix":"I refuse to capitulate.","instead":"concede","example":"The city capitulated after a long siege."}]}';
+	const text =
+		'{"words":[{"word":"capitulate","found":"capitulate","result":"almost","why":"Capitulate takes no object.","fix":"I refuse to capitulate.","instead":"concede","example":"The city capitulated after a long siege."}]}';
 	const c = parseWordChecks(text, ["capitulate"])?.[0];
 	assert.equal(c?.right, false);
 	assert.equal(c?.almost, true);
 	assert.equal(c?.fix, "I refuse to capitulate.");
 	assert.equal(c?.instead, "concede");
-	assert.equal(colorWords("I refuse to capitulate.", [{ found: "capitulate", color: "almost" }]), 'I refuse to ==🟡capitulate==.');
+	assert.equal(colorWords("I refuse to capitulate.", [{ found: "capitulate", color: "almost" }]), "I refuse to ==🟡capitulate==.");
 });
 
 test("check my words: why is short, and spelling is only a real spelling", () => {
 	assert.equal(shortWhy("One. Two. Three."), "One. Two.");
 	assert.ok(shortWhy("word ".repeat(80)).endsWith("…"));
 	assert.ok(!shortWhy("word ".repeat(80)).includes("wor…"));
-	const text = '{"words":[{"word":"didactically","found":"didacticaly","result":"almost","spelling":"right","why":"x"},{"word":"atrium","found":"atruim","result":"right","spelling":"atrium","why":"x"}]}';
+	const text =
+		'{"words":[{"word":"didactically","found":"didacticaly","result":"almost","spelling":"right","why":"x"},{"word":"atrium","found":"atruim","result":"right","spelling":"atrium","why":"x"}]}';
 	const out = parseWordChecks(text, ["didactically", "atrium"]);
 	assert.equal(out?.[0].spelling, "");
 	assert.equal(out?.[1].spelling, "atrium");
@@ -615,20 +767,35 @@ test("a paragraph keeps its saved check after the colors go in", () => {
 });
 
 test("a word is found in another form of its family", () => {
-	assert.deepEqual(wordsIn("Stay inscrutable to avoid public emaciation.", ["inscrutability", "emaciation"]).map((h) => h.found), ["inscrutable", "emaciation"]);
-	assert.deepEqual(wordsIn("He was emaciated.", ["emaciation"]).map((h) => h.found), ["emaciated"]);
+	assert.deepEqual(
+		wordsIn("Stay inscrutable to avoid public emaciation.", ["inscrutability", "emaciation"]).map((h) => h.found),
+		["inscrutable", "emaciation"],
+	);
+	assert.deepEqual(
+		wordsIn("He was emaciated.", ["emaciation"]).map((h) => h.found),
+		["emaciated"],
+	);
 });
 
 test("AI calling a word that is there missing gives no result", () => {
 	const text = '{"words":[{"word":"emaciation","found":"","result":"wrong","why":"It is missing."},{"word":"indignation","found":"indignation","result":"right","why":"x"}]}';
 	const out = parseWordChecks(text, ["emaciation", "indignation"], ["emaciation", "indignation"]);
-	assert.deepEqual(out?.map((c) => c.word), ["indignation"]);
+	assert.deepEqual(
+		out?.map((c) => c.word),
+		["indignation"],
+	);
 	assert.equal(parseWordChecks(text, ["emaciation", "indignation"])?.length, 2);
 });
 
 test("a typo in another form of the word is found", () => {
-	assert.deepEqual(wordsIn("Your inscrutible attitude will get us nowhere.", ["inscrutability"]).map((h) => h.found), ["inscrutible"]);
-	assert.deepEqual(wordsIn("We need to emaciate our emotions and macerate our ideologies.", ["emaciation", "macerated"]).map((h) => h.found), ["emaciate", "macerate"]);
+	assert.deepEqual(
+		wordsIn("Your inscrutible attitude will get us nowhere.", ["inscrutability"]).map((h) => h.found),
+		["inscrutible"],
+	);
+	assert.deepEqual(
+		wordsIn("We need to emaciate our emotions and macerate our ideologies.", ["emaciation", "macerated"]).map((h) => h.found),
+		["emaciate", "macerate"],
+	);
 });
 
 test("a fix must use the word, and macerate counts for macerated", () => {
@@ -643,7 +810,8 @@ test("a fix must use the word, and macerate counts for macerated", () => {
 
 test("a fix that only corrects the spelling makes the use right", () => {
 	const para = "Feed the boy.\nThat man looks tired, mascerate him in a bath for a quarter hour and then we will talk.";
-	const text = '{"words":[{"word":"macerated","found":"mascerate","result":"wrong","spelling":"macerate","why":"It needs a past tense.","fix":"That man looks tired, so macerate him in a bath for a quarter hour and then we will talk.","instead":"soak"}]}';
+	const text =
+		'{"words":[{"word":"macerated","found":"mascerate","result":"wrong","spelling":"macerate","why":"It needs a past tense.","fix":"That man looks tired, so macerate him in a bath for a quarter hour and then we will talk.","instead":"soak"}]}';
 	// Only "so" was added: still only the spelling.
 	assert.equal(parseWordChecks(text, ["macerated"], ["mascerate"], para)?.[0].right, true);
 	// A real change in the words: still wrong.
@@ -714,4 +882,36 @@ test("the Templater template has your tag, and empty headings when notes split",
 test("a template without Templater: title and date filled in, Templater parts taken out", () => {
 	const t = "---\ntags: [write]\n---\n# {{title}}\nMade {{date}} {{ time }}\n## <% tp.file.cursor(1) %>\n";
 	assert.equal(fillTemplate(t, "The heart", "2026-12-08", "09:30"), "---\ntags: [write]\n---\n# The heart\nMade 2026-12-08 09:30\n## \n");
+});
+
+test("AI's quotes of wrong parts: only ones really in the answer are kept", () => {
+	const ans = "The heart has four chambers.\nThe left side pumps blood to the lungs.";
+	const c = parseCheck('{"grade": 2, "right": [], "missed": [], "wrong": ["left side pumps blood to the lungs", "made up words"], "unclear": ["four   CHAMBERS", "x"]}', ans);
+	assert.deepEqual(c?.wrong, ["left side pumps blood to the lungs"]);
+	assert.deepEqual(c?.unclear, ["four   CHAMBERS"]);
+});
+
+test("quotes get red or yellow highlights, and a word colored before goes inside", () => {
+	const t = "The heart has four chambers. The left side pumps ==🟢blood== to the lungs.";
+	assert.equal(
+		markQuotes(t, [
+			{ quote: "four chambers", color: "almost" },
+			{ quote: "left side pumps blood to the lungs", color: "wrong" },
+			{ quote: "not here", color: "wrong" },
+		]),
+		"The heart has ==🟡four chambers==. The ==🔴left side pumps blood to the lungs==.",
+	);
+	// A new check changes the color, and does not put a highlight in a highlight.
+	assert.equal(markQuotes("A ==🔴b c== d", [{ quote: "B c", color: "almost" }]), "A ==🟡b c== d");
+	assert.equal(markQuotes("A ==🟢word== here", [{ quote: "word here", color: "wrong" }]), "A ==🔴word here==");
+});
+
+test("the topic a paragraph is about: its heading first, then shared key words", () => {
+	const topics = [
+		{ id: "h#Chambers", title: "Heart: Chambers", part: "Chambers", text: "The heart has four chambers: two atria on top and two ventricles below." },
+		{ id: "h#Valves", title: "Heart: Valves", part: "Valves", text: "Valves stop blood from going backward between chambers." },
+	];
+	assert.equal(topicFor("anything", "Valves", topics), "h#Valves");
+	assert.equal(topicFor("The atria are on top and the ventricles are below them.", "", topics), "h#Chambers");
+	assert.equal(topicFor("I ate pasta today.", "", topics), null);
 });

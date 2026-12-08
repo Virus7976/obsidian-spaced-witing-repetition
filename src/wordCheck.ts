@@ -55,6 +55,51 @@ export const MARK_COLOR = { right: "🟢", almost: "🟡", wrong: "🔴" } as co
  * own syntax. A word highlighted by an earlier check gets the new color; the <mark> tags of 0.10.2 become the
  * new syntax. Only the first place each word is; a word not found is left.
  */
+/**
+ * The paragraph with each quote highlighted: yellow (almost) or red (wrong). A quote can run over words an
+ * earlier check colored: those lose their own color and go inside the quote's, so no highlight is cut in two.
+ * Case and spaces do not have to match. A quote that is not in the text is left out.
+ */
+export function markQuotes(text: string, marks: { quote: string; color: keyof typeof MARK_COLOR }[]): string {
+	let out = text;
+	for (const m of marks) {
+		const words = m.quote.trim().split(/\s+/).filter(Boolean);
+		if (words.join(" ").length < 3) continue;
+		// Each highlight in the text, and which characters are only its == and color.
+		const regions: { start: number; end: number }[] = [];
+		const syntax = new Set<number>();
+		for (const r of out.matchAll(/(==(?:🟢|🟡|🔴)?)[^=\n]+?==/gu)) {
+			const start = r.index;
+			const end = start + r[0].length;
+			regions.push({ start, end });
+			for (let i = start; i < start + r[1].length; i++) syntax.add(i);
+			syntax.add(end - 2).add(end - 1);
+		}
+		// The text without highlights, and where each of its characters is in the real text.
+		let plain = "";
+		const at: number[] = [];
+		for (let i = 0; i < out.length; i++) {
+			if (syntax.has(i)) continue;
+			plain += out[i];
+			at.push(i);
+		}
+		const esc = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+		const found = new RegExp(esc, "iu").exec(plain);
+		if (!found) continue;
+		let start = at[found.index];
+		let end = at[found.index + found[0].length - 1] + 1;
+		for (const r of regions) {
+			if (r.start < end && r.end > start) {
+				start = Math.min(start, r.start);
+				end = Math.max(end, r.end);
+			}
+		}
+		const inside = out.slice(start, end).replace(/==(?:🟢|🟡|🔴)?([^=\n]+?)==/gu, "$1");
+		out = out.slice(0, start) + `==${MARK_COLOR[m.color]}${inside}==` + out.slice(end);
+	}
+	return out;
+}
+
 export function colorWords(text: string, marks: { found: string; color: keyof typeof MARK_COLOR }[]): string {
 	let out = text;
 	for (const m of marks) {
