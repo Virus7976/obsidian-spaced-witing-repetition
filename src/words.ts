@@ -135,7 +135,9 @@ export function suggestFor(typed: string, idx: Map<string, string[]>, n = 3): st
 	if (typed.length < 4) return [];
 	const t = lower(typed);
 	if (COMMON.has(t)) return [];
-	return (idx.get(stemOf(typed)) ?? []).filter((w) => !wordForms(w).has(t)).slice(0, n);
+	const st = stemOf(typed);
+	// "arithmetic" does not show "arithmetical": the same word in another form teaches nothing.
+	return (idx.get(st) ?? []).filter((w) => !wordForms(w).has(t) && !lower(w).startsWith(st) && !t.startsWith(stemOf(w))).slice(0, n);
 }
 
 /** "Teaching" and "didactic" give "Didactic": the first letter as you typed it. */

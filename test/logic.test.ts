@@ -1,3 +1,4 @@
+import { colorWords } from "../src/wordCheck";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -569,4 +570,15 @@ test("check my words: an example must use the word", () => {
 	assert.ok(!usesWord("I tried to explain my thoughts clearly.", "arithmetical"));
 	const text = '{"words":[{"word":"capitulate","found":"caputulate","right":false,"why":"Means to give up.","example":"I tried to explain my thoughts to him."}]}';
 	assert.equal(parseWordChecks(text, ["capitulate"])?.[0].example, "");
+});
+
+test("check my words: color the words in the note", () => {
+	const g = '<mark style="background: #BBFABBA6;">';
+	const r = '<mark style="background: #FF5582A6;">';
+	assert.equal(colorWords("I refuse to capitulate now.", [{ found: "capitulate", right: true }]), `I refuse to ${g}capitulate</mark> now.`);
+	// Checked again: the color changes, no second mark.
+	assert.equal(colorWords(`I refuse to ${g}capitulate</mark> now.`, [{ found: "capitulate", right: false }]), `I refuse to ${r}capitulate</mark> now.`);
+	// Not inside a link or a longer word.
+	assert.equal(colorWords("See [[capitulate]] and capitulated.", [{ found: "capitulate", right: true }]), "See [[capitulate]] and capitulated.");
+	assert.deepEqual(suggestFor("arithmetic", suggestIndex([{ word: "arithmetical", meaning: "Of or pertaining to arithmetic" }])), []);
 });

@@ -13,7 +13,7 @@ import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./key
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, appendCloze, appendQuote, findAdded, firstMeaning, hideAsCloze, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
-import { paragraphAt, paragraphDone } from "./wordCheck";
+import { colorWords, paragraphAt, paragraphDone } from "./wordCheck";
 import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
 import { suggestExtension } from "./suggest";
 import { WordsModal } from "./wordsModal";
@@ -98,7 +98,7 @@ export default class SpacedWritingPlugin extends Plugin {
 					const text = paragraphDone(editor);
 					if (!text || this.autoDone.has(text)) return;
 					this.autoDone.add(text);
-					void this.checkText(text, true);
+					void this.checkText(text, true, editor);
 				}, 1500);
 			}),
 		);
@@ -653,6 +653,18 @@ export default class SpacedWritingPlugin extends Plugin {
 		return this.obsiAll.filter((o) => o.kind === "word" || (o.kind === "card" && !o.full && o.word.split(/\s+/).length <= 3 && !/[?!]/.test(o.word)));
 	}
 
+	/** Check my words: color each checked word in the note, green when right, red when wrong. */
+	private colorInNote(editor: Editor, text: string, checks: { found: string; right: boolean }[]) {
+		const colored = colorWords(text, checks.filter((c) => c.found));
+		if (colored === text) return;
+		// You may have written more while AI answered: find the paragraph where it is now.
+		const at = editor.getValue().indexOf(text);
+		if (at < 0) return;
+		editor.replaceRange(colored, editor.offsetToPos(at), editor.offsetToPos(at + text.length));
+		// The new text is not a new paragraph to check.
+		this.autoDone.add(colored.trim());
+	}
+
 	/** Check my words: the paragraph at the cursor, every saved word in it, even spelled wrong. */
 	async checkWords(editor: Editor) {
 		if (!this.ai.usable()) {
@@ -665,7 +677,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			return;
 		}
 		this.autoDone.add(text);
-		await this.checkText(text, false);
+		await this.checkText(text, false, editor);
 	}
 
 	/**
@@ -673,7 +685,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * bar. Quiet: by itself, after a paragraph. It says nothing when there are no words, and does not open
 	 * a closed side bar.
 	 */
-	async checkText(text: string, quiet: boolean) {
+	async checkText(text: string, quiet: boolean, editor?: Editor) {
 		// The words in the side bar first: those are the ones you are writing with. Else every saved word.
 		const inList = [...new Map(this.views().flatMap((v) => v.listItems()).map((o) => [o.id, o])).values()].filter((o) => this.checkableWords().includes(o));
 		let items = inList;
@@ -696,6 +708,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			return;
 		}
 		// Each word shows its answer under its row in the side bar. A word not in the list joins it.
+		if (editor && this.settings.ai.colorWords) this.colorInNote(editor, text, checks);
 		const back = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? null;
 		const found = checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
 		const notes = this.noteTopics();

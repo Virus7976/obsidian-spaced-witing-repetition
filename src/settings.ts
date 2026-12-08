@@ -23,6 +23,8 @@ export interface AiSettings {
 	markRight: boolean;
 	/** Check my words by itself when you finish a paragraph with a saved word in it. */
 	autoWords: boolean;
+	/** Check my words: color the word in the note, green when right, red when wrong (Highlightr colors). */
+	colorWords: boolean;
 }
 
 /** Where you write: the note you have open, one note a day, or one note a topic. */
@@ -125,6 +127,7 @@ export const DEFAULT_SETTINGS: Settings = {
 		markWrong: false,
 		markRight: true,
 		autoWords: false,
+		colorWords: false,
 	},
 };
 

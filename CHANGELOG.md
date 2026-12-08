@@ -1,5 +1,11 @@
 # What's new
 
+## 0.10.2 (7 Dec 2026)
+
+- **Check my words: color them in my note** (off): after a check, each word gets a green highlight when it is right and a red one when it is wrong, in the Highlightr colors. A new check changes the color. Turn it on in **Settings → AI**.
+- **Suggest my words**: the box is dark in a dark theme now. Before, it could show light grey text on white.
+- **Suggest my words**: it does not show your word in another form any more. "arithmetic" does not show "arithmetical".
+
 ## 0.10.1 (7 Dec 2026)
 
 - **Check my words**: the example under a word now always uses that word. Before, a word used wrong could get your own sentence back without the word in it. AI is now told to use the word, and an example without it is not shown. The dictionary example shows instead, when there is one.
