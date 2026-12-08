@@ -741,7 +741,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			hits = wordsIn(text, items.map((o) => o.word));
 		}
 		if (!hits.length) {
-			if (!quiet) new Notice("None of your saved words are in this paragraph.");
+			if (!quiet) new Notice("None of your saved words are in this paragraph. To check what you wrote about a topic, click the topic in the side bar.");
 			return;
 		}
 		const byWord = new Map(items.map((o) => [o.word, o]));

@@ -8,6 +8,7 @@ import { WordsModal } from "./wordsModal";
 import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
+import { paragraphAt } from "./wordCheck";
 import { answerRegion, headingLine, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
 
@@ -458,10 +459,21 @@ export class SessionView extends ItemView {
 		return views.sort((a, b) => time(b) - time(a))[0] ?? null;
 	}
 
-	/** Simple: what you wrote about a thing, for AI. The part under its heading in the note you last wrote in. */
+	/**
+	 * Simple: what you wrote about a thing, for AI, from the note you last wrote in. The part under its
+	 * heading ("Heart: Valves", or only "Valves"). With no such heading: the whole note when it has no
+	 * headings, else the paragraph at the cursor.
+	 */
 	private writingAbout(it: Item): string {
 		const view = this.lastNote(it.topic.file);
-		return view ? sectionUnder(view.editor.getValue(), this.headingName(it)) : "";
+		if (!view) return "";
+		const text = view.editor.getValue();
+		for (const name of [this.headingName(it), it.topic.part ?? ""]) {
+			const part = name ? sectionUnder(text, name) : "";
+			if (part) return part;
+		}
+		if (!/^#{1,6}\s/m.test(noteBody(text))) return noteBody(text).trim();
+		return paragraphAt(view.editor);
 	}
 
 	/**

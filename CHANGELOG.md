@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.4 (8 Dec 2026)
+
+- **You do not need a heading to be checked.** When you click a topic in the side bar, it looks for what you wrote in the note you last wrote in: under a heading with the topic's name, or only the part's name ("Valves"). With no such heading, it takes the whole note when the note has no headings, or else the paragraph your cursor is in.
+- Check my words says how to check a topic when no saved word is in the paragraph.
+
 ## 0.13.3 (8 Dec 2026)
 
 - **The plus button makes a new topic note.** It asks for a name and says which template it uses. Nothing is made until you click Create. The note is made from your template, gets your tag, and opens. With Templater on, Templater runs the template.
