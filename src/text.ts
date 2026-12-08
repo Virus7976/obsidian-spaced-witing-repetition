@@ -198,3 +198,10 @@ export function exampleNote(tag: string, split: boolean): string {
 		"",
 	].join("\n");
 }
+
+/** The Templater template for a topic note: your tag, and empty headings to fill in when notes are split by heading. */
+export function templateNote(tag: string, split: boolean): string {
+	const top = ["---", `tags: [${tag}]`, "---", ""];
+	if (!split) return [...top, "<% tp.file.cursor(1) %>", ""].join("\n");
+	return [...top, "## <% tp.file.cursor(1) %>", "", "", "## <% tp.file.cursor(2) %>", "", "", "## <% tp.file.cursor(3) %>", "", ""].join("\n");
+}

@@ -7,7 +7,7 @@ import { answer, appRandom, counts, DAY, dayEnd, interval, javaHash, MINUTE, new
 import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
 import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds, exampleNote } from "../src/text";
+import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds, exampleNote, templateNote } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
 import { addressProblem } from "../src/safety";
@@ -700,4 +700,13 @@ test("the example note uses your tag, and says how it is split", () => {
 	assert.ok(on.includes("is its own topic"));
 	assert.equal(sectionUnder(on, "Valves"), "Four valves keep blood moving one way. They close behind the blood, so it cannot flow back.");
 	assert.ok(exampleNote("write", false).includes("The whole note is one topic."));
+});
+
+test("the Templater template has your tag, and empty headings when notes split", () => {
+	const on = templateNote("write", true);
+	assert.ok(on.startsWith("---\ntags: [write]\n---\n"));
+	assert.equal((on.match(/^## <% tp\.file\.cursor\(\d\) %>$/gm) ?? []).length, 3);
+	const off = templateNote("study", false);
+	assert.ok(off.includes("tags: [study]"));
+	assert.ok(!off.includes("##"));
 });

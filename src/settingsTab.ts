@@ -1,4 +1,16 @@
-import { normalizePath, Notice, PluginSettingTab, TFolder, getAllTags, type App, type SettingDefinition, type SettingDefinitionGroup, type SettingDefinitionItem, type SettingDefinitionPage, type SettingGroupItem } from "obsidian";
+import {
+	normalizePath,
+	Notice,
+	PluginSettingTab,
+	TFolder,
+	getAllTags,
+	type App,
+	type SettingDefinition,
+	type SettingDefinitionGroup,
+	type SettingDefinitionItem,
+	type SettingDefinitionPage,
+	type SettingGroupItem,
+} from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import { applySuggested, keyText, SUGGESTED } from "./keys";
 import { KINDS } from "./prompts";
@@ -69,35 +81,54 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 
 		return [
 			// A short guide, at the top: the four steps, with Start writing as step 2.
-			group("How to use it", [
+			group("", [
+				page("Getting started", "How to use it, in four steps. Make an example note or a template.", () => "", [
+					group("How to use it", [
+						{
+							name: "1. Pick what to learn",
+							desc: `Add ${tag()} to a note. Each heading in the note becomes its own topic, so a big subject is learned one part at a time.`,
+						},
+						{
+							name: "2. Start writing",
+							desc: (() => {
+								const c = this.plugin.counts();
+								const now = c.total ? `Now: ${c.due} due, ${c.fresh} new.` : `No topics yet: add ${tag()} to a note first.`;
+								return `Click here, or the pen icon on the left. The side bar lists what to write about. ${now}`;
+							})(),
+							action: () => void this.plugin.startSession(),
+						},
+						{
+							name: "3. Write what you remember",
+							desc:
+								s.style === "guided"
+									? "A question goes into your note. Write your answer under it, in your own words. Do not look first."
+									: 'In any note, write the topic\'s name as a heading, then explain it in your own words. Do not look first. "Add a heading for the next one" puts the heading in for you.',
+						},
+						{
+							name: "4. Check it",
+							desc: "Click the topic in the side bar. It shows what your note really says, and AI says what you missed, if it is on. Click Right or Wrong. It comes back just before you would forget it.",
+						},
+					]),
+					group("Start a note", [
+						{
+							name: "Make an example note",
+							desc: `Makes "Spaced Writing example.md": a short note about the heart, set up the way your settings work now, to show how a topic note is written. Delete it any time.`,
+							action: () => void this.plugin.makeExample(),
+						},
+						{
+							name: "Make a Templater template",
+							desc: `Makes "Spaced Writing topic.md" in your templates folder. A note made from it gets ${tag()}${s.splitHeadings ? ", and empty headings for its parts" : ""}. Use it with Templater: Create new note from template.`,
+							action: () => void this.plugin.makeTemplate(),
+						},
+					]),
+				]),
 				{
-					name: "1. Pick what to learn",
-					desc: `Add ${tag()} to a note. Each heading in the note becomes its own topic, so a big subject is learned one part at a time.`,
-				},
-				{
-					name: "Make an example note",
-					desc: `Makes "Spaced Writing example.md": a short note about the heart, set up the way your settings work now, to show how a topic note is written. Delete it any time.`,
-					action: () => void this.plugin.makeExample(),
-				},
-				{
-					name: "2. Start writing",
+					name: "Start writing",
 					desc: (() => {
 						const c = this.plugin.counts();
-						const now = c.total ? `Now: ${c.due} due, ${c.fresh} new.` : `No topics yet: add ${tag()} to a note first.`;
-						return `Click here, or the pen icon on the left. The side bar lists what to write about. ${now}`;
+						return c.total ? `${c.due} due now, ${c.fresh} not written about yet.` : `No topics yet. Add ${tag()} to a note.`;
 					})(),
 					action: () => void this.plugin.startSession(),
-				},
-				{
-					name: "3. Write what you remember",
-					desc:
-						s.style === "guided"
-							? "A question goes into your note. Write your answer under it, in your own words. Do not look first."
-							: 'In any note, write the topic\'s name as a heading, then explain it in your own words. Do not look first. "Add a heading for the next one" puts the heading in for you.',
-				},
-				{
-					name: "4. Check it",
-					desc: "Click the topic in the side bar. It shows what your note really says, and AI says what you missed, if it is on. Click Right or Wrong. It comes back just before you would forget it.",
 				},
 			]),
 			group("", [

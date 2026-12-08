@@ -39,8 +39,28 @@ export function inFolders(path: string, folders: string[]): boolean {
  */
 export function isTopic(app: App, s: Settings, file: TFile): boolean {
 	if (file.extension !== "md" || file.path.endsWith(".excalidraw.md")) return false;
+	// A template carries the tag for the notes made from it, but is not a topic itself.
+	if (inFolders(file.path, templateFolders(app))) return false;
 	if (s.saveFolder.trim() && inFolders(file.path, [s.saveFolder])) return false;
 	return inFolders(file.path, s.folders) || hasAnyTag(app, file, s.tags);
+}
+
+/** The template folders of Templater and of the core Templates plugin. "Templates" when neither is set. */
+export function templateFolders(app: App): string[] {
+	const a = app as unknown as {
+		plugins?: { plugins?: Record<string, { settings?: { templates_folder?: unknown } } | undefined> };
+		internalPlugins?: { plugins?: Record<string, { enabled?: boolean; instance?: { options?: { folder?: unknown } } } | undefined> };
+	};
+	const core = a.internalPlugins?.plugins?.templates;
+	const found = [a.plugins?.plugins?.["templater-obsidian"]?.settings?.templates_folder, core?.enabled ? core.instance?.options?.folder : undefined];
+	const set = found.filter((f): f is string => typeof f === "string" && !!f.trim() && f.trim() !== "/").map((f) => normalizePath(f.trim()));
+	// None set: "Templates", where the template is made.
+	return set.length ? set : ["Templates"];
+}
+
+/** Is Templater on in this vault? */
+export function hasTemplater(app: App): boolean {
+	return !!(app as unknown as { plugins?: { plugins?: Record<string, unknown> } }).plugins?.plugins?.["templater-obsidian"];
 }
 
 /** The picture a note starts with, as a link a page can show. Null when it starts with words. */

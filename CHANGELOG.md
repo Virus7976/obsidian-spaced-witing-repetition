@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.2 (8 Dec 2026)
+
+- **Getting started is one row now.** The four steps and the example note moved into **Settings → Getting started**, so the top of Settings is short again. Start writing stays at the top.
+- **Make a Templater template.** A new button in Getting started makes "Spaced Writing topic.md" in your templates folder. A note made from it gets your tag, and three empty headings for its parts when Each heading is its own topic is on. An old one is opened, not changed.
+- Notes in your templates folder are never topics, so the template itself does not show in your list.
+
 ## 0.13.1 (8 Dec 2026)
 
 - **Make an example note.** A new button in the Settings guide makes "Spaced Writing example.md": a short note about the heart with your tag, split into parts when Each heading is its own topic is on. A box at the top says how it works. Delete it any time. When the note is already there, the button opens it and changes nothing.

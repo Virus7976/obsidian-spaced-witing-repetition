@@ -7,8 +7,8 @@ import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PI
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { exampleNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
-import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
+import { exampleNote, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
+import { cueImage, ensureFolder, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
@@ -1176,6 +1176,32 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (!(file instanceof TFile)) return;
 		await this.app.workspace.getLeaf("tab").openFile(file);
 		new Notice(had ? "The example note was already there. It is open now." : "Made the example note. It is open now. Delete it any time.");
+	}
+
+	/**
+	 * Makes a Templater template for topic notes in your templates folder, and opens it. An old one is
+	 * opened, not changed. Notes made from it get your tag, and empty headings when notes are split.
+	 */
+	async makeTemplate() {
+		const folder = templateFolders(this.app)[0] ?? "Templates";
+		const path = `${folder}/Spaced Writing topic.md`;
+		let file = this.app.vault.getAbstractFileByPath(path);
+		const had = file instanceof TFile;
+		try {
+			if (!had) {
+				await ensureFolder(this.app, folder);
+				file = await this.app.vault.create(path, templateNote(this.tagName(), this.settings.splitHeadings));
+			}
+		} catch (e) {
+			new Notice("Could not make the template: " + (e instanceof Error ? e.message : String(e)));
+			return;
+		}
+		if (!(file instanceof TFile)) return;
+		await this.app.workspace.getLeaf("tab").openFile(file);
+		const use = hasTemplater(this.app)
+			? 'To use it: run "Templater: Create new note from template" and pick "Spaced Writing topic".'
+			: "Templater is not on in this vault. Install it to use the template. Without it, the <% %> parts stay as text.";
+		new Notice(`${had ? "The template was already there. It is open now." : `Made ${path}.`} ${use}`, 10000);
 	}
 
 	async openWhatsNew(since = "") {
