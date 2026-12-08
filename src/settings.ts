@@ -23,7 +23,7 @@ export interface AiSettings {
 	markRight: boolean;
 	/** Check my words by itself when you finish a paragraph with a saved word in it. */
 	autoWords: boolean;
-	/** Check my words: color the word in the note, green when right, red when wrong (Highlightr colors). */
+	/** Check my words: color the word in the note, green when right, red when wrong (Obsidian's own colored highlights). */
 	colorWords: boolean;
 }
 

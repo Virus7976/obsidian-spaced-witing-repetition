@@ -325,7 +325,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									{ ...toggle("Check by itself", "Ask AI as soon as you press Check. Off: only when you press Check with AI. The same answer is never sent twice.", "ai.auto"), visible: () => s.ai.on },
 									{ ...toggle("Check my words: mark right ones", "When Check my words finds a saved word used right, it counts as right in your reviews. Writing with a word is the best practice.", "ai.markRight"), visible: () => s.ai.on },
 									{ ...toggle("Check my words by itself", "When you finish a paragraph (a blank line under it) with a saved word in it, AI checks it. A notice shows only when a word is used wrong. Each paragraph is sent once.", "ai.autoWords"), visible: () => s.ai.on },
-									{ ...toggle("Check my words: color them in my note", "After a check, the word in your note gets a green highlight when it is right and a red one when it is wrong. It uses <mark> tags in the Highlightr colors, so it changes your note. A new check changes the color.", "ai.colorWords"), visible: () => s.ai.on },
+									{ ...toggle("Check my words: color them in my note", "After a check, the word in your note gets a green highlight when it is right and a red one when it is wrong. It uses Obsidian's own colored highlights (==🟢word==), so it changes your note. A new check changes the color.", "ai.colorWords"), visible: () => s.ai.on },
 									{ ...toggle("Check my words: mark wrong ones", "When Check my words finds a saved word used wrong, it counts as wrong in your reviews, here and in the apps.", "ai.markWrong"), visible: () => s.ai.on },
 									{
 										name: "Remove AI from this device",

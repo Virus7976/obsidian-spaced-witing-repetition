@@ -35,12 +35,13 @@ export function paragraphDone(editor: Editor): string {
 	return lines.join("\n").trim();
 }
 
-/** Highlightr's green, yellow and red, so the marks look like the ones you make with it. */
-export const MARK_COLOR = { right: "#BBFABBA6", almost: "#FFF3A3A6", wrong: "#FF5582A6" } as const;
+/** Obsidian's own colored highlights: an emoji right after "==" sets the color. "==🟢word==" is green. */
+export const MARK_COLOR = { right: "🟢", almost: "🟡", wrong: "🔴" } as const;
 
 /**
- * The paragraph with each checked word in a green (right), yellow (almost) or red (wrong) <mark>. A word that has a mark from
- * an earlier check gets the new color. Only the first place each word is; a word not found is left.
+ * The paragraph with each checked word highlighted green (right), yellow (almost) or red (wrong), in Obsidian's
+ * own syntax. A word highlighted by an earlier check gets the new color; the <mark> tags of 0.10.2 become the
+ * new syntax. Only the first place each word is; a word not found is left.
  */
 export function colorWords(text: string, marks: { found: string; color: keyof typeof MARK_COLOR }[]): string {
 	let out = text;
@@ -48,13 +49,13 @@ export function colorWords(text: string, marks: { found: string; color: keyof ty
 		const w = m.found.trim();
 		if (!w) continue;
 		const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		const tag = (s: string) => `<mark style="background: ${MARK_COLOR[m.color]};">${s}</mark>`;
-		const old = new RegExp(`<mark style="background: #[0-9A-Fa-f]{6,8};">(${esc})</mark>`, "i");
+		const tag = (s: string) => `==${MARK_COLOR[m.color]}${s}==`;
+		const old = new RegExp(`==(?:🟢|🟡|🔴)(${esc})==|<mark style="background: #[0-9A-Fa-f]{6,8};">(${esc})</mark>`, "iu");
 		if (old.test(out)) {
-			out = out.replace(old, (_, s: string) => tag(s));
+			out = out.replace(old, (_, a?: string, b?: string) => tag(a ?? b ?? w));
 			continue;
 		}
-		// Not inside a link, a tag or another mark: only plain text.
+		// Not inside a link, a tag or another highlight: only plain text.
 		const re = new RegExp(`(?<![\\p{L}\\[|#=>-])(${esc})(?![\\p{L}\\]|<=])`, "iu");
 		out = out.replace(re, (s) => tag(s));
 	}

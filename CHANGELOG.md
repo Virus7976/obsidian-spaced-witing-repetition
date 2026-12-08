@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.4 (7 Dec 2026)
+
+- **Check my words: color them in my note** now uses Obsidian's own colored highlights: `==🟢word==`, `==🟡word==`, `==🔴word==`. No more `<mark>` tags. A word colored the old way gets the new syntax the next time it is checked. Your own highlights are never changed.
+
 ## 0.10.3 (7 Dec 2026)
 
 - **Check my words: almost right.** A word with the right idea but the wrong use (like "capitulate my point": capitulate takes no object) is now yellow, not red. It counts as Hard. The note gets a yellow highlight when coloring is on.

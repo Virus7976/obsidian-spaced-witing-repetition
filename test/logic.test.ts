@@ -573,11 +573,13 @@ test("check my words: an example must use the word", () => {
 });
 
 test("check my words: color the words in the note", () => {
-	const g = '<mark style="background: #BBFABBA6;">';
-	const r = '<mark style="background: #FF5582A6;">';
-	assert.equal(colorWords("I refuse to capitulate now.", [{ found: "capitulate", color: "right" }]), `I refuse to ${g}capitulate</mark> now.`);
-	// Checked again: the color changes, no second mark.
-	assert.equal(colorWords(`I refuse to ${g}capitulate</mark> now.`, [{ found: "capitulate", color: "wrong" }]), `I refuse to ${r}capitulate</mark> now.`);
+	assert.equal(colorWords("I refuse to capitulate now.", [{ found: "capitulate", color: "right" }]), "I refuse to ==🟢capitulate== now.");
+	// Checked again: the color changes, no second highlight.
+	assert.equal(colorWords("I refuse to ==🟢capitulate== now.", [{ found: "capitulate", color: "wrong" }]), "I refuse to ==🔴capitulate== now.");
+	// The old <mark> of 0.10.2 becomes the new syntax.
+	assert.equal(colorWords('I refuse to <mark style="background: #BBFABBA6;">capitulate</mark> now.', [{ found: "capitulate", color: "almost" }]), "I refuse to ==🟡capitulate== now.");
+	// Your own plain highlight is not changed.
+	assert.equal(colorWords("I refuse to ==capitulate== now.", [{ found: "capitulate", color: "wrong" }]), "I refuse to ==capitulate== now.");
 	// Not inside a link or a longer word.
 	assert.equal(colorWords("See [[capitulate]] and capitulated.", [{ found: "capitulate", color: "right" }]), "See [[capitulate]] and capitulated.");
 	assert.deepEqual(suggestFor("arithmetic", suggestIndex([{ word: "arithmetical", meaning: "Of or pertaining to arithmetic" }])), []);
@@ -590,5 +592,5 @@ test("check my words: almost right", () => {
 	assert.equal(c?.almost, true);
 	assert.equal(c?.fix, "I refuse to capitulate.");
 	assert.equal(c?.instead, "concede");
-	assert.equal(colorWords("I refuse to capitulate.", [{ found: "capitulate", color: "almost" }]), 'I refuse to <mark style="background: #FFF3A3A6;">capitulate</mark>.');
+	assert.equal(colorWords("I refuse to capitulate.", [{ found: "capitulate", color: "almost" }]), 'I refuse to ==🟡capitulate==.');
 });

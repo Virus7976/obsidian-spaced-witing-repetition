@@ -101,7 +101,7 @@ Right-click a card, cloze, quote or word in the side bar to **Delete** it.
 
 ### Check my words
 
-With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. Each saved word you used, even spelled wrong, opens under its row in the side bar: right, almost right or wrong, why, your sentence fixed, a word to use instead, and a sentence that uses it the right way. Almost right counts as Hard. **Check my words: mark right ones** (on) grades a word used right as Right. Turn on **Check my words: mark wrong ones** to grade those Wrong by themselves. Turn on **Check my words by itself** to check each paragraph when you finish it (a blank line under it). Turn on **Check my words: color them in my note** to give each checked word a green (right) or red (wrong) highlight in the note, in the Highlightr colors.
+With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. Each saved word you used, even spelled wrong, opens under its row in the side bar: right, almost right or wrong, why, your sentence fixed, a word to use instead, and a sentence that uses it the right way. Almost right counts as Hard. **Check my words: mark right ones** (on) grades a word used right as Right. Turn on **Check my words: mark wrong ones** to grade those Wrong by themselves. Turn on **Check my words by itself** to check each paragraph when you finish it (a blank line under it). Turn on **Check my words: color them in my note** to give each checked word a green (right) or red (wrong) highlight in the note, with Obsidian's own colored highlights (`==🟢word==`).
 
 ### Words
 
