@@ -599,7 +599,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			for (const t of this.topicsOf(f)) {
 				const part = t.part ? sectionUnder(raw, t.part) : raw;
 				const text = plainText(part, 600);
-				const images = imageEmbeds(part);
+				const images = this.picturePaths(part, f.path);
 				const card = this.data.cards[t.id];
 				now[t.id] = { id: t.id, title: t.title, text, ...(images.length ? { images } : {}), path: f.path, vault, card: card ? sharedCard(card, t.id) : null };
 			}
@@ -611,6 +611,26 @@ export default class SpacedWritingPlugin extends Plugin {
 		await this.writeFile(path, () => out.text);
 		this.data.topicSync = out.state;
 		this.saveSoon();
+	}
+
+	/**
+	 * The pictures a note shows, as full vault paths ("Attachments/heart.png"), found the way Obsidian finds
+	 * them. A link to no file, or to a web address, is left out. At most 6.
+	 */
+	private picturePaths(md: string, from: string): string[] {
+		const out: string[] = [];
+		for (const link of imageEmbeds(md, 50)) {
+			let name = link.replace(/[?#].*$/, "");
+			try {
+				name = decodeURI(name);
+			} catch {
+				// Not encoded: keep it as written.
+			}
+			const dest = /^[a-z]+:/i.test(name) ? null : this.app.metadataCache.getFirstLinkpathDest(name, from);
+			if (dest && !out.includes(dest.path)) out.push(dest.path);
+			if (out.length >= 6) break;
+		}
+		return out;
 	}
 
 	/** This device's name in the apps' sync files. Made once, kept on this device only. */

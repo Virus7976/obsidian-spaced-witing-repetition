@@ -1,5 +1,9 @@
 # What's new
 
+## 0.12.2 (8 Dec 2026)
+
+- **Pictures reach the phone from any folder.** Each picture is now sent with its full place in the vault (like "Attachments/heart.png"), found the same way Obsidian finds it. A link to a picture that is not there is left out.
+
 ## 0.12.1 (8 Dec 2026)
 
 - **Wrong on the phone comes first here.** When you get a topic wrong in Review in an Obsi app, it goes to the top of your next writing list, until you write about it here again.
