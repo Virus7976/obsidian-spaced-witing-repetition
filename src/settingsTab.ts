@@ -179,7 +179,14 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								},
 							],
 						},
-						group("Parts", [
+						group("New topic notes", [
+						{
+							name: "Template",
+							desc: "The plus button in the side bar makes a topic note from this template. Templater runs it when it is on. Empty: the template Getting started makes, when it is there.",
+							control: { type: "file", key: "newTemplate", placeholder: "Templates/Spaced Writing topic.md", filter: (f) => f.extension === "md" },
+						},
+					]),
+					group("Parts", [
 							toggle(
 								"Each heading is its own topic",
 								"A note with two or more headings gives one topic for each heading. You write about one part at a time. Off: the whole note is one topic.",

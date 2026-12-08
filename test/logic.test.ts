@@ -7,7 +7,7 @@ import { answer, appRandom, counts, DAY, dayEnd, interval, javaHash, MINUTE, new
 import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
 import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds, exampleNote, templateNote } from "../src/text";
+import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds, exampleNote, templateNote, fillTemplate } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
 import { addressProblem } from "../src/safety";
@@ -709,4 +709,9 @@ test("the Templater template has your tag, and empty headings when notes split",
 	const off = templateNote("study", false);
 	assert.ok(off.includes("tags: [study]"));
 	assert.ok(!off.includes("##"));
+});
+
+test("a template without Templater: title and date filled in, Templater parts taken out", () => {
+	const t = "---\ntags: [write]\n---\n# {{title}}\nMade {{date}} {{ time }}\n## <% tp.file.cursor(1) %>\n";
+	assert.equal(fillTemplate(t, "The heart", "2026-12-08", "09:30"), "---\ntags: [write]\n---\n# The heart\nMade 2026-12-08 09:30\n## \n");
 });

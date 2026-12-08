@@ -205,3 +205,15 @@ export function templateNote(tag: string, split: boolean): string {
 	if (!split) return [...top, "<% tp.file.cursor(1) %>", ""].join("\n");
 	return [...top, "## <% tp.file.cursor(1) %>", "", "", "## <% tp.file.cursor(2) %>", "", "", "## <% tp.file.cursor(3) %>", "", ""].join("\n");
 }
+
+/**
+ * A template's text for a note, without Templater: {{title}}, {{date}} and {{time}} filled in, like the core
+ * Templates plugin, and Templater's <% … %> parts taken out.
+ */
+export function fillTemplate(text: string, title: string, date: string, time: string): string {
+	return text
+		.replace(/<%[\s\S]*?%>/g, "")
+		.replace(/\{\{\s*title\s*\}\}/gi, title)
+		.replace(/\{\{\s*date\s*\}\}/gi, date)
+		.replace(/\{\{\s*time\s*\}\}/gi, time);
+}

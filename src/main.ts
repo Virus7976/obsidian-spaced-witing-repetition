@@ -1,4 +1,5 @@
-import { type Editor, MarkdownView, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { type Editor, MarkdownView, moment, normalizePath, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { NewTopicModal } from "./newTopicModal";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
@@ -7,7 +8,7 @@ import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PI
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { exampleNote, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
+import { exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
@@ -1192,6 +1193,10 @@ export default class SpacedWritingPlugin extends Plugin {
 				await ensureFolder(this.app, folder);
 				file = await this.app.vault.create(path, templateNote(this.tagName(), this.settings.splitHeadings));
 			}
+			if (!this.settings.newTemplate.trim()) {
+				this.settings.newTemplate = path;
+				await this.saveNow();
+			}
 		} catch (e) {
 			new Notice("Could not make the template: " + (e instanceof Error ? e.message : String(e)));
 			return;
@@ -1202,6 +1207,55 @@ export default class SpacedWritingPlugin extends Plugin {
 			? 'To use it: run "Templater: Create new note from template" and pick "Spaced Writing topic".'
 			: "Templater is not on in this vault. Install it to use the template. Without it, the <% %> parts stay as text.";
 		new Notice(`${had ? "The template was already there. It is open now." : `Made ${path}.`} ${use}`, 10000);
+	}
+
+	/** The template New topic note uses: the one in Settings, else the one Make a Templater template makes. Null: none. */
+	newNoteTemplate(): TFile | null {
+		const path = this.settings.newTemplate.trim() || `${templateFolders(this.app)[0] ?? "Templates"}/Spaced Writing topic.md`;
+		const f = this.app.vault.getAbstractFileByPath(normalizePath(path));
+		return f instanceof TFile ? f : null;
+	}
+
+	/** Asks for a name, then makes a topic note from your template. */
+	openNewTopic() {
+		new NewTopicModal(this).open();
+	}
+
+	/**
+	 * Makes a topic note named [name] from the template, where Obsidian puts new notes, and opens it.
+	 * Templater runs the template when it is on. The note always gets your tag.
+	 */
+	async newTopicNote(name: string) {
+		const template = this.newNoteTemplate();
+		const parent = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? "");
+		const base = safeName(name);
+		const at = (n: number) => normalizePath(`${parent.isRoot() ? "" : parent.path + "/"}${base}${n > 1 ? " " + n : ""}.md`);
+		let n = 1;
+		while (this.app.vault.getAbstractFileByPath(at(n))) n++;
+		const title = at(n).split("/").pop()!.replace(/\.md$/, "");
+		let file: TFile | null = null;
+		try {
+			const tp = (this.app as unknown as { plugins?: { plugins?: Record<string, { templater?: { create_new_note_from_template?: (t: TFile, f: unknown, name: string, open: boolean) => Promise<TFile | undefined> } }> } }).plugins?.plugins?.["templater-obsidian"]?.templater;
+			if (template && hasTemplater(this.app) && tp?.create_new_note_from_template) {
+				file = (await tp.create_new_note_from_template(template, parent, title, false)) ?? null;
+			}
+			if (!file) {
+				const text = template ? fillTemplate(await this.app.vault.read(template), title, moment().format("YYYY-MM-DD"), moment().format("HH:mm")) : "";
+				file = await this.app.vault.create(at(n), text);
+			}
+			// The tag, when the template did not give it.
+			const tag = this.tagName();
+			await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+				const raw = fm.tags;
+				const list = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? raw.split(/[,\s]+/).filter(Boolean) : [];
+				if (!list.some((x) => x.replace(/^#/, "").toLowerCase() === tag)) fm.tags = [...list, tag];
+			});
+		} catch (e) {
+			new Notice("Could not make the note: " + (e instanceof Error ? e.message : String(e)));
+			return;
+		}
+		await this.app.workspace.getLeaf("tab").openFile(file);
+		new Notice(`Made "${file.basename}". It is a topic now.`);
 	}
 
 	async openWhatsNew(since = "") {

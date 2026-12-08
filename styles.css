@@ -245,3 +245,6 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-panel.sw-size-large { --sw-row-size: var(--font-ui-medium); --sw-box-size: var(--font-ui-medium); }
 .sw-panel .sw-thing > .tree-item-self { font-size: var(--sw-row-size); }
 .sw-panel .sw-box, .sw-panel .sw-box button.sw-answer-btn { font-size: var(--sw-box-size); }
+
+/* New topic note: the name box is the full width of the dialog */
+.sw-new-topic-name { width: 100%; }

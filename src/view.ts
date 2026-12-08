@@ -261,7 +261,7 @@ export class SessionView extends ItemView {
 				this.draw();
 			});
 		}
-		btn("file-plus", "Add a note or folder to write about", () => this.plugin.openAdd());
+		btn("file-plus", "New topic note", () => this.plugin.openNewTopic());
 		btn("book-a", "My words", () => new WordsModal(this.plugin).open());
 		return bar;
 	}

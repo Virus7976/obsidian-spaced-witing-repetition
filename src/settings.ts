@@ -62,6 +62,8 @@ export interface Settings {
 	customPrompts: string;
 	/** Show the note's text after you write. */
 	showNote: boolean;
+	/** The template for New topic note. Empty: "Spaced Writing topic.md" in the templates folder, when it is there. */
+	newTemplate: string;
 	/** A note with two or more headings: each heading is its own topic. */
 	splitHeadings: boolean;
 	writeIn: WriteIn;
@@ -105,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	kinds: Object.fromEntries(KINDS.map((k) => [k.id, true])),
 	customPrompts: "",
 	showNote: true,
+	newTemplate: "",
 	splitHeadings: true,
 	writeIn: "open",
 	saveFolder: "Writing",

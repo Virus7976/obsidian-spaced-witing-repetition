@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.3 (8 Dec 2026)
+
+- **The plus button makes a new topic note.** It asks for a name and says which template it uses. Nothing is made until you click Create. The note is made from your template, gets your tag, and opens. With Templater on, Templater runs the template.
+- **Pick the template** in **Settings → Topics → New topic notes**. Make a Templater template in Getting started fills it in for you.
+- To add a note or folder you already have, click **Use a note I have…** in the same box.
+
 ## 0.13.2 (8 Dec 2026)
 
 - **Getting started is one row now.** The four steps and the example note moved into **Settings → Getting started**, so the top of Settings is short again. Start writing stays at the top.
