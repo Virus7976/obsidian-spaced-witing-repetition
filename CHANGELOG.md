@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.20 (8 Dec 2026)
+
+- **Check my words: a right use is Right, not Almost.** When AI's reason finds no mistake, the result is Right. Another form of the word used right ("he looks emaciated" for "emaciation") is Right.
+
 ## 0.10.19 (8 Dec 2026)
 
 - **Check my words: the Fixed sentence always uses your word.** When your word cannot be used right in that sentence, Fixed is left out, and Or use gives a word that fits.

@@ -338,6 +338,8 @@ const WORDS_SYSTEM =
 	"instead: for almost or wrong, one word that fits what they meant, if there is one; else empty. " +
 	"example: one short new sentence that MUST contain the word itself, used right in meaning and grammar. Never repeat their mistake. " +
 	"Before you answer, read your fix and example again: each must be correct, natural English. If a fix would be worse than what they wrote, they were right. " +
+	"Then read your why: if it names no mistake (it says the use fits, or is fine), the result is right, never almost. " +
+	"Another form used right (emaciated for emaciation: he looks emaciated) is right, not almost. " +
 	'Answer with JSON only: {"words":[{"word":"...","found":"...","result":"right","spelling":"","why":"...","fix":"","instead":"","example":"..."}]}';
 
 export interface ServiceModel {
