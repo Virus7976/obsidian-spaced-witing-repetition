@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.8 (8 Dec 2026)
+
+- **Go back to a paragraph to see its check again.** After Alt+K checks your writing about a topic, the check is kept with that paragraph. Put your cursor back in it, and the side bar shows "This paragraph, checked today": the topic, AI's answer and the pictures. Press Alt+K there and you get the same. AI is not asked again, and nothing is graded twice. The arrow at the top goes back to your list.
+
 ## 0.13.7 (8 Dec 2026)
 
 - **AI picks Right or Wrong for you.** When AI has checked your writing, its pick is given for you. The topic stays open, so you can read why. Click **Change to Right** (or Wrong) if you do not agree, or **OK** to close it. Turn it off in **Settings → AI check → Let AI pick Right or Wrong**.

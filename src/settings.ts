@@ -220,7 +220,7 @@ export interface PluginData {
 	/** Cards and words you said you know, by id, with when. They no longer come up. */
 	known: Record<string, number>;
 	/** Check my words results, by paragraph (checkKey), with when: they show again when you go back to it. */
-	checked: Record<string, { at: number; checks: WordCheck[] }>;
+	checked: Record<string, { at: number; checks: WordCheck[]; topic?: { id: string; ai: AiCheck | null } }>;
 	/** When it last said the saved checks take much room. */
 	checkedWarned: number;
 	/** When you last graded each topic here, on this computer. A Fuzzy in an app after that puts it first. */

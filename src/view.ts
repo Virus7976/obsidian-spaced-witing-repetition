@@ -389,7 +389,8 @@ export class SessionView extends ItemView {
 		if (!it.open) return;
 		this.drawNote(box, it);
 		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(box.createDiv({ cls: "sw-ai" }), it);
-		this.drawGrades(box, it);
+		// A saved check is to read again: nothing is graded twice.
+		if (!this.saved?.items.includes(it)) this.drawGrades(box, it);
 	}
 
 	/** "Idea", "Picture", "Word", "Card" or "Quote". */
@@ -761,7 +762,7 @@ export class SessionView extends ItemView {
 	 * Check my words (Alt+K) on a paragraph: finds the topic in the list it is about, opens it with the
 	 * paragraph as your answer, and asks AI. Gives AI's answer (null without AI). False when no topic in the list fits.
 	 */
-	async checkWriting(paragraph: string, heading: string): Promise<AiCheck | null | false> {
+	async checkWriting(paragraph: string, heading: string): Promise<{ id: string; ai: AiCheck | null } | false> {
 		const open = this.items.filter((i) => i.topic.file && !i.grade);
 		const topics = await Promise.all(
 			open.map(async (i) => {
@@ -773,10 +774,10 @@ export class SessionView extends ItemView {
 		const it = open.find((i) => i.topic.id === id);
 		if (!it) return false;
 		await this.check(it, paragraph);
-		if (it.grade || !this.plugin.ai.usable()) return it.ai;
+		if (it.grade || !this.plugin.ai.usable()) return { id: it.topic.id, ai: it.ai };
 		// check() may have asked AI already: the same question is asked once, and this waits for it.
 		if (!it.ai) await this.askAi(it);
-		return it.ai ?? (await this.plugin.ai.checkAnswer(this.question(it), it.noteText, paragraph));
+		return { id: it.topic.id, ai: it.ai ?? (await this.plugin.ai.checkAnswer(this.question(it), it.noteText, paragraph)) };
 	}
 
 	/** Reads what you wrote under the question (or takes [answer]), then shows what the topic really says. */
@@ -859,13 +860,15 @@ export class SessionView extends ItemView {
 	 * A paragraph checked before: its results on a page of their own, open. The list you work on is kept
 	 * as it is; Back goes to it.
 	 */
-	showSaved(turns: Turn[], checks: { id: string; check: WordCheck }[], at: number, onLeave: () => void) {
+	showSaved(turns: Turn[], checks: { id: string; check: WordCheck }[], at: number, onLeave: () => void, topic?: { turn: Turn; answer: string; noteText: string; ai: AiCheck | null }) {
 		const by = new Map(checks.map((c) => [c.id, c.check]));
 		const items: Item[] = turns.map((t) => {
 			const c = by.get(t.topic.id);
 			return { ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0, usage: c, peek: !!c?.found };
 		});
-		const used = (i: Item) => (i.usage?.found ? 0 : 1);
+		// The topic the paragraph is about comes first, open: the note, AI's answer and the pictures, as before.
+		if (topic) items.unshift({ ...topic.turn, file: null, marker: "", open: true, answer: topic.answer, noteText: topic.noteText, ai: topic.ai, aiBusy: false, grade: null, days: 0 });
+		const used = (i: Item) => (i.open || i.usage?.found ? 0 : 1);
 		items.sort((a, b) => used(a) - used(b));
 		this.saved = { items, at, onLeave };
 		this.draw();

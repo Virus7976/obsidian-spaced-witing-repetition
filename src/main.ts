@@ -770,6 +770,11 @@ export default class SpacedWritingPlugin extends Plugin {
 				break;
 			}
 		}
+		// Checked before: show what it said then. AI is not asked again.
+		if (this.data.checked[checkKey(text)]?.topic) {
+			this.shownCheck = "";
+			if (await this.showSavedAt(true, editor)) return;
+		}
 		const v = this.views()[0];
 		const topic = v ? await v.checkWriting(text, heading) : false;
 		if (!this.ai.usable()) {
@@ -779,9 +784,17 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.autoDone.add(text);
 		// With a topic found, say nothing more when no saved word is in it.
 		const now = await this.checkText(text, topic !== false, editor);
+		// Kept with the paragraph: back in it, the side bar shows this check again.
+		if (topic) {
+			const key = checkKey(text);
+			const kept = this.data.checked[key] ?? { at: Date.now(), checks: [] };
+			this.data.checked[key] = { ...kept, at: Date.now(), topic };
+			this.shownCheck = key;
+			this.saveSoon();
+		}
 		// The parts of your writing about the topic that are wrong go red, and partly right ones yellow.
-		if (topic && this.settings.ai.colorWords) {
-			const marks = [...(topic.unclear ?? []).map((quote) => ({ quote, color: "almost" as const })), ...(topic.wrong ?? []).map((quote) => ({ quote, color: "wrong" as const }))];
+		if (topic && topic.ai && this.settings.ai.colorWords) {
+			const marks = [...(topic.ai?.unclear ?? []).map((quote) => ({ quote, color: "almost" as const })), ...(topic.ai?.wrong ?? []).map((quote) => ({ quote, color: "wrong" as const }))];
 			this.putInNote(editor, now, markQuotes(now, marks));
 		}
 	}
@@ -884,29 +897,43 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/** The cursor is in a paragraph checked before: its results show in the side bar. Nothing is graded again. */
-	private showSavedAt() {
-		const editor = this.app.workspace.activeEditor?.editor;
-		if (!editor || editor.somethingSelected()) return;
-		const key = checkKey(paragraphAt(editor));
-		if (!key || key === this.shownCheck) return;
+	private async showSavedAt(open = false, from?: Editor): Promise<boolean> {
+		const editor = from ?? this.app.workspace.activeEditor?.editor;
+		if (!editor || editor.somethingSelected()) return false;
+		const text = paragraphAt(editor);
+		const key = checkKey(text);
+		if (!key || key === this.shownCheck) return false;
 		const saved = this.data.checked[key];
-		const v = this.views()[0];
-		if (!v) return;
+		const v = open ? await this.openView() : this.views()[0];
+		if (!v) return false;
 		// A paragraph not checked yet: back to your list.
-		if (!saved) return v.leaveSaved();
+		if (!saved) {
+			this.shownCheck = "";
+			v.leaveSaved();
+			return false;
+		}
 		const byWord = new Map(this.checkableWords().map((o) => [o.word, o]));
 		const found = saved.checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
-		if (!found.length) return;
-		this.shownCheck = key;
 		const notes = this.noteTopics();
+		const t = saved.topic ? notes.find((n) => n.id === saved.topic!.id) : undefined;
+		if (!found.length && !t) return false;
+		this.shownCheck = key;
 		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
+		let topic: Parameters<typeof v.showSaved>[4];
+		if (t?.file && saved.topic) {
+			const raw = await this.app.vault.cachedRead(t.file);
+			topic = { turn: this.turnFor(t, notes), answer: text, noteText: t.part ? sectionUnder(raw, t.part) : raw, ai: saved.topic.ai };
+		}
 		// On a page of its own: the list you work on stays as it is, one click away.
 		v.showSaved(
 			turns,
 			saved.checks.map((c) => ({ id: byWord.get(c.word)?.id ?? "", check: c })),
 			saved.at,
 			() => (this.shownCheck = ""),
+			topic,
 		);
+		if (open) await this.app.workspace.revealLeaf(v.leaf);
+		return true;
 	}
 
 	/** "120 paragraphs, about 95 KB." for Settings. */
