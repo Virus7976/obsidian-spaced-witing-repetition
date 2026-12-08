@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.6 (7 Dec 2026)
+
+- **Check my words**: another form of your word that fits the sentence now counts as right. Before, AI could ask for "He was educably" when you wrote the right "He was educable". AI also reads its own fix and example again, and does not give a fix that is worse than what you wrote.
+
 ## 0.10.5 (7 Dec 2026)
 
 - A meaning like "In a pedagogical manner, like a pedagogue." now gets the meaning of the word it points to, the same as "In a pedagogical manner." does. Before, the part after the comma stopped it.

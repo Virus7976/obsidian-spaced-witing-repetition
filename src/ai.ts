@@ -294,7 +294,8 @@ export function parseWordChecks(text: string, asked: string[]): WordCheck[] | nu
 
 const WORDS_SYSTEM =
 	"You check how a learner used their vocabulary words in a paragraph they wrote. Talk to the learner as you. For each listed word, find where they used it. " +
-	"It may be misspelled or in another form (plural, past tense, -ly). Ignore other mistakes in the paragraph. " +
+	"It may be misspelled or in another form (plural, past tense, -ly, or another part of speech: educable for educably). Ignore other mistakes in the paragraph. " +
+	"Judge the form they wrote, in their sentence. Another form of the word that fits the sentence is right: never ask for the listed form when the sentence needs the form they used. " +
 	"found: the word as they wrote it, or empty when it is not used. " +
 	'result: "right" when the meaning and the grammar both fit. "almost" when the meaning is close but the use is off: wrong grammar for this word ' +
 	"(an object after a verb that takes none, the wrong preposition), or a shade of meaning that is a little off. " +
@@ -305,6 +306,7 @@ const WORDS_SYSTEM =
 	"fix: for almost or wrong, their own sentence fixed, keeping the word if it can be used right there; else empty. " +
 	"instead: for almost or wrong, one word that fits what they meant, if there is one; else empty. " +
 	"example: one short new sentence that MUST contain the word itself, used right in meaning and grammar. Never repeat their mistake. " +
+	"Before you answer, read your fix and example again: each must be correct, natural English. If a fix would be worse than what they wrote, they were right. " +
 	'Answer with JSON only: {"words":[{"word":"...","found":"...","result":"right","spelling":"","why":"...","fix":"","instead":"","example":"..."}]}';
 
 export interface ServiceModel {
