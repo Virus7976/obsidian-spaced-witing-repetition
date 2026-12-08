@@ -310,7 +310,8 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 			// Only a real spelling of this word: not "right", not another word.
 			spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() || !usesWord(spelling, mine) ? "" : spelling,
 			why: shortWhy(str(x.why, 600)),
-			fix: right ? "" : str(x.fix, 400),
+			// A fix without the word teaches nothing about it: the instead word says that part.
+			fix: right || !usesWord(str(x.fix, 400), mine) ? "" : str(x.fix, 400),
 			instead: right ? "" : str(x.instead, 40),
 			example: usesWord(example, mine) ? example : "",
 		});
@@ -333,7 +334,7 @@ const WORDS_SYSTEM =
 	"spelling: the right spelling when they misspelled it, else empty. " +
 	"why: one or two short sentences, under 30 words, plain English. Say what the word means and how it is used. For almost or wrong, name the exact mistake, " +
 	"for example: Capitulate takes no object. You capitulate, or capitulate to someone. You do not capitulate a point. " +
-	"fix: for almost or wrong, their own sentence fixed, keeping the word if it can be used right there; else empty. " +
+	"fix: for almost or wrong, their own sentence fixed so it uses the word (in any form) the right way. It MUST contain the word. When the word cannot be used right there, fix is empty: give instead. " +
 	"instead: for almost or wrong, one word that fits what they meant, if there is one; else empty. " +
 	"example: one short new sentence that MUST contain the word itself, used right in meaning and grammar. Never repeat their mistake. " +
 	"Before you answer, read your fix and example again: each must be correct, natural English. If a fix would be worse than what they wrote, they were right. " +

@@ -1,5 +1,10 @@
 # What's new
 
+## 0.10.19 (8 Dec 2026)
+
+- **Check my words: the Fixed sentence always uses your word.** When your word cannot be used right in that sentence, Fixed is left out, and Or use gives a word that fits.
+- An example with another form of the word ("macerate" for "macerated") is no longer dropped.
+
 ## 0.10.18 (8 Dec 2026)
 
 - **Check my words finds a misspelled form of a word.** "inscrutible" counts for the saved word "inscrutability": a spelling mistake in any form of the word is found, not only in the saved form.

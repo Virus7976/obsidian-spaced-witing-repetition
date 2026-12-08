@@ -81,10 +81,15 @@ export function usesWord(sentence: string, word: string): boolean {
 	if (!w) return false;
 	if (/\s/.test(w)) return s.includes(w);
 	const forms = wordForms(w);
-	const stems = new Set([...forms].map(stemOf));
+	// "macerate" and "macerated": the stems differ only by a last "e".
+	const root = (x: string) => {
+		const st = stemOf(x);
+		return st.length >= 6 ? st.replace(/e$/, "") : st;
+	};
+	const stems = new Set([...forms].map(root));
 	for (const m of s.matchAll(/[a-z][a-z'-]*/g)) {
 		const t = m[0].replace(/'s$/, "");
-		if (forms.has(t) || stems.has(stemOf(t))) return true;
+		if (forms.has(t) || stems.has(root(t))) return true;
 	}
 	return false;
 }

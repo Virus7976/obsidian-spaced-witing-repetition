@@ -630,3 +630,13 @@ test("a typo in another form of the word is found", () => {
 	assert.deepEqual(wordsIn("Your inscrutible attitude will get us nowhere.", ["inscrutability"]).map((h) => h.found), ["inscrutible"]);
 	assert.deepEqual(wordsIn("We need to emaciate our emotions and macerate our ideologies.", ["emaciation", "macerated"]).map((h) => h.found), ["emaciate", "macerate"]);
 });
+
+test("a fix must use the word, and macerate counts for macerated", () => {
+	assert.ok(usesWord("Macerate the berries in sugar.", "macerated"));
+	assert.ok(usesWord("She macerated the fruit.", "macerate"));
+	const text = '{"words":[{"word":"macerated","found":"macerate","result":"almost","why":"x","fix":"We should soften our ideologies.","instead":"soften","example":"Macerate the berries in sugar."}]}';
+	const c = parseWordChecks(text, ["macerated"])?.[0];
+	assert.equal(c?.fix, "");
+	assert.equal(c?.instead, "soften");
+	assert.equal(c?.example, "Macerate the berries in sugar.");
+});
