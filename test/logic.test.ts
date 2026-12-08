@@ -492,7 +492,7 @@ test("no waiting: a card due later today is due now; tomorrow's is not", () => {
 	assert.equal(dayEnd(now), new Date(2026, 11, 7, 23, 59, 59, 999).getTime());
 });
 
-import { wordForms, stemOf, meaningKeys, suggestIndex, suggestFor, likeCase, parseWordInfo, streak, addDay, dayKey, wordStatus, wordStats } from "../src/words";
+import { usesWord, wordForms, stemOf, meaningKeys, suggestIndex, suggestFor, likeCase, parseWordInfo, streak, addDay, dayKey, wordStatus, wordStats } from "../src/words";
 import { editCardBack } from "../src/obsi";
 
 test("word forms and stems", () => {
@@ -559,4 +559,14 @@ test("suggest: no noise", () => {
 	assert.deepEqual(suggestFor("last", idx), []);
 	assert.deepEqual(suggestFor("fleeting", idx), ["ephemeral"]);
 	assert.deepEqual(suggestFor("transience", idx), ["ephemerality"]);
+});
+
+test("check my words: an example must use the word", () => {
+	assert.ok(usesWord("She capitulated after a long siege.", "capitulate"));
+	assert.ok(usesWord("Arithmetical errors crept in.", "arithmetical"));
+	assert.ok(usesWord("A bona fide offer.", "bona fide"));
+	assert.ok(!usesWord("I tried to explain my thoughts to him.", "capitulate"));
+	assert.ok(!usesWord("I tried to explain my thoughts clearly.", "arithmetical"));
+	const text = '{"words":[{"word":"capitulate","found":"caputulate","right":false,"why":"Means to give up.","example":"I tried to explain my thoughts to him."}]}';
+	assert.equal(parseWordChecks(text, ["capitulate"])?.[0].example, "");
 });

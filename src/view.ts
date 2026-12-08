@@ -906,10 +906,12 @@ export class SessionView extends ItemView {
 		if (c.found && c.found.toLowerCase() !== c.word.toLowerCase()) box.createDiv({ cls: "sw-usage-muted", text: `You wrote "${c.found}"` });
 		if (c.spelling) box.createDiv({ text: `Spelling: ${c.spelling}` });
 		if (c.why) box.createDiv({ text: c.why });
-		if (c.example) {
+		// AI gave no good example: use the one from the dictionary, if there is one.
+		const example = c.example || this.plugin.data.dict[c.word.toLowerCase()]?.example || "";
+		if (example) {
 			const ex = box.createDiv();
 			ex.createSpan({ cls: "sw-usage-muted", text: c.right ? "Also right: " : "Right use: " });
-			ex.appendText(c.example);
+			ex.appendText(example);
 		}
 	}
 

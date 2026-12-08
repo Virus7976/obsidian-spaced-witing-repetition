@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.1 (7 Dec 2026)
+
+- **Check my words**: the example under a word now always uses that word. Before, a word used wrong could get your own sentence back without the word in it. AI is now told to use the word, and an example without it is not shown. The dictionary example shows instead, when there is one.
+
 ## 0.10.0 (7 Dec 2026)
 
 **Learn words by writing with them.**

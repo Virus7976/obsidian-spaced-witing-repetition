@@ -4,6 +4,7 @@ import { requestUrl, type App } from "obsidian";
 import { addressProblem } from "./safety";
 import { PROVIDERS, type AiCheck, type AiSettings, type PluginData } from "./settings";
 import { cut, forAi, hashId } from "./text";
+import { usesWord } from "./words";
 
 /** How much of the note and the answer AI sees, in letters. About 4 letters a token. */
 const NOTE_MAX = 2400;
@@ -265,7 +266,9 @@ export function parseWordChecks(text: string, asked: string[]): WordCheck[] | nu
 		const mine = asked.find((a) => a.toLowerCase() === word.toLowerCase());
 		if (!mine || out.some((o) => o.word === mine)) continue;
 		const spelling = str(x.spelling, 80);
-		out.push({ word: mine, found: str(x.found, 80), right: x.right === true || x.right === "true", spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() ? "" : spelling, why: str(x.why, 240), example: str(x.example, 300) });
+		// An example that does not use the word teaches nothing: drop it.
+		const example = str(x.example, 300);
+		out.push({ word: mine, found: str(x.found, 80), right: x.right === true || x.right === "true", spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() ? "" : spelling, why: str(x.why, 240), example: usesWord(example, mine) ? example : "" });
 	}
 	return out.length ? out : null;
 }
@@ -275,7 +278,8 @@ const WORDS_SYSTEM =
 	"It may be misspelled or in another form (plural, past tense, -ly). Judge if it has the right meaning and fits the sentence. Ignore other mistakes. " +
 	"found: the word as they wrote it, or empty when it is not used. right: true or false. spelling: the right spelling when they misspelled it, else empty. " +
 	"why: under 20 words, plain English, what the word means and why it fits or not. " +
-	"example: one short sentence that uses the word the right way, close to what they meant to say. " +
+	"example: one short new sentence that MUST contain the word itself, used with its real meaning. " +
+	"When they used it wrong, do not rewrite their sentence without the word: show a sentence where the word fits. " +
 	'Answer with JSON only: {"words":[{"word":"...","found":"...","right":true,"spelling":"","why":"...","example":"..."}]}';
 
 export interface ServiceModel {

@@ -69,6 +69,21 @@ export function stemOf(word: string): string {
 	return w;
 }
 
+/** True when `sentence` has `word` in it, in any form: "She capitulated" uses "capitulate". */
+export function usesWord(sentence: string, word: string): boolean {
+	const s = lower(sentence);
+	const w = lower(word.trim());
+	if (!w) return false;
+	if (/\s/.test(w)) return s.includes(w);
+	const forms = wordForms(w);
+	const stems = new Set([...forms].map(stemOf));
+	for (const m of s.matchAll(/[a-z][a-z'-]*/g)) {
+		const t = m[0].replace(/'s$/, "");
+		if (forms.has(t) || stems.has(stemOf(t))) return true;
+	}
+	return false;
+}
+
 const STOP = new Set(
 	"that this these those with without from into onto upon about above below which what when where while whose whom their there them they then than have having been being does done doing make made makes some something someone somebody anything thing things person people other others more most very much many such only also especially often usually used using uses manner state quality condition fact kind sort type part like just even ever each every both either neither shall should would could will your yours ones over under after before again same like within uncountable countable plural singular obsolete archaic informal formal rare dated figuratively".split(
 		" ",
