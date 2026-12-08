@@ -1,5 +1,10 @@
 # What's new
 
+## 0.10.12 (7 Dec 2026)
+
+- **The side bar looks like Obsidian's own.** Each row has an arrow, like a folder or a file in Search. A closed row is one line: the word, and on the right its kind, or Right, Almost or Wrong in color. Open it and everything under it sits in one quiet box, like the matches under a file in Search: the AI result, the card, then small Right and Wrong buttons.
+- A word you already answered, with an AI result, opens to show the result only. Your answer stays.
+
 ## 0.10.11 (7 Dec 2026)
 
 - **Check my words**: no color fade behind the result. The colored Right, Almost or Wrong label is enough.

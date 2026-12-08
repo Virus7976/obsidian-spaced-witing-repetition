@@ -82,12 +82,10 @@ button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-acce
 
 /* Simple: a plain list, like Obsidian's own side bar lists */
 .sw-list { display: flex; flex-direction: column; }
-.sw-thing.is-open { padding-bottom: var(--size-4-4); }
 .sw-thing-head:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
 .sw-thing-cue img { display: block; max-width: 100%; max-height: 180px; border-radius: var(--radius-s); }
 .sw-thing-kind { flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 .sw-thing.is-graded .sw-thing-cue { color: var(--text-faint); }
-.sw-thing .sw-note { border-top: none; padding: 0; }
 .sw-thing-head:has(img) { align-items: flex-start; }
 
 .is-mobile .sw-answer-btn, .is-mobile .sw-row button { min-height: 44px; }
@@ -171,11 +169,11 @@ button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padd
 .sw-new-row .sw-new-pic { flex: none; }
 
 /* Check my words, under a word's row */
-.sw-usage { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: var(--size-4-3); row-gap: var(--size-2-2); margin: 0 0 var(--size-4-2); padding: 0 var(--size-4-6); font-size: var(--font-ui-smaller); line-height: var(--line-height-tight); color: var(--text-muted); }
-.sw-usage-why { grid-column: 1 / -1; }
+.sw-usage { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: var(--size-4-3); row-gap: var(--size-2-2); }
+.sw-usage-why { grid-column: 1 / -1; padding-inline-end: var(--size-4-4); }
 .sw-usage-label { color: var(--text-faint); }
 .sw-usage-value { color: var(--text-normal); min-width: 0; overflow-wrap: anywhere; }
-button.sw-usage-close { position: absolute; top: var(--size-2-1); inset-inline-end: 0; padding: 2px; height: auto; opacity: 0; }
+button.sw-usage-close { position: absolute; top: calc(-1 * var(--size-2-2)); inset-inline-end: calc(-1 * var(--size-4-3)); padding: 2px; height: auto; opacity: 0; }
 .sw-usage-close svg { width: var(--icon-xs); height: var(--icon-xs); }
 .sw-thing:hover .sw-usage-close, .sw-usage-close:focus-visible { opacity: 1; }
 @media (hover: none) { button.sw-usage-close { opacity: 1; } }
@@ -194,13 +192,23 @@ button.sw-new-hide { align-self: flex-start; font-size: var(--font-ui-small); }
 /* The panel uses the file list's own parts: nav-header buttons, tree-item rows, flairs, pane-empty */
 .sw-panel-body { padding-top: var(--size-4-1); }
 .sw-thing-cue { min-width: 0; overflow-wrap: anywhere; }
-.sw-thing.is-open > .tree-item-self { margin-bottom: var(--size-4-2); }
-.sw-thing.is-open { padding-bottom: var(--size-4-3); }
 .sw-thing.is-graded .tree-item-self { cursor: default; }
-/* Open: everything lines up with the word above it, like the AI result. */
-.sw-thing .sw-answer, .sw-thing .sw-note, .sw-thing .sw-ai { margin-inline: 0; padding-inline: var(--size-4-6) var(--size-4-2); }
-.sw-thing .sw-answer { margin-top: var(--size-4-3); }
-.sw-thing .sw-note-body em { color: var(--text-muted); }
+/* Under a row: one box, like the matches under a file in Search. Each part is a section in it. */
+.sw-box { margin: var(--size-2-2) 0 var(--size-4-2); background: var(--search-result-background, var(--background-primary)); border: var(--border-width) solid var(--background-modifier-border); border-radius: var(--radius-s); font-size: var(--font-ui-smaller); line-height: var(--line-height-tight); color: var(--text-muted); overflow: hidden; }
+.sw-box > * { margin: 0; padding: var(--size-4-2) var(--size-4-5) var(--size-4-2) var(--size-4-3); }
+.sw-box > * + * { border-top: var(--border-width) solid var(--background-modifier-border); }
+.sw-box > :first-child { border-top: none; }
+.sw-box .sw-note-body { font-size: inherit; color: var(--text-normal); max-height: none; }
+.sw-box .sw-note-body p, .sw-box .sw-note-body ul, .sw-box .sw-note-body blockquote { margin-block: var(--size-2-3); }
+.sw-box .sw-note-body > :first-child { margin-top: 0; }
+.sw-box .sw-note-body > :last-child { margin-bottom: 0; }
+.sw-box .sw-note-body em { color: var(--text-muted); }
+.sw-box .sw-note-body blockquote { padding-inline-start: var(--size-4-3); }
+.sw-box .sw-ai { font-size: inherit; }
+.sw-box .sw-answer { gap: var(--size-4-2); }
+.sw-box button.sw-answer-btn { font-size: var(--font-ui-smaller); height: auto; padding: var(--size-2-2) var(--size-4-3); }
+.sw-thing.is-open > .tree-item-self { margin-bottom: 0; }
+.sw-thing.is-open { padding-bottom: 0; }
 .sw-idle { display: flex; flex-direction: column; align-items: center; gap: var(--size-4-3); }
 .sw-thing-cue:has(img) { white-space: normal; overflow: visible; flex: 1; }
 .sw-thing-cue img { display: block; max-width: 100%; max-height: 160px; border-radius: var(--radius-s); }

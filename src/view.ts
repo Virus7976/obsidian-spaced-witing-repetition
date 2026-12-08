@@ -57,6 +57,8 @@ interface Item extends Turn {
 	days: number;
 	/** Check my words: what AI said about how you used it, shown under its row. */
 	usage?: WordCheck;
+	/** Answered, with an AI result: open to read the result only. */
+	peek?: boolean;
 }
 
 export class SessionView extends ItemView {
@@ -488,6 +490,10 @@ export class SessionView extends ItemView {
 		head.toggleClass("is-clickable", true);
 		head.toggleClass("is-active", it.open);
 		const img = this.cueImage(it.topic);
+		// The arrow, like a file in Search: it opens to show what is under it.
+		const arrow = head.createDiv({ cls: "tree-item-icon collapse-icon" });
+		setIcon(arrow, "right-triangle");
+		arrow.toggleClass("is-collapsed", !it.open && !(it.peek && it.usage));
 		const cue = head.createDiv({ cls: "sw-thing-cue tree-item-inner nav-file-title-content" });
 		// A picture note shows only its picture until you check it: the name would give it away.
 		if (img && !it.open && !it.grade) cue.createEl("img", { attr: { src: img, alt: "A picture to write about" } });
@@ -514,8 +520,15 @@ export class SessionView extends ItemView {
 			// Answered ones can be done again at once: the time shown is only when it is best to.
 			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : it.grade ? "Do it again" : "Check it" });
 			const toggle = () => {
-				if (it.open) {
+				if (it.open || it.peek) {
 					it.open = false;
+					it.peek = false;
+					this.draw();
+					return;
+				}
+				// Answered already, with an AI result: show the result, and keep the answer.
+				if (it.grade && it.usage) {
+					it.peek = true;
 					this.draw();
 					return;
 				}
@@ -553,11 +566,14 @@ export class SessionView extends ItemView {
 				m.showAtMouseEvent(e);
 			});
 		}
-		this.drawUsage(row, it);
+		if (!it.open && !(it.peek && it.usage)) return;
+		// One quiet box under the row, like the matches under a file in Search: a part for each thing.
+		const box = row.createDiv({ cls: "sw-box" });
+		this.drawUsage(box, it);
 		if (!it.open) return;
-		this.drawNote(row, it);
-		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(row.createDiv({ cls: "sw-ai" }), it);
-		this.drawGrades(row, it);
+		this.drawNote(box, it);
+		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(box.createDiv({ cls: "sw-ai" }), it);
+		this.drawGrades(box, it);
 	}
 
 	/** "Idea", "Picture", "Word", "Card" or "Quote". */
