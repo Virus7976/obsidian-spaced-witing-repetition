@@ -75,6 +75,11 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 					desc: `Add ${tag()} to a note. Each heading in the note becomes its own topic, so a big subject is learned one part at a time.`,
 				},
 				{
+					name: "Make an example note",
+					desc: `Makes "Spaced Writing example.md": a short note about the heart, set up the way your settings work now, to show how a topic note is written. Delete it any time.`,
+					action: () => void this.plugin.makeExample(),
+				},
+				{
 					name: "2. Start writing",
 					desc: (() => {
 						const c = this.plugin.counts();

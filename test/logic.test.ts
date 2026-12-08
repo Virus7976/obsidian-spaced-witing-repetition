@@ -7,7 +7,7 @@ import { answer, appRandom, counts, DAY, dayEnd, interval, javaHash, MINUTE, new
 import { appendCard, appendCloze, appendQuote, clozeParts, joinMeaning, pointsTo, wordsIn, dictionaryWords, editDistance, findAdded, firstMeaning, hideAsCloze, looseMatch, newWord } from "../src/cards";
 import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
-import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds } from "../src/text";
+import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder, splitHeadings, imageEmbeds, exampleNote } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
 import { addressProblem } from "../src/safety";
@@ -691,4 +691,13 @@ test("a topic sends the names of its pictures to the phone", () => {
 	assert.deepEqual(imageEmbeds(md), ["Heart.png", "Valve diagram.jpg", "img/flow.webp", "my pic.png", "https://x.com/a.svg?s=1"]);
 	assert.equal(imageEmbeds("![[1.png]] ![[2.png]] ![[3.png]] ![[4.png]] ![[5.png]] ![[6.png]] ![[7.png]]").length, 6);
 	assert.deepEqual(imageEmbeds("No pictures."), []);
+});
+
+test("the example note uses your tag, and says how it is split", () => {
+	const on = exampleNote("study", true);
+	assert.ok(on.startsWith("---\ntags: [study]\n---\n"));
+	assert.ok(on.includes("#study makes this note a topic"));
+	assert.ok(on.includes("is its own topic"));
+	assert.equal(sectionUnder(on, "Valves"), "Four valves keep blood moving one way. They close behind the blood, so it cannot flow back.");
+	assert.ok(exampleNote("write", false).includes("The whole note is one topic."));
 });

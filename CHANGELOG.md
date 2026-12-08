@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.1 (8 Dec 2026)
+
+- **Make an example note.** A new button in the Settings guide makes "Spaced Writing example.md": a short note about the heart with your tag, split into parts when Each heading is its own topic is on. A box at the top says how it works. Delete it any time. When the note is already there, the button opens it and changes nothing.
+
 ## 0.13.0 (8 Dec 2026)
 
 - **A short guide at the top of Settings.** Four steps: pick what to learn, start writing, write what you remember, check it. Step 2 starts writing when you click it.

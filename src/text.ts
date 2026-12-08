@@ -171,3 +171,30 @@ export function sectionUnder(text: string, name: string): string {
 	}
 	return out.join("\n").trim();
 }
+
+/** The example topic note: made from your tag and settings, to show how a note is written. */
+export function exampleNote(tag: string, split: boolean): string {
+	const how = split
+		? `> Each \`##\` heading below is its own topic: "Spaced Writing example: Chambers", "…: Valves" and "…: Blood flow". You write about one part at a time.`
+		: "> The whole note is one topic. (Turn on Settings → Topics → Each heading is its own topic to learn it one part at a time.)";
+	return [
+		"---",
+		`tags: [${tag}]`,
+		"---",
+		"> [!tip] An example from Spaced Writing",
+		`> The tag #${tag} makes this note a topic. Write the facts here, in your own words, once.`,
+		how,
+		"> Then click Start writing. Write what you remember in another note, and check it against this one.",
+		"> Delete this note when you are done with it.",
+		"",
+		"## Chambers",
+		"The heart has four chambers. The two atria on top take blood in. The two ventricles below push blood out.",
+		"",
+		"## Valves",
+		"Four valves keep blood moving one way. They close behind the blood, so it cannot flow back.",
+		"",
+		"## Blood flow",
+		"Body → right atrium → right ventricle → lungs → left atrium → left ventricle → body.",
+		"",
+	].join("\n");
+}

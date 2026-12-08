@@ -7,7 +7,7 @@ import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PI
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
+import { exampleNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
@@ -1160,6 +1160,22 @@ export default class SpacedWritingPlugin extends Plugin {
 	keyLabel(id: string): string {
 		const k = keysFor(this.app, this.manifest.id, id)[0];
 		return k ? keyText(k) : "";
+	}
+
+	/** Makes "Spaced Writing example.md" from your tag and settings, and opens it. An old one is opened, not changed. */
+	async makeExample() {
+		const path = "Spaced Writing example.md";
+		let file = this.app.vault.getAbstractFileByPath(path);
+		const had = file instanceof TFile;
+		try {
+			if (!had) file = await this.app.vault.create(path, exampleNote(this.tagName(), this.settings.splitHeadings));
+		} catch (e) {
+			new Notice("Could not make the example note: " + (e instanceof Error ? e.message : String(e)));
+			return;
+		}
+		if (!(file instanceof TFile)) return;
+		await this.app.workspace.getLeaf("tab").openFile(file);
+		new Notice(had ? "The example note was already there. It is open now." : "Made the example note. It is open now. Delete it any time.");
 	}
 
 	async openWhatsNew(since = "") {
