@@ -379,6 +379,18 @@ export class SessionView extends ItemView {
 		};
 		if (start) btn("play", "Start writing", () => void this.plugin.startSession());
 		else btn("list-restart", "Start a new list", () => void this.plugin.startSession(true));
+		// Open every answered row at once, like "Expand all" above the file list.
+		const done = this.items.filter((i) => i.grade && i.usage);
+		if (!start && done.length) {
+			const anyOpen = this.items.some((i) => i.open || i.peek);
+			btn(anyOpen ? "chevrons-down-up" : "chevrons-up-down", anyOpen ? "Close all" : "Open all answered", () => {
+				for (const i of this.items) {
+					i.open = false;
+					i.peek = !anyOpen && !!i.grade && !!i.usage;
+				}
+				this.draw();
+			});
+		}
 		btn("square-plus", "New card", () => (this.newKind ? this.closeNew(false) : this.newCard("card")), !!this.newKind);
 		btn("file-plus", "Add a note or folder to write about", () => this.plugin.openAdd());
 		btn("book-a", "My words", () => new WordsModal(this.plugin).open());

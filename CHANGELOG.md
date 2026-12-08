@@ -1,5 +1,10 @@
 # What's new
 
+## 0.10.14 (8 Dec 2026)
+
+- **Open all answered**: a new button at the top of the side bar opens every word you answered, to show its AI result. Click it again (Close all) to close them.
+- **Fixed:** the text in an open box no longer slides to the left edge when you scroll the side bar with keys (like j and k). The space on the left and the right of the box is now the same.
+
 ## 0.10.13 (7 Dec 2026)
 
 - **Text size** in Settings: Small, Medium or Large, for the side bar list and what opens under a row. Medium, the new default, makes the text under a row a little bigger than before. Small is the size it was.
