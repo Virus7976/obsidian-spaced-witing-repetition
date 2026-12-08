@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.7 (7 Dec 2026)
+
+- **Check my words**: a word used right with another of its meanings now counts as right. "atrium" as a hall in a building is right, even when you saved it for the heart. The side bar says it is another meaning, and gives the one you are learning.
+
 ## 0.10.6 (7 Dec 2026)
 
 - **Check my words**: another form of your word that fits the sentence now counts as right. Before, AI could ask for "He was educably" when you wrote the right "He was educable". AI also reads its own fix and example again, and does not give a fix that is worse than what you wrote.

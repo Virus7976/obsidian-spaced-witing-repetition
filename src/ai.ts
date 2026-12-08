@@ -295,6 +295,9 @@ export function parseWordChecks(text: string, asked: string[]): WordCheck[] | nu
 const WORDS_SYSTEM =
 	"You check how a learner used their vocabulary words in a paragraph they wrote. Talk to the learner as you. For each listed word, find where they used it. " +
 	"It may be misspelled or in another form (plural, past tense, -ly, or another part of speech: educable for educably). Ignore other mistakes in the paragraph. " +
+	"The meaning after each word is the one they are learning, but a word can have more than one meaning. " +
+	"When they used another real meaning of the word the right way, the result is right: say in why that it is another meaning, and give the one they are learning. " +
+	"Check facts before you call a use wrong. " +
 	"Judge the form they wrote, in their sentence. Another form of the word that fits the sentence is right: never ask for the listed form when the sentence needs the form they used. " +
 	"found: the word as they wrote it, or empty when it is not used. " +
 	'result: "right" when the meaning and the grammar both fit. "almost" when the meaning is close but the use is off: wrong grammar for this word ' +
