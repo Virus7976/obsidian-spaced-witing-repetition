@@ -900,6 +900,9 @@ export class SessionView extends ItemView {
 				marked.right.push(check.word);
 			}
 		}
+		// The words you used come first, together: not mixed with ones you did not use.
+		const used = (i: Item) => (i.usage?.found ? 0 : 1);
+		this.items.sort((a, b) => used(a) - used(b));
 		this.draw();
 		this.bodyEl.querySelector(".sw-usage")?.closest(".sw-thing")?.scrollIntoView({ block: "nearest" });
 		return marked;

@@ -87,7 +87,7 @@ button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-acce
 .sw-thing-cue img { display: block; max-width: 100%; max-height: 180px; border-radius: var(--radius-s); }
 .sw-thing-kind { flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
 .sw-thing.is-graded .sw-thing-cue { color: var(--text-faint); }
-.sw-thing .sw-note { border-top: none; padding: 0 0 0 var(--size-4-3); border-inline-start: 2px solid var(--background-modifier-border); }
+.sw-thing .sw-note { border-top: none; padding: 0; }
 .sw-thing-head:has(img) { align-items: flex-start; }
 
 .is-mobile .sw-answer-btn, .is-mobile .sw-row button { min-height: 44px; }
@@ -176,11 +176,6 @@ button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padd
 .sw-usage.is-right { background: linear-gradient(to right, rgba(var(--color-green-rgb), 0.08), transparent 45%); }
 .sw-usage.is-almost { background: linear-gradient(to right, rgba(var(--color-yellow-rgb), 0.08), transparent 45%); }
 .sw-usage.is-wrong { background: linear-gradient(to right, rgba(var(--color-red-rgb), 0.08), transparent 45%); }
-/* Open, with the card under it: the same line and indent as the card, in the verdict's color. */
-.sw-thing.is-open .sw-usage { margin-inline: var(--size-4-2); padding: 0 var(--size-4-6) 0 var(--size-4-3); background: none; border-radius: 0; border-inline-start: 2px solid var(--background-modifier-border); }
-.sw-thing.is-open .sw-usage.is-right { border-inline-start-color: var(--color-green); }
-.sw-thing.is-open .sw-usage.is-almost { border-inline-start-color: var(--color-yellow); }
-.sw-thing.is-open .sw-usage.is-wrong { border-inline-start-color: var(--color-red); }
 .sw-usage-why { grid-column: 1 / -1; }
 .sw-usage-label { color: var(--text-faint); }
 .sw-usage-value { color: var(--text-normal); min-width: 0; overflow-wrap: anywhere; }
@@ -206,7 +201,10 @@ button.sw-new-hide { align-self: flex-start; font-size: var(--font-ui-small); }
 .sw-thing.is-open > .tree-item-self { margin-bottom: var(--size-4-2); }
 .sw-thing.is-open { padding-bottom: var(--size-4-3); }
 .sw-thing.is-graded .tree-item-self { cursor: default; }
-.sw-thing .sw-answer, .sw-thing .sw-note, .sw-thing .sw-ai { margin-inline: var(--size-4-2); }
+/* Open: everything lines up with the word above it, like the AI result. */
+.sw-thing .sw-answer, .sw-thing .sw-note, .sw-thing .sw-ai { margin-inline: 0; padding-inline: var(--size-4-6) var(--size-4-2); }
+.sw-thing .sw-answer { margin-top: var(--size-4-3); }
+.sw-thing .sw-note-body em { color: var(--text-muted); }
 .sw-idle { display: flex; flex-direction: column; align-items: center; gap: var(--size-4-3); }
 .sw-thing-cue:has(img) { white-space: normal; overflow: visible; flex: 1; }
 .sw-thing-cue img { display: block; max-width: 100%; max-height: 160px; border-radius: var(--radius-s); }

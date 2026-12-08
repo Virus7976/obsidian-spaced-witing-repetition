@@ -1,6 +1,6 @@
 {
 	"name": "spaced-writing",
-	"version": "0.10.9",
+	"version": "0.10.10",
 	"description": "Spaced repetition by writing. Each review asks a new question about a topic note.",
 	"main": "main.js",
 	"private": true,

@@ -1,5 +1,10 @@
 # What's new
 
+## 0.10.10 (7 Dec 2026)
+
+- **Check my words**: the words you used go to the top of the side bar, together. Words you did not use come after them.
+- **An open word looks cleaner.** The card, the AI result and the Right and Wrong buttons all line up under the word, with no bars at the side. The word type line is grey, not your theme's italic color.
+
 ## 0.10.9 (7 Dec 2026)
 
 - **Check my words looks tidier.** The result lines up with the word above it, and its color is lighter. When the word is open, the result has the same line and indent as the card under it, in green, yellow or red.
