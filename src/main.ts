@@ -27,6 +27,12 @@ import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view
 const MAX_CHECKS = 2000;
 const CHECKS_WARN_BYTES = 1024 * 1024;
 
+/** A thing before a grade. */
+export interface GradeBefore {
+	card: CardState | undefined;
+	wroteAt: number | undefined;
+}
+
 export default class SpacedWritingPlugin extends Plugin {
 	data!: PluginData;
 	ai!: Ai;
@@ -1211,6 +1217,20 @@ export default class SpacedWritingPlugin extends Plugin {
 			this.syncTopicsSoon();
 			for (const v of this.views()) v.refresh();
 		}, 300);
+	}
+
+	/** How a thing stood before a grade, to put it back when you change AI's pick. */
+	gradeBefore(t: Topic): GradeBefore {
+		return { card: this.data.cards[t.id], wroteAt: this.data.wroteAt[t.id] };
+	}
+
+	/** Puts a thing back as it was before a grade. */
+	undoGrade(t: Topic, b: GradeBefore) {
+		if (b.card) this.data.cards[t.id] = b.card;
+		else delete this.data.cards[t.id];
+		if (b.wroteAt === undefined) delete this.data.wroteAt[t.id];
+		else this.data.wroteAt[t.id] = b.wroteAt;
+		this.saveSoon();
 	}
 
 	/** Schedules the thing after a grade, by the apps' rules. Returns the days until it is due (a part of a day for minutes). */

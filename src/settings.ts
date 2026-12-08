@@ -18,6 +18,8 @@ export interface AiSettings {
 	keyName: string;
 	/** Ask AI by itself after each check, not only when you press the button. */
 	auto: boolean;
+	/** AI's grade is given for you. You can change it. */
+	autoGrade: boolean;
 	/** Check my words: a word used wrong counts as wrong in your reviews. */
 	markWrong: boolean;
 	/** Check my words: a word used right counts as right in your reviews. */
@@ -134,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
 		model: "google/gemini-2.5-flash-lite",
 		keyName: "spaced-writing-ai",
 		auto: false,
+		autoGrade: true,
 		markWrong: false,
 		markRight: true,
 		autoWords: false,

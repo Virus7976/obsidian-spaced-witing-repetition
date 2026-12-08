@@ -259,3 +259,4 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 /* With AI's answer, the pictures show under it, not in the note text too. */
 .sw-pics-below > .sw-note .sw-note-pic { display: none; }
 .sw-ai-pics { max-height: none; margin-top: var(--size-4-2); }
+.sw-ai-picked { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-ui-small); }

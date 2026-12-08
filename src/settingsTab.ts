@@ -419,6 +419,10 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								visible: () => !!s.ai.app,
 							},
 							{
+								...toggle("Let AI pick Right or Wrong", "When AI has checked your writing, its pick is given for you. The topic stays open, so you can read why. Click Change to give the other grade.", "ai.autoGrade"),
+								visible: aiOn,
+							},
+							{
 								...toggle("Check by itself", "Ask AI as soon as you press Check. Off: only when you press Check with AI. The same answer is never sent twice.", "ai.auto"),
 								visible: aiOn,
 							},

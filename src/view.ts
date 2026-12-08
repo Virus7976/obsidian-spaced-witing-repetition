@@ -2,6 +2,7 @@
 // Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
 import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
 import type SpacedWritingPlugin from "./main";
+import type { GradeBefore } from "./main";
 import { DAY, dayEnd, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
 import { answerText, itemText, itemTitle, type ObsiItem } from "./obsi";
 import { WordsModal } from "./wordsModal";
@@ -61,6 +62,8 @@ interface Item extends Turn {
 	usage?: WordCheck;
 	/** Answered, with an AI result: open to read the result only. */
 	peek?: boolean;
+	/** AI picked the grade: how it was before, so you can change it. */
+	aiBefore?: GradeBefore;
 }
 
 export class SessionView extends ItemView {
@@ -335,6 +338,7 @@ export class SessionView extends ItemView {
 				if (it.open || it.peek) {
 					it.open = false;
 					it.peek = false;
+					it.aiBefore = undefined;
 					this.draw();
 					return;
 				}
@@ -717,8 +721,20 @@ export class SessionView extends ItemView {
 			if (g === RIGHT) b.addClass("sw-default");
 			b.addEventListener("click", () => this.grade(it, g));
 		};
-		btn(RIGHT, "check");
-		btn(WRONG, "x");
+		if (it.grade && it.aiBefore) {
+			// AI picked: say so, and one button to change it.
+			const other = it.grade === RIGHT ? WRONG : RIGHT;
+			row.createSpan({ cls: "sw-ai-picked", text: `AI marked it ${gradeName(it.grade)} · back in ${daysLabel(it.days)}` });
+			const b = row.createEl("button", { cls: "sw-answer-btn", attr: { type: "button" } });
+			setIcon(b.createSpan({ cls: "sw-answer-icon" }), other === RIGHT ? "check" : "x");
+			b.createSpan({ text: `Change to ${gradeName(other)}` });
+			b.addEventListener("click", () => this.grade(it, other));
+			const ok = row.createEl("button", { cls: "sw-answer-btn sw-default", text: "OK", attr: { type: "button" } });
+			ok.addEventListener("click", () => this.grade(it, it.grade!));
+		} else {
+			btn(RIGHT, "check");
+			btn(WRONG, "x");
+		}
 		const file = it.topic.file;
 		if (file && this.simple) {
 			const open = row.createEl("a", { cls: "sw-open", text: "Open note", href: "#" });
@@ -773,6 +789,7 @@ export class SessionView extends ItemView {
 		it.noteText = it.topic.file ? (it.topic.part ? sectionUnder(raw, it.topic.part) : raw) : it.topic.obsi ? itemText(it.topic.obsi) : "";
 		it.ai = it.answer ? this.plugin.ai.kept(this.question(it), it.noteText, it.answer) : null;
 		it.open = true;
+		this.aiPick(it);
 		this.draw();
 		// Keys 1 (wrong) and 2 (right) work in the side bar. Focus moves here, so they do not type in the note.
 		await this.app.workspace.revealLeaf(this.leaf);
@@ -787,6 +804,7 @@ export class SessionView extends ItemView {
 		this.draw();
 		it.ai = await this.plugin.ai.checkAnswer(this.question(it), it.noteText, it.answer);
 		it.aiBusy = false;
+		this.aiPick(it);
 		this.draw();
 		this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
 	}
@@ -909,8 +927,31 @@ export class SessionView extends ItemView {
 		if (example) line("Example", example);
 	}
 
+	/** Settings → AI check → Let AI pick: AI's grade is given. The row stays open, so you can read why and change it. */
+	private aiPick(it: Item) {
+		if (!it.ai || it.grade || !it.open || !this.simple || !this.plugin.settings.ai.autoGrade) return;
+		const g = it.ai.grade >= RIGHT ? RIGHT : WRONG;
+		it.aiBefore = this.plugin.gradeBefore(it.topic);
+		it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
+		it.grade = g;
+	}
+
 	private grade(it: Item, g: Grade) {
-		if (it.grade || !it.open) return;
+		if (!it.open) return;
+		if (it.grade) {
+			// Only a grade AI picked can change: it goes back first, then yours is given.
+			const before = it.aiBefore;
+			if (!before) return;
+			it.aiBefore = undefined;
+			if (g !== it.grade) {
+				this.plugin.undoGrade(it.topic, before);
+				it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
+				it.grade = g;
+			}
+			it.open = false;
+			this.draw();
+			return;
+		}
 		it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
 		it.grade = g;
 		it.open = false;

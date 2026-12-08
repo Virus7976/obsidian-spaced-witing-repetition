@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.7 (8 Dec 2026)
+
+- **AI picks Right or Wrong for you.** When AI has checked your writing, its pick is given for you. The topic stays open, so you can read why. Click **Change to Right** (or Wrong) if you do not agree, or **OK** to close it. Turn it off in **Settings → AI check → Let AI pick Right or Wrong**.
+
 ## 0.13.6 (8 Dec 2026)
 
 - **Pictures in your notes show well.** When you check a topic, its pictures show in the side bar, as wide as the side bar, with round corners.
