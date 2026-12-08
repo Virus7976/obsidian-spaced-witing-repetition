@@ -171,11 +171,7 @@ button.sw-new-close { margin-inline-start: auto; width: auto; height: auto; padd
 .sw-new-row .sw-new-pic { flex: none; }
 
 /* Check my words, under a word's row */
-.sw-usage { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: var(--size-4-3); row-gap: var(--size-2-2); margin: 0 0 var(--size-4-2); padding: var(--size-2-3) var(--size-4-6) var(--size-2-3) var(--size-4-6); border-radius: var(--radius-s); font-size: var(--font-ui-smaller); line-height: var(--line-height-tight); color: var(--text-muted); }
-/* A light fade of the verdict's color, from the left. */
-.sw-usage.is-right { background: linear-gradient(to right, rgba(var(--color-green-rgb), 0.08), transparent 45%); }
-.sw-usage.is-almost { background: linear-gradient(to right, rgba(var(--color-yellow-rgb), 0.08), transparent 45%); }
-.sw-usage.is-wrong { background: linear-gradient(to right, rgba(var(--color-red-rgb), 0.08), transparent 45%); }
+.sw-usage { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: var(--size-4-3); row-gap: var(--size-2-2); margin: 0 0 var(--size-4-2); padding: 0 var(--size-4-6); font-size: var(--font-ui-smaller); line-height: var(--line-height-tight); color: var(--text-muted); }
 .sw-usage-why { grid-column: 1 / -1; }
 .sw-usage-label { color: var(--text-faint); }
 .sw-usage-value { color: var(--text-normal); min-width: 0; overflow-wrap: anywhere; }

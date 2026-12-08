@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.11 (7 Dec 2026)
+
+- **Check my words**: no color fade behind the result. The colored Right, Almost or Wrong label is enough.
+
 ## 0.10.10 (7 Dec 2026)
 
 - **Check my words**: the words you used go to the top of the side bar, together. Words you did not use come after them.
