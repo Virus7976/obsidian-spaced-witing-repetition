@@ -84,7 +84,8 @@ export function wordsIn(paragraph: string, words: string[], max = 12): { word: s
 			else if (forms.has(t.k)) cands.push({ w, i, level: 0.5 });
 			else if (k.length >= 5 && t.k.startsWith(stem) && t.k.length - k.length <= 4 && t.k.length >= k.length - 2) cands.push({ w, i, level: 1 + Math.abs(t.k.length - k.length) / 10 });
 			else if (allow) {
-				const d = editDistance(t.k, k, allow);
+				// A typo in another form counts too: "inscrutible" for "inscrutability".
+				const d = Math.min(...[k, ...forms].filter((f) => f.length >= 5 && Math.abs(f.length - t.k.length) <= allow).map((f) => editDistance(t.k, f, allow)), allow + 1);
 				if (d <= allow) cands.push({ w, i, level: 2 + d });
 			}
 		});

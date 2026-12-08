@@ -625,3 +625,8 @@ test("AI calling a word that is there missing gives no result", () => {
 	assert.deepEqual(out?.map((c) => c.word), ["indignation"]);
 	assert.equal(parseWordChecks(text, ["emaciation", "indignation"])?.length, 2);
 });
+
+test("a typo in another form of the word is found", () => {
+	assert.deepEqual(wordsIn("Your inscrutible attitude will get us nowhere.", ["inscrutability"]).map((h) => h.found), ["inscrutible"]);
+	assert.deepEqual(wordsIn("We need to emaciate our emotions and macerate our ideologies.", ["emaciation", "macerated"]).map((h) => h.found), ["emaciate", "macerate"]);
+});

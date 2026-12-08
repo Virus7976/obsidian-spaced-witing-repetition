@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.18 (8 Dec 2026)
+
+- **Check my words finds a misspelled form of a word.** "inscrutible" counts for the saved word "inscrutability": a spelling mistake in any form of the word is found, not only in the saved form.
+
 ## 0.10.17 (8 Dec 2026)
 
 - **Check my words finds more forms of a word.** "inscrutable" counts for the saved word "inscrutability", and "emaciated" for "emaciation". The same for -able, -ably and -ability, and -ation and -ate.
