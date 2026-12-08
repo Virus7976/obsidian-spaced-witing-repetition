@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.15 (8 Dec 2026)
+
+- **Fixed:** opening or closing a word in the side bar no longer jumps the list back to the top. You stay where you were, with the mouse and with keys.
+
 ## 0.10.14 (8 Dec 2026)
 
 - **Open all answered**: a new button at the top of the side bar opens every word you answered, to show its AI result. Click it again (Close all) to close them.

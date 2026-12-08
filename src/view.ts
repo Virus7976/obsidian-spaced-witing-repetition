@@ -337,11 +337,17 @@ export class SessionView extends ItemView {
 		const ae = activeDocument.activeElement as HTMLTextAreaElement | null;
 		const field = ae && this.bodyEl?.contains(ae) ? ae.dataset.swField : undefined;
 		const sel = field ? [ae!.selectionStart ?? 0, ae!.selectionEnd ?? 0] : null;
+		// Nor your place in the list: emptying the box scrolls it to the top, so put it back.
+		const top = this.bodyEl.scrollTop;
+		// The row you were on (with the keyboard), to put the keyboard back on it.
+		const onRow = ae && this.bodyEl.contains(ae) ? ae.closest<HTMLElement>(".sw-thing")?.dataset.swId : undefined;
 		this.headEl.empty();
 		this.bodyEl.empty();
 		this.drawNew(this.bodyEl);
 		this.drawRest();
+		this.bodyEl.scrollTop = top;
 		if (field && sel) this.focusNew(field, sel[0], sel[1]);
+		else if (onRow) this.bodyEl.querySelector<HTMLElement>(`.sw-thing[data-sw-id="${CSS.escape(onRow)}"] > .sw-thing-head`)?.focus({ preventScroll: true });
 	}
 
 	private drawRest() {
@@ -504,6 +510,7 @@ export class SessionView extends ItemView {
 	/** Simple: one line a thing. Click it to see what it really says, then say right or wrong. */
 	private drawThing(list: HTMLElement, it: Item) {
 		const row = list.createDiv({ cls: "sw-thing tree-item nav-file" });
+		row.dataset.swId = it.topic.id;
 		row.toggleClass("is-open", it.open);
 		row.toggleClass("is-graded", !!it.grade);
 		const head = row.createDiv({ cls: "sw-thing-head tree-item-self nav-file-title" });
