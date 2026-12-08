@@ -267,6 +267,14 @@ export interface WordCheck {
 	example: string;
 }
 
+/** At most two sentences, never cut in a word: a long answer is hard to read in the side bar. */
+export function shortWhy(text: string, max = 220): string {
+	const sentences = text.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [text];
+	let out = sentences.slice(0, 2).join("").trim() || text;
+	if (out.length > max) out = out.slice(0, max).replace(/\s+\S*$/, "") + "…";
+	return out;
+}
+
 /** AI's answer for Check my words, made safe. Null when it cannot be read. */
 export function parseWordChecks(text: string, asked: string[]): WordCheck[] | null {
 	const m = /\{[\s\S]*\}/.exec(text);
@@ -296,8 +304,9 @@ export function parseWordChecks(text: string, asked: string[]): WordCheck[] | nu
 			found: str(x.found, 80),
 			right,
 			almost,
-			spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() ? "" : spelling,
-			why: str(x.why, 400),
+			// Only a real spelling of this word: not "right", not another word.
+			spelling: spelling.toLowerCase() === str(x.found, 80).toLowerCase() || !usesWord(spelling, mine) ? "" : spelling,
+			why: shortWhy(str(x.why, 600)),
 			fix: right ? "" : str(x.fix, 400),
 			instead: right ? "" : str(x.instead, 40),
 			example: usesWord(example, mine) ? example : "",
@@ -318,7 +327,7 @@ const WORDS_SYSTEM =
 	"(an object after a verb that takes none, the wrong preposition), or a shade of meaning that is a little off. " +
 	'"wrong" when the meaning does not fit. A spelling mistake alone does not change the result. ' +
 	"spelling: the right spelling when they misspelled it, else empty. " +
-	"why: under 40 words, plain English. Say what the word means and how it is used. For almost or wrong, name the exact mistake, " +
+	"why: one or two short sentences, under 30 words, plain English. Say what the word means and how it is used. For almost or wrong, name the exact mistake, " +
 	"for example: Capitulate takes no object. You capitulate, or capitulate to someone. You do not capitulate a point. " +
 	"fix: for almost or wrong, their own sentence fixed, keeping the word if it can be used right there; else empty. " +
 	"instead: for almost or wrong, one word that fits what they meant, if there is one; else empty. " +

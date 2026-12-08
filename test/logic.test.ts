@@ -9,7 +9,7 @@ import { mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, t
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import { answerRegion, cut, forAi, hashId, headingLine, noteBody, plainText, questionBlock, removeEmptyBlock, safeName, sectionUnder } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
-import { parseCheck, parseWordChecks, rankModels } from "../src/ai";
+import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
 import { inFolders, notePath, tagOf } from "../src/vaultParts";
@@ -594,4 +594,14 @@ test("check my words: almost right", () => {
 	assert.equal(c?.fix, "I refuse to capitulate.");
 	assert.equal(c?.instead, "concede");
 	assert.equal(colorWords("I refuse to capitulate.", [{ found: "capitulate", color: "almost" }]), 'I refuse to ==🟡capitulate==.');
+});
+
+test("check my words: why is short, and spelling is only a real spelling", () => {
+	assert.equal(shortWhy("One. Two. Three."), "One. Two.");
+	assert.ok(shortWhy("word ".repeat(80)).endsWith("…"));
+	assert.ok(!shortWhy("word ".repeat(80)).includes("wor…"));
+	const text = '{"words":[{"word":"didactically","found":"didacticaly","result":"almost","spelling":"right","why":"x"},{"word":"atrium","found":"atruim","result":"right","spelling":"atrium","why":"x"}]}';
+	const out = parseWordChecks(text, ["didactically", "atrium"]);
+	assert.equal(out?.[0].spelling, "");
+	assert.equal(out?.[1].spelling, "atrium");
 });

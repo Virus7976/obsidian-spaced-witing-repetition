@@ -1,5 +1,11 @@
 # What's new
 
+## 0.10.9 (7 Dec 2026)
+
+- **Check my words looks tidier.** The result lines up with the word above it, and its color is lighter. When the word is open, the result has the same line and indent as the card under it, in green, yellow or red.
+- The why is at most two short sentences, and is never cut in a word.
+- **Spelling** only shows a real spelling of your word. Before, AI could put "right" there.
+
 ## 0.10.8 (7 Dec 2026)
 
 - **Check my words looks calmer.** The label on the right of the word says Right, Almost or Wrong, in its color. Under it, in small text on a light fade of that color: why, then Spelling, Fixed, Or use and Example. No more bar, icon and big heading. The close button shows when you point at the row.
