@@ -1,5 +1,9 @@
 # What's new
 
+## 0.10.13 (7 Dec 2026)
+
+- **Text size** in Settings: Small, Medium or Large, for the side bar list and what opens under a row. Medium, the new default, makes the text under a row a little bigger than before. Small is the size it was.
+
 ## 0.10.12 (7 Dec 2026)
 
 - **The side bar looks like Obsidian's own.** Each row has an arrow, like a folder or a file in Search. A closed row is one line: the word, and on the right its kind, or Right, Almost or Wrong in color. Open it and everything under it sits in one quiet box, like the matches under a file in Search: the AI result, the card, then small Right and Wrong buttons.

@@ -274,6 +274,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			this.syncTopicsSoon();
 		}
 		if (key === "wordDetails") void this.fetchDetails();
+		if (key === "textSize") for (const v of this.views()) v.applySize();
 		if (key === "statusBar") {
 			if (this.settings.statusBar && !Platform.isMobile) this.makeStatus();
 			else this.removeStatus();

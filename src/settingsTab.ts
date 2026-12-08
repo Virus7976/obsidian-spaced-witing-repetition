@@ -75,6 +75,11 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 						control: { type: "dropdown", key: "show", options: { few: "A few at a time", due: "Everything due", all: "Everything" } },
 					},
 					{
+						name: "Text size",
+						desc: "How big the text in the side bar is: the list, and what opens under a row.",
+						control: { type: "dropdown", key: "textSize", options: { small: "Small", medium: "Medium", large: "Large" } },
+					},
+					{
 						type: "page",
 						name: "Topics",
 						desc: "Which notes you write about, and how many at a time.",

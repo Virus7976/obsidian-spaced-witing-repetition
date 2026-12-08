@@ -124,10 +124,18 @@ export class SessionView extends ItemView {
 		return "pen-line";
 	}
 
+	/** The text size from Settings, as a class on the panel. */
+	applySize() {
+		const root = this.contentEl;
+		root.removeClass("sw-size-small", "sw-size-medium", "sw-size-large");
+		root.addClass(`sw-size-${this.plugin.settings.textSize}`);
+	}
+
 	async onOpen() {
 		const root = this.contentEl;
 		root.empty();
 		root.addClass("sw-panel");
+		this.applySize();
 		this.headEl = root.createDiv({ cls: "sw-panel-head" });
 		this.bodyEl = root.createDiv({ cls: "sw-panel-body" });
 		this.registerDomEvent(root, "keydown", (e) => this.onKey(e));

@@ -88,6 +88,8 @@ export interface Settings {
 	suggestWords: boolean;
 	/** Look up more about each word: word type, how to say it, an example, synonyms. */
 	wordDetails: boolean;
+	/** How big the text in the side bar is. */
+	textSize: "small" | "medium" | "large";
 	ai: AiSettings;
 }
 
@@ -116,6 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	obsiSync: "both",
 	suggestWords: true,
 	wordDetails: true,
+	textSize: "medium",
 	ai: {
 		on: false,
 		provider: "openrouter",
@@ -203,6 +206,7 @@ export function mergeData(raw: unknown): PluginData {
 			// 0.1 had only the guided way. A new install, and every old one, starts simple.
 			style: s.style === "guided" ? "guided" : "simple",
 			show: s.show === "due" || s.show === "all" ? s.show : "few",
+			textSize: s.textSize === "small" || s.textSize === "large" ? s.textSize : "medium",
 			// 0.2: one tag, "tag". Now a list.
 			tags: cleanTags(Array.isArray(s.tags) ? s.tags : [(s as { tag?: unknown }).tag ?? "write"]),
 			obsiSync: s.obsiSync === "read" || s.obsiSync === "off" ? s.obsiSync : "both",
