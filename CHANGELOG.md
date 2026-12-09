@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.25 (9 Dec 2026)
+
+- **Alt+K checks every word under the heading, not only the first 12.** A part with more words is sent to AI in groups of 12. Each group gets only the paragraphs its words are in.
+
 ## 0.13.24 (9 Dec 2026)
 
 - **Alt+K checks your words in everything under the heading**, not only the paragraph the cursor is in. So in a `## Vocab` part, every saved word you used gets checked and colored at once.

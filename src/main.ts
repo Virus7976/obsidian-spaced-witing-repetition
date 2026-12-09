@@ -27,6 +27,8 @@ import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view
 
 /** Saved Check my words results: the newest paragraphs kept, and when a notice says they take much room. */
 const MAX_CHECKS = 2000;
+/** Words in one AI check. A section with more is sent in groups. */
+const WORDS_PER_CHECK = 12;
 const CHECKS_WARN_BYTES = 1024 * 1024;
 
 /** A thing before a grade. */
@@ -909,12 +911,14 @@ export default class SpacedWritingPlugin extends Plugin {
 		let hits = wordsIn(
 			text,
 			items.map((o) => o.word),
+			60,
 		);
 		if (!hits.length) {
 			items = this.checkableWords();
 			hits = wordsIn(
 				text,
 				items.map((o) => o.word),
+				60,
 			);
 		}
 		if (!hits.length) {
@@ -924,10 +928,20 @@ export default class SpacedWritingPlugin extends Plugin {
 		const byWord = new Map(items.map((o) => [o.word, o]));
 		const names = hits.map((h) => h.word);
 		const wait = quiet ? null : new Notice(`Checking ${names.join(", ")}…`, 0);
-		const checks = await this.ai.checkWords(
-			text,
-			hits.map((h) => ({ word: h.word, found: h.found, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })),
+		// At most 12 words go to AI at a time. Each group gets only the paragraphs its words are in.
+		const paras = text.split(/\n\s*\n/).filter((p) => p.trim());
+		const groups: (typeof hits)[] = [];
+		for (let i = 0; i < hits.length; i += WORDS_PER_CHECK) groups.push(hits.slice(i, i + WORDS_PER_CHECK));
+		const answers = await Promise.all(
+			groups.map((g) => {
+				const near = paras.filter((p) => g.some((h) => p.includes(h.found)));
+				return this.ai.checkWords(
+					groups.length > 1 && near.length ? near.join("\n\n") : text,
+					g.map((h) => ({ word: h.word, found: h.found, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })),
+				);
+			}),
 		);
+		const checks = answers.some((a) => a) ? answers.flatMap((a) => a ?? []) : null;
 		wait?.hide();
 		if (!checks) {
 			if (!quiet) new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);
