@@ -16,7 +16,7 @@ import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./key
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
-import { checkKey, colorWords, markQuotes, paragraphAt, paragraphDone } from "./wordCheck";
+import { checkKey, colorWords, markQuotes, paragraphAt, paragraphDone, sectionAt } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
 import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
@@ -47,7 +47,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** The paragraph whose saved check the side bar shows now. */
 	private shownCheck = "";
 	/** The paragraph Alt+K checked last, and its topic: it closes when the cursor leaves. */
-	private liveCheck: { key: string; id: string } | null = null;
+	/** The topic Alt+K opened, and the line of the heading it is under (-1: none). */
+	private liveCheck: { key: string; id: string; head: number } | null = null;
 	private unloaded = false;
 	/** Paragraphs Check my words looked at by itself, so none is sent twice. */
 	private autoDone = new Set<string>();
@@ -840,20 +841,17 @@ export default class SpacedWritingPlugin extends Plugin {
 			new Notice("Put the cursor in a paragraph you wrote.");
 			return;
 		}
-		let heading = "";
-		for (let n = editor.getCursor().line; n >= 0; n--) {
-			const m = /^#{1,6}\s+(.*)$/.exec(editor.getLine(n));
-			if (m) {
-				heading = m[1].trim();
-				break;
-			}
-		}
-		// Checked before: show what it said then. AI is not asked again.
-		const before = this.data.checked[checkKey(text)]?.topic;
+		// The topic check takes everything under the heading above, not only this paragraph.
+		const sec = sectionAt(editor);
+		const heading = sec.heading;
+		const whole = sec.text || text;
+		const topicKey = checkKey(whole);
+		// Checked before, and nothing under the heading changed: show what it said then. AI is not asked again.
+		const before = heading ? this.data.checked[topicKey]?.topic : undefined;
 		let known = before ? this.noteTopics().find((n) => n.id === before.id) : undefined;
-		// A check from before 0.13.19 could be for a topic the heading does not name: it is not kept.
+		// A check from before could be for a topic the heading does not name: it is not kept.
 		if (before && known && !headingFits(heading, known)) {
-			const entry = this.data.checked[checkKey(text)];
+			const entry = this.data.checked[topicKey];
 			if (entry) delete entry.topic;
 			this.saveSoon();
 			known = undefined;
@@ -861,13 +859,13 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (before && known) {
 			const v = await this.openView();
 			if (v) {
-				await v.showTopicCheck(this.turnFor(known, this.noteTopics()), text, before.ai);
-				this.liveCheck = { key: checkKey(text), id: known.id };
+				await v.showTopicCheck(this.turnFor(known, this.noteTopics()), whole, before.ai);
+				this.liveCheck = { key: topicKey, id: known.id, head: sec.line };
 				return;
 			}
 		}
 		const v = this.views()[0];
-		const topic = v ? await v.checkWriting(text, heading) : false;
+		const topic = v && heading ? await v.checkWriting(whole, heading) : false;
 		if (!this.ai.usable()) {
 			if (topic === false) new Notice("Check my words needs AI. Turn it on in Settings → Spaced Writing → AI check.");
 			return;
@@ -875,19 +873,20 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.autoDone.add(text);
 		// With a topic found, say nothing more when no saved word is in it.
 		const now = await this.checkText(text, topic !== false, editor);
-		// Kept with the paragraph: back in it, the side bar shows this check again.
+		// Kept with what is under the heading: Alt+K there again, with nothing changed, shows this check again.
 		if (topic) {
-			const key = checkKey(text);
-			const kept = this.data.checked[key] ?? { at: Date.now(), checks: [] };
-			this.data.checked[key] = { ...kept, at: Date.now(), topic };
-			this.shownCheck = key;
-			this.liveCheck = { key, id: topic.id };
+			const kept = this.data.checked[topicKey] ?? { at: Date.now(), checks: [] };
+			this.data.checked[topicKey] = { ...kept, at: Date.now(), topic };
+			this.liveCheck = { key: topicKey, id: topic.id, head: sec.line };
+			this.shownCheck = checkKey(text);
 			this.saveSoon();
 		}
-		// The parts of your writing about the topic that are wrong go red, and partly right ones yellow.
+		// The parts of your writing about the topic that are wrong go red, and partly right ones yellow,
+		// anywhere under the heading. The word colors may have changed it: it is read again.
 		if (topic && topic.ai && this.settings.ai.colorWords) {
 			const marks = [...(topic.ai?.unclear ?? []).map((quote) => ({ quote, color: "almost" as const })), ...(topic.ai?.wrong ?? []).map((quote) => ({ quote, color: "wrong" as const }))];
-			this.putInNote(editor, now, markQuotes(now, marks));
+			const fresh = sec.line >= 0 ? sectionAt(editor, sec.line).text : now;
+			if (fresh) this.putInNote(editor, fresh, markQuotes(fresh, marks));
 		}
 	}
 
@@ -996,7 +995,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const v = this.views()[0];
 		if (!v) return false;
 		// Out of the paragraph Alt+K checked: its topic closes.
-		if (this.liveCheck && key !== this.liveCheck.key) {
+		if (this.liveCheck && (this.liveCheck.head >= 0 ? sectionAt(editor).line !== this.liveCheck.head : key !== this.liveCheck.key)) {
 			v.closeItem(this.liveCheck.id);
 			this.liveCheck = null;
 		}

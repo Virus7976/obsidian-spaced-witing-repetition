@@ -813,7 +813,7 @@ export class SessionView extends ItemView {
 		const topics = await Promise.all(
 			open.map(async (i) => {
 				const raw = await this.app.vault.cachedRead(i.topic.file!);
-				return { id: i.topic.id, title: i.topic.title, part: i.topic.part, text: i.topic.part ? sectionUnder(raw, i.topic.part) : raw };
+				return { id: i.topic.id, title: i.topic.title, part: i.topic.part, example: !!i.topic.example, text: i.topic.part ? sectionUnder(raw, i.topic.part) : raw };
 			}),
 		);
 		const id = topicFor(paragraph, heading, topics);

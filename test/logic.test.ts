@@ -922,6 +922,14 @@ test("the topic a paragraph is about: only from the heading above it", () => {
 	// No heading, or one that names no topic: no topic check, even with topic words.
 	assert.equal(topicFor("The atria are on top and the ventricles are below them.", "", topics), null);
 	assert.equal(topicFor("Blood passes through the atrium of the heart.", "Vocab practice", topics), null);
+	// A heading with the part's name in it, and your own note before the example.
+	assert.equal(topicFor("anything", "Heart Chambers", topics), "h#Chambers");
+	const two = [
+		{ id: "ex#Chambers", title: "Heart: Chambers", part: "Chambers", text: "", example: true },
+		{ id: "cs#Chambers", title: "Circulatory System: Chambers", part: "Chambers", text: "" },
+		{ id: "cs#Valves", title: "Circulatory System: 2 Valves that separate atrium and ventricles", part: "2 Valves that separate atrium and ventricles", text: "" },
+	];
+	assert.equal(topicFor("There is also the left and right atrium.", "Heart Chambers", two), "cs#Chambers");
 });
 
 test("Excalidraw drawings count as pictures in the side bar, not for the phone", () => {

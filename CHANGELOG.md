@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.21 (9 Dec 2026)
+
+- **Alt+K checks everything under the heading**, not only the paragraph the cursor is in. Yellow and red marks can go on any paragraph under it. The check stays open while you are under that heading, and closes under another one.
+- A heading with a part's name in it works: `## Heart Chambers` checks the part "Chambers". Your own notes come before the example note.
+
 ## 0.13.20 (9 Dec 2026)
 
 - **Alt+K checks a topic only under its heading.** Write under a heading with the part's name (`## Chambers`) or the note's name (`## Circulatory System`). A sentence that only uses a word from a topic, like "atrium" in a word practice, is no longer checked as that topic. Only your words are checked.

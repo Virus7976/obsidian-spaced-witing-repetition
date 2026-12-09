@@ -30,6 +30,26 @@ export function paragraphAt(editor: Editor): string {
 }
 
 /**
+ * The heading above the cursor, and everything you wrote under it, up to the next heading. With no heading
+ * above, heading is "" and line is -1.
+ */
+export function sectionAt(editor: Editor, from = editor.getCursor().line): { heading: string; line: number; text: string } {
+	const isHead = (n: number) => /^#{1,6}\s/.test(editor.getLine(n));
+	let line = -1;
+	for (let n = from; n >= 0; n--) {
+		if (isHead(n)) {
+			line = n;
+			break;
+		}
+	}
+	if (line < 0) return { heading: "", line: -1, text: "" };
+	const heading = editor.getLine(line).replace(/^#{1,6}\s+/, "").trim();
+	const lines: string[] = [];
+	for (let n = line + 1; n <= editor.lastLine() && !isHead(n); n++) lines.push(editor.getLine(n));
+	return { heading, line, text: lines.join("\n").trim() };
+}
+
+/**
  * The paragraph you just finished: the cursor is on a blank line right under it. "" when you are still in
  * one, or the line above is a heading.
  */
