@@ -90,7 +90,7 @@ export class Ai {
 		const h = this.heavy();
 		if (!h || !word.trim()) return null;
 		const user = `Word: ${cut(word.trim(), 80)}${meaning ? `\nMeaning they are learning: ${cut(meaning, 300)}` : ""}`;
-		const text = await this.call(h.t, h.key, WORD_NOTE_SYSTEM, user, 1800).catch(() => "");
+		const text = await this.call(h.t, h.key, WORD_NOTE_SYSTEM, user, 1800, true).catch(() => "");
 		const note = parseWordNote(text);
 		if (!note && text) this.lastError = "AI's answer could not be read.";
 		return note ? { note, model: h.t.model } : null;
@@ -205,7 +205,7 @@ export class Ai {
 	 * (Gemini 3.8 Flash) says no to that, or answers empty: then ask once more with a little thinking and more room.
 	 */
 	private async call(s: AiTarget, key: string, system: string, user: string, maxTokens: number, think = false): Promise<string> {
-		if (think && (s.provider === "openrouter" || PROVIDERS[s.provider]?.style === "anthropic")) {
+		if (think && (s.provider === "openrouter" || s.provider === "deepseek" || PROVIDERS[s.provider]?.style === "anthropic")) {
 			// Think first: fewer wrong calls. A model that cannot think answers the usual way.
 			const answer = await this.callOnce(s, key, system, user, maxTokens + THINK_TOKENS, "low");
 			if (answer || this.lastError === "The key was not accepted.") return answer;
@@ -244,6 +244,8 @@ export class Ai {
 								max_tokens: maxTokens,
 								// Thinking models in Ollama would spend every token thinking. This job is small.
 								...(own ? { reasoning_effort: "none" } : {}),
+								// DeepSeek thinks first unless told not to: none for quick jobs, low for a word note.
+								...(s.provider === "deepseek" ? { reasoning_effort: effort === "low" ? "low" : "none" } : {}),
 								// OpenRouter: how much to think, and keep the thinking out of the answer.
 								...(effort ? { reasoning: { effort, exclude: true } } : {}),
 								messages: [

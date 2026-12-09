@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.34 (9 Dec 2026)
+
+- **DeepSeek works.** Its new models think first unless told not to, so the test call ran out of room and gave no answer. Quick jobs now ask DeepSeek not to think; word notes ask for a little thinking. The DeepSeek model to start with is now deepseek-flash.
+
 ## 0.13.33 (9 Dec 2026)
 
 - **Picking a kind in the list menu (like Words) shows every one of that kind**, not only the ones due. Due ones come first, then new ones, then the rest with when they come back ("in 5d").
