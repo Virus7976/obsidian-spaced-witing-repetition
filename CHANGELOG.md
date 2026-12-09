@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.11 (8 Dec 2026)
+
+- **A check from before drops down in your list.** Alt+K on a paragraph you checked, and not changed, opens that topic's row in your list with AI's answer. There is no separate page now. AI is not asked again. A row already graded says how it was graded, with no buttons.
+
 ## 0.13.10 (8 Dec 2026)
 
 - **A topic check no longer opens by itself.** Clicking into a paragraph you checked does nothing now. Press Alt+K there to see its check again. When the paragraph is not changed, AI is not asked again. When you changed it, AI checks it again.

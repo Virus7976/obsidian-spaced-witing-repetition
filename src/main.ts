@@ -773,9 +773,15 @@ export default class SpacedWritingPlugin extends Plugin {
 			}
 		}
 		// Checked before: show what it said then. AI is not asked again.
-		if (this.data.checked[checkKey(text)]?.topic) {
-			this.shownCheck = "";
-			if (await this.showSavedAt(true, editor)) return;
+		const before = this.data.checked[checkKey(text)]?.topic;
+		const known = before ? this.noteTopics().find((n) => n.id === before.id) : undefined;
+		if (before && known) {
+			const v = await this.openView();
+			if (v) {
+				await v.showTopicCheck(this.turnFor(known, this.noteTopics()), text, before.ai);
+				this.liveCheck = { key: checkKey(text), id: known.id };
+				return;
+			}
 		}
 		const v = this.views()[0];
 		const topic = v ? await v.checkWriting(text, heading) : false;
@@ -900,12 +906,11 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/** The cursor is in a paragraph checked before: its results show in the side bar. Nothing is graded again. */
-	private async showSavedAt(open = false, from?: Editor): Promise<boolean> {
-		const editor = from ?? this.app.workspace.activeEditor?.editor;
+	private async showSavedAt(): Promise<boolean> {
+		const editor = this.app.workspace.activeEditor?.editor;
 		if (!editor || editor.somethingSelected()) return false;
-		const text = paragraphAt(editor);
-		const key = checkKey(text);
-		const v = open ? await this.openView() : this.views()[0];
+		const key = checkKey(paragraphAt(editor));
+		const v = this.views()[0];
 		if (!v) return false;
 		// Out of the paragraph Alt+K checked: its topic closes.
 		if (this.liveCheck && key !== this.liveCheck.key) {
@@ -915,38 +920,25 @@ export default class SpacedWritingPlugin extends Plugin {
 		// Still in the same paragraph, and its check is on screen: nothing to do.
 		if (key && key === this.shownCheck && v.showing()) return false;
 		const saved = key ? this.data.checked[key] : undefined;
-		// A blank line, or a paragraph not checked yet: back to your list.
-		if (!saved) {
-			this.shownCheck = "";
-			v.leaveSaved();
-			return false;
-		}
+		// Saved words only: a topic check shows again with Alt+K, in its own row.
 		const byWord = new Map(this.checkableWords().map((o) => [o.word, o]));
-		const found = saved.checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
-		const notes = this.noteTopics();
-		// A topic check shows only with Alt+K, not when the cursor comes back.
-		const t = open && saved.topic ? notes.find((n) => n.id === saved.topic!.id) : undefined;
-		if (!found.length && !t) {
+		const found = (saved?.checks ?? []).map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
+		// A blank line, or no saved word checked here: back to your list.
+		if (!saved || !found.length) {
 			this.shownCheck = "";
 			v.leaveSaved();
 			return false;
 		}
 		this.shownCheck = key;
+		const notes = this.noteTopics();
 		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
-		let topic: Parameters<typeof v.showSaved>[4];
-		if (t?.file && saved.topic) {
-			const raw = await this.app.vault.cachedRead(t.file);
-			topic = { turn: this.turnFor(t, notes), answer: text, noteText: t.part ? sectionUnder(raw, t.part) : raw, ai: saved.topic.ai };
-		}
 		// On a page of its own: the list you work on stays as it is, one click away.
 		v.showSaved(
 			turns,
 			saved.checks.map((c) => ({ id: byWord.get(c.word)?.id ?? "", check: c })),
 			saved.at,
 			() => (this.shownCheck = ""),
-			topic,
 		);
-		if (open) await this.app.workspace.revealLeaf(v.leaf);
 		return true;
 	}
 

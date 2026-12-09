@@ -712,6 +712,11 @@ export class SessionView extends ItemView {
 
 	/** "Did you have it right?" with two buttons. The days until it comes back show on hover. */
 	private drawGrades(wrap: HTMLElement, it: Item) {
+		if (it.grade && !it.aiBefore) {
+			// Graded already: say how, with no buttons. Nothing is graded twice.
+			wrap.createDiv({ cls: "sw-answer sw-ai-picked", text: `Marked ${gradeName(it.grade)} · back in ${daysLabel(it.days)}` });
+			return;
+		}
 		const days = preview(this.plugin.data.cards[it.topic.id], this.plugin.sharedId(it.topic), Date.now());
 		const row = wrap.createDiv({ cls: "sw-answer", attr: { role: "group", "aria-label": "Did you have it right?" } });
 		const btn = (g: Grade, icon: string) => {
@@ -860,19 +865,39 @@ export class SessionView extends ItemView {
 	 * A paragraph checked before: its results on a page of their own, open. The list you work on is kept
 	 * as it is; Back goes to it.
 	 */
-	showSaved(turns: Turn[], checks: { id: string; check: WordCheck }[], at: number, onLeave: () => void, topic?: { turn: Turn; answer: string; noteText: string; ai: AiCheck | null }) {
+	showSaved(turns: Turn[], checks: { id: string; check: WordCheck }[], at: number, onLeave: () => void) {
 		const by = new Map(checks.map((c) => [c.id, c.check]));
 		const items: Item[] = turns.map((t) => {
 			const c = by.get(t.topic.id);
 			return { ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0, usage: c, peek: !!c?.found };
 		});
-		// The topic the paragraph is about comes first, open: the note, AI's answer and the pictures, as before.
-		if (topic) items.unshift({ ...topic.turn, file: null, marker: "", open: true, answer: topic.answer, noteText: topic.noteText, ai: topic.ai, aiBusy: false, grade: null, days: 0 });
-		const used = (i: Item) => (i.open || i.usage?.found ? 0 : 1);
+		const used = (i: Item) => (i.usage?.found ? 0 : 1);
 		items.sort((a, b) => used(a) - used(b));
 		this.saved = { items, at, onLeave };
 		this.draw();
 		this.bodyEl.scrollTop = 0;
+	}
+
+	/**
+	 * A topic check made before, for the same paragraph: its row in the list drops down with AI's answer.
+	 * AI is not asked again. A row not in the list joins it.
+	 */
+	async showTopicCheck(turn: Turn, answer: string, ai: AiCheck | null) {
+		this.leaveSaved();
+		if (!this.hasList) this.start([turn]);
+		else this.addTurns([turn]);
+		const it = this.items.find((i) => i.topic.id === turn.topic.id);
+		if (!it) return;
+		for (const o of this.items) o.open = false;
+		const raw = it.topic.file ? await this.app.vault.cachedRead(it.topic.file) : "";
+		it.noteText = it.topic.part ? sectionUnder(raw, it.topic.part) : raw;
+		it.answer = answer;
+		it.ai = ai;
+		it.peek = false;
+		it.open = true;
+		this.draw();
+		await this.app.workspace.revealLeaf(this.leaf);
+		this.bodyEl.querySelector(".is-open")?.scrollIntoView({ block: "nearest" });
 	}
 
 	/** Closes a thing that is open. An AI pick in it stays as it is. */
