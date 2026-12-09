@@ -290,6 +290,11 @@ export class SessionView extends ItemView {
 	private drawThing(list: HTMLElement, it: Item) {
 		const row = list.createDiv({ cls: "sw-thing tree-item nav-file" });
 		row.dataset.swId = it.topic.id;
+		// Insert topic heading uses the one the mouse is on.
+		row.addEventListener("mouseenter", () => (this.plugin.hoverTopic = it.topic));
+		row.addEventListener("mouseleave", () => {
+			if (this.plugin.hoverTopic === it.topic) this.plugin.hoverTopic = null;
+		});
 		row.toggleClass("is-open", it.open);
 		row.toggleClass("is-graded", !!it.grade);
 		const head = row.createDiv({ cls: "sw-thing-head tree-item-self nav-file-title" });
@@ -655,6 +660,11 @@ export class SessionView extends ItemView {
 
 	private drawItem(it: Item, n: number) {
 		const card = this.bodyEl.createDiv({ cls: "sw-item" });
+		// Insert topic heading (Alt+I) uses the one the mouse is on.
+		card.addEventListener("mouseenter", () => (this.plugin.hoverTopic = it.topic));
+		card.addEventListener("mouseleave", () => {
+			if (this.plugin.hoverTopic === it.topic) this.plugin.hoverTopic = null;
+		});
 		card.toggleClass("is-open", it.open);
 		card.toggleClass("is-graded", !!it.grade);
 		const top = card.createDiv({ cls: "sw-item-top" });

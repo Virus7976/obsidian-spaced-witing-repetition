@@ -99,7 +99,7 @@ export function wordNoteText(word: string, mine: string, n: WordNote, date: stri
 	if (n.roots) out.push("", "## Roots", "", n.roots + mark(n.rootsFromDict));
 	list("Examples", n.examples);
 	out.push("", "## Sources", "");
-	if (dict) out.push(`[^dict]: From the dictionary: [Wiktionary, "${word}"](${dict}), read through dictionaryapi.dev on ${date}. AI may have put it in plainer words.`);
+	if (dict) out.push(`[^dict]: From the dictionary: [Wiktionary, "${word}"](${dict}), read through dictionaryapi.dev on ${date}. AI may have put it in plainer words. The example under each meaning is from AI.`);
 	out.push(
 		`[^ai]: Written by AI (${model}) on ${date}, from what it knows, not from a source it can point to. How to use it, Common mistakes, Close words and Examples are all from AI. Check anything that matters.`,
 	);
@@ -133,7 +133,7 @@ export const WORD_NOTE_SYSTEM =
 	"pos: its parts of speech, like adjective, noun. say: how to say it, in IPA. " +
 	"meanings: every common real meaning, most used first, up to 8. Each: pos, def (one clear sentence), example (one natural sentence using the word in that meaning). " +
 	"use: up to 5 points on how it is used: the grammar it takes, the prepositions and words it goes with, its tone (formal, old, literary), and fixed phrases (like a cardinal sin). " +
-	"mistakes: up to 4 mistakes learners make with it, each with the right way. " +
+	"mistakes: up to 4 mistakes learners really make with it, each with the right way. Fewer is fine: never a made-up form no one writes. " +
 	"like: up to 5 close words, each with how it differs (diff). " +
 	"roots: where it comes from, in one or two sentences, and how that helps to remember it. " +
 	"examples: 3 more natural sentences, each using the word well. " +

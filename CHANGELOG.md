@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.38 (9 Dec 2026)
+
+- **Insert a heading that links to a topic.** Point at a topic in the side bar and press your hotkey: its linked heading goes in at the cursor. With the mouse anywhere else, a search box opens: type part of the topic, then press Enter. Set the hotkey in Settings → Hotkeys.
+- Word notes: no more made-up mistakes, and the Sources part says the examples are from AI.
+
 ## 0.13.37 (9 Dec 2026)
 
 - **A heading named like a file finds its topic.** "2026-12-09_school_Heart-valves_v1" now checks your writing against the Valves part of your Heart note.

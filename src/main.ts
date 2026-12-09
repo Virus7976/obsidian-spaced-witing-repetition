@@ -19,6 +19,7 @@ import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wo
 import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
 import { wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
+import { TopicPicker, topicHeading } from "./topicPicker";
 import { checkKey, colorByParagraph, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
@@ -119,6 +120,11 @@ export default class SpacedWritingPlugin extends Plugin {
 				if (!checking) void v.headingForNext(ctx).then((ok) => ok || new Notice("Each one has a heading in this note."));
 				return true;
 			},
+		});
+		this.addCommand({
+			id: "insert-topic-heading",
+			name: "Insert a heading that links to a topic",
+			callback: () => this.insertTopicHeading(),
 		});
 		this.addCommand({ id: "add-word", name: "Add a word", callback: () => new WordPrompt(this).open() });
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
@@ -435,6 +441,36 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/** Topic notes that Settings lets in: ideas, and notes that start with a picture. */
+	/** The topic the mouse is on in the side bar, for Insert topic heading. */
+	hoverTopic: Topic | null = null;
+
+	/**
+	 * Puts "## [[note#part|part]]" at the cursor: the topic the mouse is on in the side bar, else one you
+	 * pick. The link says the topic for sure, so Check my words never guesses it.
+	 */
+	insertTopicHeading() {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView) ?? this.app.workspace.getMostRecentLeaf()?.view;
+		if (!(view instanceof MarkdownView)) {
+			new Notice("Open the note you write in first.");
+			return;
+		}
+		const put = (t: Topic) => {
+			const editor = view.editor;
+			const head = topicHeading(t);
+			const cur = editor.getCursor();
+			const line = editor.getLine(cur.line);
+			const from = line.trim() ? { line: cur.line, ch: line.length } : { line: cur.line, ch: 0 };
+			const text = `${line.trim() ? "\n\n" : ""}${head}\n`;
+			editor.replaceRange(text, from, { line: cur.line, ch: line.length });
+			editor.setCursor(editor.offsetToPos(editor.posToOffset(from) + text.length));
+			this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
+			editor.focus();
+		};
+		const hovered = this.hoverTopic;
+		if (hovered) return put(hovered);
+		new TopicPicker(this.app, this.noteTopics(), put).open();
+	}
+
 	private noteTopics(): Topic[] {
 		const { idea, picture } = this.settings.shows;
 		return topicFiles(this.app, this.settings)
