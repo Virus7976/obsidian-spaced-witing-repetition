@@ -98,6 +98,8 @@ With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. E
 
 **Explain the word under the mouse**: point at a word in a note, or at a word row in the side bar, and press the command's hotkey (set one in **Settings → Hotkeys**). With the mouse away from the note, it explains the word at the cursor. A pop-up shows your saved meaning, the whole dictionary entry (each word type, its meanings, examples, synonyms, where it comes from) and, with AI on, a deeper note: the feel of the word, how it is used, its roots, and if it fits your sentence. Press the hotkey again, or Esc, to close it.
 
+**Word notes**: one note for each saved word, in the `Words` folder (Settings → AI check → Word notes). AI writes every real meaning with an example, how to use it, common mistakes, close words, roots and examples. Alt+K uses the note as its reference. Set up a **heavy AI** there (a stronger model, like DeepSeek) to write them; your main AI keeps doing the quick checks. Turn on **Make word notes by itself** to have your computer make missing ones, 10 at a time, now and then. It writes only in the word notes folder, and never changes a note you made or changed.
+
 ### Words
 
 - **Suggest my words**: while you write, a small box under a word shows your saved words that could go there ("teaching" shows "didactic"). **Tab** puts it in. Enter and every other key work as before.

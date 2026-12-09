@@ -370,3 +370,6 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 	min-width: 3.6em;
 	font-weight: var(--font-medium);
 }
+.sw-explain-bar {
+	margin-top: var(--size-4-2);
+}

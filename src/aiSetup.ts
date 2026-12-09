@@ -17,17 +17,32 @@ export class AiSetupModal extends Modal {
 	private found: FoundModel[] = [];
 	private busy = false;
 
-	constructor(private plugin: SpacedWritingPlugin) {
+	constructor(
+		private plugin: SpacedWritingPlugin,
+		private which: "ai" | "deep" = "ai",
+	) {
 		super(plugin.app);
+	}
+
+	/** The settings this window sets: the main AI, or the heavy one. */
+	private get cfg() {
+		return this.which === "deep" ? this.plugin.settings.deep : this.plugin.settings.ai;
+	}
+
+	private savedKey(): string {
+		return this.plugin.ai.savedKey(this.cfg.keyName);
 	}
 
 	onOpen() {
 		this.modalEl.addClass("sw-ai-modal");
-		this.setTitle("Set up AI");
+		this.setTitle(this.which === "deep" ? "Set up the heavy AI" : "Set up AI");
 		const { contentEl } = this;
 		contentEl.createEl("p", {
 			cls: "sw-ai-intro",
-			text: "AI reads your answer and a short part of the note. It suggests a grade and says what you missed. It never writes for you.",
+			text:
+				this.which === "deep"
+					? "A stronger model for the big jobs: it writes a full note for each of your words. Your main AI still does the quick checks. DeepSeek works well and costs little."
+					: "AI reads your answer and a short part of the note. It suggests a grade and says what you missed. It never writes for you.",
 		});
 
 		if (!Platform.isMobileApp) {
@@ -63,7 +78,7 @@ export class AiSetupModal extends Modal {
 	private drawLocal() {
 		const el = this.localEl;
 		el.empty();
-		const s = this.plugin.settings.ai;
+		const s = this.cfg;
 		const list = this.showAll ? this.found : this.found.slice(0, SHOW);
 		for (const m of list) {
 			const current = s.on && s.provider === "local" && s.baseUrl === m.baseUrl && s.model === m.model;
@@ -96,7 +111,7 @@ export class AiSetupModal extends Modal {
 	}
 
 	private drawNetwork(el: HTMLElement) {
-		const s = this.plugin.settings.ai;
+		const s = this.cfg;
 		const f = el.createEl("label", { cls: "sw-ai-field" });
 		f.createSpan({ cls: "sw-ai-label", text: "Computer" });
 		const host = f.createEl("input", { type: "text", attr: { placeholder: "192.168.1.20", inputmode: "url", spellcheck: "false", autocomplete: "off" } });
@@ -130,8 +145,8 @@ export class AiSetupModal extends Modal {
 	}
 
 	private drawService(el: HTMLElement) {
-		const s = this.plugin.settings.ai;
-		let provider: AiProvider = SERVICES.includes(s.provider) ? s.provider : "anthropic";
+		const s = this.cfg;
+		let provider: AiProvider = SERVICES.includes(s.provider) ? s.provider : this.which === "deep" ? "deepseek" : "anthropic";
 
 		const field = (label: string) => {
 			const f = el.createEl("label", { cls: "sw-ai-field" });
@@ -149,8 +164,8 @@ export class AiSetupModal extends Modal {
 		const model = modelField.createEl("input", { type: "text", attr: { spellcheck: "false", autocomplete: "off" } });
 		const choose = modelField.createEl("button", { text: "Pick", attr: { type: "button", "aria-label": "Pick from this service's models" } });
 		const getKey = el.createEl("a", { cls: "sw-ai-keylink", text: "Get a key" });
-		const hasKey = !!this.plugin.ai.savedKey();
-		const keyNow = () => key.value.trim() || (provider === s.provider && hasKey ? this.plugin.ai.savedKey() : "");
+		const hasKey = !!this.savedKey();
+		const keyNow = () => key.value.trim() || (provider === s.provider && hasKey ? this.savedKey() : "");
 
 		const fill = () => {
 			const p = PROVIDERS[provider];
@@ -203,10 +218,10 @@ export class AiSetupModal extends Modal {
 		const problem = await this.plugin.ai.check(t, key);
 		this.busy = false;
 		if (problem) return this.fail(problem);
-		if (PROVIDERS[t.provider].key) this.app.secretStorage.setSecret(this.plugin.settings.ai.keyName, key);
-		this.plugin.useAi(t);
+		if (PROVIDERS[t.provider].key) this.app.secretStorage.setSecret(this.cfg.keyName, key);
+		this.plugin.useAi(t, this.which);
 		const where = t.provider === "local" ? " Nothing leaves this device." : t.provider === "network" ? " Nothing leaves your home." : "";
-		this.done(`It works. The check uses ${t.model}${t.provider === "local" || t.provider === "network" ? " in " : " on "}${t.app}.${where}`);
+		this.done(`It works. ${this.which === "deep" ? "Word notes use" : "The check uses"} ${t.model}${t.provider === "local" || t.provider === "network" ? " in " : " on "}${t.app}.${where}`);
 		if (this.localEl) this.drawLocal();
 	}
 

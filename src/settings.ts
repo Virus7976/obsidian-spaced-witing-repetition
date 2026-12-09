@@ -7,6 +7,17 @@ import type { WordCheck } from "./ai";
 /** Where AI runs: a service with a key, or a model app on this device or on your home network. */
 export type AiProvider = "openrouter" | "anthropic" | "openai" | "gemini" | "groq" | "mistral" | "deepseek" | "xai" | "custom" | "local" | "network";
 
+/** A second, stronger AI for heavy jobs: word notes. The light jobs stay on the main AI. */
+export interface DeepSettings {
+	on: boolean;
+	provider: AiProvider;
+	app: string;
+	baseUrl: string;
+	model: string;
+	/** The name of its key in Obsidian's key store. */
+	keyName: string;
+}
+
 export interface AiSettings {
 	on: boolean;
 	provider: AiProvider;
@@ -106,6 +117,12 @@ export interface Settings {
 	/** A part's row: the note's name in full ("Circulatory System: Chambers"), its initials ("CS: Chambers"), or hidden ("Chambers"). */
 	noteName: "full" | "short" | "none";
 	ai: AiSettings;
+	/** The heavy AI. Off: word notes use the main AI. */
+	deep: DeepSettings;
+	/** Make a word note for each saved word that has none, by itself, on a computer. */
+	wordNotes: boolean;
+	/** Where word notes go. */
+	wordFolder: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -154,6 +171,16 @@ export const DEFAULT_SETTINGS: Settings = {
 		autoWords: false,
 		colorWords: false,
 	},
+	deep: {
+		on: false,
+		provider: "deepseek",
+		app: "",
+		baseUrl: "https://api.deepseek.com/v1",
+		model: "deepseek-chat",
+		keyName: "spaced-writing-ai-deep",
+	},
+	wordNotes: false,
+	wordFolder: "Words",
 };
 
 export interface Provider {
@@ -239,6 +266,8 @@ export interface PluginData {
 	checkedWarned: number;
 	/** When you last graded each topic here, on this computer. A Fuzzy in an app after that puts it first. */
 	wroteAt: Record<string, number>;
+	/** Word notes this plugin wrote: path to a hash of what it wrote. A note that differs was changed by you, and is never written again. */
+	wordNotes: Record<string, string>;
 }
 
 /** Fills in anything missing from saved data, so an older data.json still loads. */
@@ -249,6 +278,8 @@ export function mergeData(raw: unknown): PluginData {
 	const ai = { ...DEFAULT_SETTINGS.ai, ...(s.ai ?? {}) };
 	if (!(ai.provider in PROVIDERS)) ai.provider = "openrouter";
 	if (ai.checkScope !== "paragraph") ai.checkScope = "section";
+	const deep = { ...DEFAULT_SETTINGS.deep, ...(s.deep ?? {}) };
+	if (!(deep.provider in PROVIDERS)) deep.provider = "deepseek";
 	return {
 		settings: {
 			...DEFAULT_SETTINGS,
@@ -273,6 +304,8 @@ export function mergeData(raw: unknown): PluginData {
 			listDesc: s.listDesc === true,
 			hideDone: s.hideDone === true,
 			ai,
+			deep,
+			wordFolder: typeof s.wordFolder === "string" && s.wordFolder.trim() ? s.wordFolder.trim().replace(/^\/+|\/+$/g, "") : "Words",
 		},
 		cards: Object.fromEntries(Object.entries(d.cards ?? {}).map(([id, c]) => [id, upgradeCard(id, c)])),
 		memo: d.memo ?? {},
@@ -286,6 +319,7 @@ export function mergeData(raw: unknown): PluginData {
 		checked: d.checked && typeof d.checked === "object" ? d.checked : {},
 		checkedWarned: typeof d.checkedWarned === "number" ? d.checkedWarned : 0,
 		wroteAt: d.wroteAt && typeof d.wroteAt === "object" ? d.wroteAt : {},
+		wordNotes: d.wordNotes && typeof d.wordNotes === "object" ? d.wordNotes : {},
 	};
 }
 

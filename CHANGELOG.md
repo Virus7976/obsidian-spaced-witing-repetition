@@ -1,5 +1,13 @@
 # What's new
 
+## 0.13.31 (9 Dec 2026)
+
+- **Word notes.** One note for each saved word, in the `Words` folder: every real meaning with an example, how to use it, common mistakes, close words, roots and more examples. Alt+K uses the note as its reference, so a word used in another real meaning is not marked down.
+- **A heavy AI for the big jobs** (Settings → AI check → Word notes → Set up a heavy AI). A stronger model, like DeepSeek, writes the word notes. Your main AI still does the quick checks. Without a heavy AI, the main AI writes them.
+- **Make word notes by itself** (off by default): on a computer, now and then, 10 at a time. Or run **Make word notes for my words**.
+- **Safe**: it writes only in the word notes folder. It makes new notes, and makes again only a note it wrote itself, when you have not changed it. A note you made or changed is never touched.
+- The Explain the word pop-up has **Open word note** or **Make word note**.
+
 ## 0.13.30 (9 Dec 2026)
 
 - **Alt+K gives AI every real meaning of each word**, from the free dictionary (kept after the first time). So "a cardinal sin" is Right even when you saved cardinal as a number. Only a few short meanings are sent, and none for a word with one meaning.

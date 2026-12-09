@@ -6,6 +6,14 @@ import { PROVIDERS, type AiCheck, type AiSettings, type PluginData } from "./set
 import { cut, forAi, hashId } from "./text";
 import { usesWord } from "./words";
 import type { AiExplain } from "./explainWord";
+import { parseWordNote, WORD_NOTE_SYSTEM, type WordNote } from "./wordNotes";
+
+/** On, a model, a safe address, and a key when the service needs one. */
+function ready(s: { on: boolean; provider: keyof typeof PROVIDERS; baseUrl: string; model: string }, key: string): boolean {
+	if (!s.on || !s.baseUrl.trim() || !s.model.trim()) return false;
+	if (PROVIDERS[s.provider]?.key !== false && !key) return false;
+	return addressProblem(s.baseUrl, key !== "") === null;
+}
 
 /** How much of the note and the answer AI sees, in letters. About 4 letters a token. */
 const NOTE_MAX = 2400;
@@ -49,9 +57,9 @@ export class Ai {
 		return this.savedKey();
 	}
 
-	savedKey(): string {
+	savedKey(name = this.s.keyName): string {
 		try {
-			return this.app.secretStorage.getSecret(this.s.keyName) ?? "";
+			return this.app.secretStorage.getSecret(name) ?? "";
 		} catch {
 			return "";
 		}
@@ -59,11 +67,33 @@ export class Ai {
 
 	/** Ready to use: turned on, a safe address, a model, and a key when it needs one. */
 	usable(): boolean {
-		const s = this.s;
-		if (!s.on || !s.baseUrl.trim() || !s.model.trim()) return false;
-		const key = this.key();
-		if (PROVIDERS[s.provider]?.key !== false && !key) return false;
-		return addressProblem(s.baseUrl, key !== "") === null;
+		return ready(this.s, this.key());
+	}
+
+	private get d() {
+		return this.data().settings.deep;
+	}
+
+	/** The heavy AI is set up and ready. */
+	deepUsable(): boolean {
+		return ready(this.d, PROVIDERS[this.d.provider]?.key ? this.savedKey(this.d.keyName) : "");
+	}
+
+	/** Which AI does heavy jobs: the heavy one when ready, else the main one. Null: none. */
+	heavy(): { t: AiTarget; key: string } | null {
+		if (this.deepUsable()) return { t: this.d, key: PROVIDERS[this.d.provider]?.key ? this.savedKey(this.d.keyName) : "" };
+		return this.usable() ? { t: this.s, key: this.key() } : null;
+	}
+
+	/** A full reference for a word, from the heavy AI. Null when it did not answer. */
+	async wordNote(word: string, meaning: string): Promise<{ note: WordNote; model: string } | null> {
+		const h = this.heavy();
+		if (!h || !word.trim()) return null;
+		const user = `Word: ${cut(word.trim(), 80)}${meaning ? `\nMeaning they are learning: ${cut(meaning, 300)}` : ""}`;
+		const text = await this.call(h.t, h.key, WORD_NOTE_SYSTEM, user, 1800).catch(() => "");
+		const note = parseWordNote(text);
+		if (!note && text) this.lastError = "AI's answer could not be read.";
+		return note ? { note, model: h.t.model } : null;
 	}
 
 	/** A check kept from before, or null. Costs nothing. */

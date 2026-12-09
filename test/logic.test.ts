@@ -1,3 +1,4 @@
+import { parseWordNote, wordFileName, wordNoteReference, wordNoteText } from "../src/wordNotes";
 import { parseDictEntry, wordAt } from "../src/explainWord";
 import { BUILT_IN, datamuseWords, nameWords, parseEmojibase, suggestEmojis } from "../src/emoji";
 import { checkKey, colorWords, markQuotes } from "../src/wordCheck";
@@ -1046,4 +1047,37 @@ test("word check: another real meaning used right is right", () => {
 	});
 	const out = parseWordChecks(text, ["cardinal", "raiment", "dank"], ["cardinal", "raiment", "dank"]);
 	assert.deepEqual(out?.map((c) => [c.word, c.right, c.almost]), [["cardinal", true, false], ["raiment", false, true], ["dank", false, false]]);
+});
+
+test("word notes: written, then read back as the reference", () => {
+	const n = parseWordNote(
+		JSON.stringify({
+			pos: "adjective, noun",
+			say: "/ˈkɑːdɪnəl/",
+			meanings: [
+				{ pos: "adjective", def: "Of the greatest importance; chief.", example: "Lying is a cardinal sin." },
+				{ pos: "noun", def: "A senior priest of the Catholic Church.", example: "" },
+				{ pos: "noun", def: "" },
+			],
+			use: ["Often in fixed phrases: a cardinal sin, a cardinal rule.", "Formal in tone.", "Comes before the noun."],
+			mistakes: ["Not for size: say a huge mistake, not a cardinal mistake about size."],
+			like: [{ word: "chief", diff: "more general" }],
+			roots: "From Latin cardo, a hinge: what everything turns on.",
+			examples: ["Honesty is a cardinal value here."],
+		}),
+	);
+	assert.ok(n);
+	assert.equal(n?.meanings.length, 2);
+	const text = wordNoteText("cardinal", "a counting number", n!, "2026-12-09", "deepseek-chat");
+	assert.ok(text.startsWith("---\ntags:\n  - vocab\nword: cardinal\n"));
+	assert.ok(text.includes("> [!abstract] The meaning you are learning\n> a counting number"));
+	assert.ok(text.includes('1. *adjective*: Of the greatest importance; chief.\n    - "Lying is a cardinal sin."'));
+	assert.deepEqual(wordNoteReference(text), [
+		"adjective: Of the greatest importance; chief.",
+		"noun: A senior priest of the Catholic Church.",
+		"use: Often in fixed phrases: a cardinal sin, a cardinal rule.",
+		"use: Formal in tone.",
+	]);
+	assert.equal(parseWordNote("no json"), null);
+	assert.equal(wordFileName('a/b: "c"?'), "ab c");
 });

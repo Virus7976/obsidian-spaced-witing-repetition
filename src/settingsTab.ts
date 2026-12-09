@@ -448,6 +448,40 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 							},
 						]),
 						group(
+							"Word notes",
+							[
+								{
+									name: s.deep.on && s.deep.app ? "Change the heavy AI" : "Set up a heavy AI",
+									desc: s.deep.on && s.deep.app ? `Now: ${s.deep.model} on ${s.deep.app}. It writes the word notes. Your main AI still does the quick checks.` : "Optional. A stronger model, like DeepSeek, for the big jobs: it writes a full note for each of your words. Without it, the main AI writes them.",
+									action: () => this.plugin.openAiSetup("deep"),
+								},
+								{
+									name: "Remove the heavy AI",
+									desc: "Turns it off and deletes its key. Word notes then use the main AI.",
+									action: () => this.plugin.forgetDeep(),
+									visible: () => s.deep.on || !!ai.savedKey(s.deep.keyName),
+								},
+								{
+									...toggle(
+										"Make word notes by itself",
+										"On a computer: now and then, a note for each saved word that has none, 10 at a time. It writes only in the word notes folder. A note you made or changed there is never changed.",
+										"wordNotes",
+									),
+								},
+								{
+									name: "Make word notes now",
+									desc: "One for every saved word that has none. Each costs one AI call, once.",
+									action: () => void this.plugin.makeWordNotes(1000, true),
+								},
+								{
+									name: "Word notes folder",
+									desc: "Where word notes go.",
+									control: { type: "text", key: "wordFolder", placeholder: "Words" },
+								},
+							],
+							() => aiOn() || s.deep.on,
+						),
+						group(
 							"",
 							[
 								{

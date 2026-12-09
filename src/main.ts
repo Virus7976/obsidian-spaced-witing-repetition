@@ -17,6 +17,7 @@ import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
 import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
+import { wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
 import { checkKey, colorWords, markQuotes, paragraphAt, paragraphDone, sectionAt } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
@@ -123,6 +124,15 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({ id: "new-list", name: "Start a new list", callback: () => void this.startSession(true) });
 		this.addCommand({ id: "check-words", name: "Check my words with AI", editorCallback: (editor) => void this.checkWords(editor) });
 		this.addCommand({ id: "explain-word", name: "Explain the word under the mouse", callback: () => this.explainWord() });
+		this.addCommand({ id: "make-word-notes", name: "Make word notes for my words", callback: () => void this.makeWordNotes(1000, true) });
+		// On a computer: the word notes that are missing, a few at a time, now and then.
+		if (Platform.isDesktopApp) {
+			const now = () => {
+				if (this.settings.wordNotes && navigator.onLine) void this.makeWordNotes(10, false);
+			};
+			this.app.workspace.onLayoutReady(() => window.setTimeout(now, 60_000));
+			this.registerInterval(window.setInterval(now, 30 * 60_000));
+		}
 		// Where the mouse is, for Explain the word.
 		this.registerDomEvent(activeDocument, "mousemove", (e) => (this.mouse = { x: e.clientX, y: e.clientY }), { passive: true });
 		this.addCommand({ id: "open-words", name: "Open my words", callback: () => new WordsModal(this).open() });
@@ -810,6 +820,96 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	private mouse: { x: number; y: number } | null = null;
 
+	/** Where a word's note is. */
+	wordNotePath(word: string): string {
+		return normalizePath(`${this.settings.wordFolder}/${wordFileName(word)}.md`);
+	}
+
+	/** The word note's meanings and use, short, for AI. Empty when there is no word note. */
+	async wordReference(word: string): Promise<string[]> {
+		const f = this.app.vault.getFileByPath(this.wordNotePath(word));
+		return f ? wordNoteReference(await this.app.vault.cachedRead(f)) : [];
+	}
+
+	/**
+	 * May this plugin write the word note? Only a new one, or one it wrote itself that you have not
+	 * changed since. A note you made or changed is never written. Only in the word notes folder.
+	 */
+	private async mayWriteWordNote(path: string): Promise<"new" | "mine" | false> {
+		const folder = normalizePath(this.settings.wordFolder) + "/";
+		if (!path.startsWith(folder) || path.slice(folder.length).includes("/")) return false;
+		const f = this.app.vault.getAbstractFileByPath(path);
+		if (!f) return "new";
+		if (!(f instanceof TFile)) return false;
+		const was = this.data.wordNotes[path];
+		if (!was) return false;
+		return hashId(await this.app.vault.read(f)) === was ? "mine" : false;
+	}
+
+	/** Is this word's note one to make, or to make again (made by the main AI, and the heavy one is set up now)? */
+	private async wordNoteWanted(word: string): Promise<boolean> {
+		const path = this.wordNotePath(word);
+		const may = await this.mayWriteWordNote(path);
+		if (may === "new") return true;
+		if (may !== "mine" || !this.ai.deepUsable()) return false;
+		const f = this.app.vault.getFileByPath(path);
+		const by: unknown = f ? (this.app.metadataCache.getFileCache(f)?.frontmatter)?.madeBy : undefined;
+		return typeof by === "string" && by !== this.settings.deep.model;
+	}
+
+	/** Writes one word note. Gives what happened, in plain words. */
+	async makeWordNote(o: ObsiItem, force = false): Promise<"made" | "kept" | "failed"> {
+		const path = this.wordNotePath(o.word);
+		if (!(force ? await this.mayWriteWordNote(path) : await this.wordNoteWanted(o.word))) return "kept";
+		const got = await this.ai.wordNote(o.word, o.shown ?? o.meaning ?? "");
+		if (!got) return "failed";
+		const text = wordNoteText(o.word, o.shown ?? o.meaning ?? "", got.note, moment().format("YYYY-MM-DD"), got.model);
+		// Asked again just before writing: you may have changed it while AI was busy.
+		const may = await this.mayWriteWordNote(path);
+		if (!may) return "kept";
+		await ensureFolder(this.app, normalizePath(this.settings.wordFolder));
+		const f = this.app.vault.getFileByPath(path);
+		if (f) await this.app.vault.modify(f, text);
+		else await this.app.vault.create(path, text);
+		this.data.wordNotes[path] = hashId(text);
+		this.saveSoon();
+		return "made";
+	}
+
+	private wordNotesBusy = false;
+
+	/**
+	 * Makes the word notes that are missing (or made by the main AI, when the heavy one is set up now),
+	 * one at a time, slowly. `max` at a time, so a big list does not cost much at once.
+	 */
+	async makeWordNotes(max: number, loud: boolean): Promise<number> {
+		if (this.wordNotesBusy || !this.ai.heavy()) {
+			if (loud) new Notice(this.wordNotesBusy ? "Word notes are being made already." : "Set up AI first: Settings → AI check.");
+			return 0;
+		}
+		this.wordNotesBusy = true;
+		let made = 0;
+		try {
+			const words = this.obsiAll.filter((o) => o.kind === "word" && o.word.trim());
+			const todo: ObsiItem[] = [];
+			for (const o of words) if (todo.length < max && (await this.wordNoteWanted(o.word))) todo.push(o);
+			const wait = loud ? new Notice(todo.length ? `Making ${plural(todo.length, "word note")}…` : "Every word has its note.", todo.length ? 0 : 4000) : null;
+			for (const o of todo) {
+				if (this.unloaded) break;
+				const r = await this.makeWordNote(o);
+				if (r === "made") made++;
+				if (r === "failed") break;
+				wait?.setMessage(`Making word notes: ${made} of ${todo.length}…`);
+				await sleep(1500);
+			}
+			wait?.hide();
+			if (loud && todo.length) new Notice(made ? `Made ${plural(made, "word note")} in ${this.settings.wordFolder}.` : `No word note was made. ${this.ai.lastError}`);
+		} finally {
+			this.wordNotesBusy = false;
+		}
+		return made;
+	}
+
 	/**
 	 * A word you point at with the mouse, in a note or in the side bar, or else the word at the cursor:
 	 * the whole dictionary entry and, with AI on, a deeper note. Pressed again, the pop-up closes.
@@ -862,6 +962,13 @@ export default class SpacedWritingPlugin extends Plugin {
 			mine: meaning,
 			dict: fetchDictEntry(base).then((d) => d ?? (base.toLowerCase() !== word.toLowerCase() ? fetchDictEntry(word) : null)),
 			ai: this.ai.usable() ? this.ai.explainWord(base, meaning, sentence) : null,
+			note: mine
+				? {
+						exists: !!this.app.vault.getFileByPath(this.wordNotePath(mine.word)),
+						open: () => void this.app.workspace.openLinkText(this.wordNotePath(mine.word), "", true),
+						make: this.ai.heavy() ? async () => (await this.makeWordNote(mine, true)) === "made" : null,
+					}
+				: undefined,
 		});
 	}
 
@@ -998,6 +1105,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		const senses = new Map(
 			await Promise.all(
 				hits.map(async (h) => {
+					const ref = await this.wordReference(h.word);
+					if (ref.length) return [h.word, ref] as const;
 					const d = await fetchDictEntry(h.word);
 					// Short: a few meanings, and none for a word with only one (the saved meaning says it).
 					const all = d ? d.senses.flatMap((x) => x.defs.slice(0, 2).map((y) => `${x.pos}: ${y.def}`)).slice(0, 5) : [];
@@ -1675,12 +1784,25 @@ export default class SpacedWritingPlugin extends Plugin {
 		return leaf.view as SessionView;
 	}
 
-	openAiSetup() {
-		new AiSetupModal(this).open();
+	openAiSetup(which: "ai" | "deep" = "ai") {
+		new AiSetupModal(this, which).open();
 	}
 
-	useAi(t: AiTarget) {
-		this.settings.ai = { ...this.settings.ai, ...t, on: true };
+	useAi(t: AiTarget, which: "ai" | "deep" = "ai") {
+		if (which === "deep") this.settings.deep = { ...this.settings.deep, ...t, on: true };
+		else this.settings.ai = { ...this.settings.ai, ...t, on: true };
+		void this.saveNow();
+		this.settingTab.update();
+	}
+
+	/** The heavy AI off, and its key deleted. Word notes use the main AI then. */
+	forgetDeep() {
+		try {
+			this.app.secretStorage.setSecret(this.settings.deep.keyName, "");
+		} catch {
+			// Nothing saved.
+		}
+		this.settings.deep = { ...this.settings.deep, on: false, app: "" };
 		void this.saveNow();
 		this.settingTab.update();
 	}

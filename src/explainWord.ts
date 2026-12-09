@@ -81,6 +81,8 @@ export interface ExplainParts {
 	sentence?: string;
 	dict: Promise<DictEntry | null>;
 	ai: Promise<AiExplain | null> | null;
+	/** The word note: open it, or make it. */
+	note?: { exists: boolean; open: () => void; make: (() => Promise<boolean>) | null };
 }
 
 /** The pop-up. Esc, a click outside, or the hotkey again closes it. */
@@ -103,6 +105,29 @@ export class ExplainPopup {
 		top.createSpan({ cls: "sw-explain-word", text: p.word });
 		const say = top.createSpan({ cls: "sw-explain-say" });
 		if (p.written && p.written.toLowerCase() !== p.word.toLowerCase()) el.createDiv({ cls: "sw-explain-note", text: `Written as "${p.written}"` });
+		if (p.note) {
+			const n = p.note;
+			const bar = el.createDiv({ cls: "sw-explain-bar" });
+			const b = bar.createEl("button", { text: n.exists ? "Open word note" : "Make word note", attr: { type: "button" } });
+			if (!n.exists && !n.make) b.remove();
+			b.addEventListener("click", () => {
+				if (n.exists) {
+					this.close();
+					n.open();
+					return;
+				}
+				b.disabled = true;
+				b.setText("Making it…");
+				void n.make?.().then((ok) => {
+					if (!ok) {
+						b.setText("Could not make it");
+						return;
+					}
+					this.close();
+					n.open();
+				});
+			});
+		}
 		if (p.mine) this.part("Your meaning").createDiv({ text: p.mine });
 		const dictBox = this.part("Dictionary");
 		dictBox.createDiv({ cls: "sw-explain-wait", text: "Looking it up…" });
