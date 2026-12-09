@@ -272,22 +272,32 @@ function keyWords(text: string): Set<string> {
 	return new Set((text.toLowerCase().match(/[\p{L}]{4,}/gu) ?? []).filter((w) => !SKIP_WORDS.has(w)));
 }
 
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Does this heading name the topic: its part, its whole title, or its note's name? */
+export function headingFits(heading: string, t: { title: string; part?: string }): boolean {
+	const h = norm(heading);
+	return !!h && (norm(t.title) === h || (t.part !== undefined && norm(t.part) === h) || norm(t.title.split(": ")[0]) === h);
+}
+
 /**
- * Which topic a paragraph you wrote is about. First the heading above it: a topic with that name, or that
- * part's name. Else the topic whose note shares the most words with it (its name counts twice), at least 2.
- * Null when none fits.
+ * Which topic a paragraph you wrote is about, from the heading above it only. A heading with a part's name
+ * ("Chambers") or a whole title ("Heart: Chambers") is that part. A heading with a note's name ("Heart") is
+ * the part of that note that shares the most words with the paragraph. No heading, or one that names no
+ * topic: null, so a sentence that only uses a word from a topic ("atrium") is not checked as that topic.
  */
 export function topicFor(paragraph: string, heading: string, topics: { id: string; title: string; part?: string; text: string }[]): string | null {
-	const h = heading.trim().toLowerCase();
-	if (h) {
-		const hit = topics.find((t) => t.title.toLowerCase() === h || (t.part ?? "").toLowerCase() === h);
-		if (hit) return hit.id;
-	}
+	const h = norm(heading);
+	if (!h) return null;
+	const hit = topics.find((t) => norm(t.title) === h || (t.part !== undefined && norm(t.part) === h));
+	if (hit) return hit.id;
+	const inNote = topics.filter((t) => norm(t.title.split(": ")[0]) === h);
+	if (!inNote.length) return null;
 	const mine = keyWords(paragraph);
-	let best: string | null = null;
-	let top = 1;
-	for (const t of topics) {
-		const name = keyWords(t.title);
+	let best = inNote[0].id;
+	let top = 0;
+	for (const t of inNote) {
+		const name = keyWords(t.part ?? t.title);
 		const body = keyWords(t.text);
 		let score = 0;
 		for (const w of mine) score += (name.has(w) ? 2 : 0) + (body.has(w) ? 1 : 0);

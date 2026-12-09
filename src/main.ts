@@ -10,7 +10,7 @@ import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PI
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { EXAMPLE_NOTE, EXAMPLE_TOPIC, topicName, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
+import { EXAMPLE_NOTE, EXAMPLE_TOPIC, headingFits, topicName, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasTag, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
@@ -850,7 +850,14 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		// Checked before: show what it said then. AI is not asked again.
 		const before = this.data.checked[checkKey(text)]?.topic;
-		const known = before ? this.noteTopics().find((n) => n.id === before.id) : undefined;
+		let known = before ? this.noteTopics().find((n) => n.id === before.id) : undefined;
+		// A check from before 0.13.19 could be for a topic the heading does not name: it is not kept.
+		if (before && known && !headingFits(heading, known)) {
+			const entry = this.data.checked[checkKey(text)];
+			if (entry) delete entry.topic;
+			this.saveSoon();
+			known = undefined;
+		}
 		if (before && known) {
 			const v = await this.openView();
 			if (v) {
