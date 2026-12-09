@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.9 (8 Dec 2026)
+
+- **A checked paragraph opens and closes by itself.** Click into a paragraph you checked with Alt+K, and its check opens in the side bar. Move to a blank line or another paragraph, and it closes. This works again after you press OK, too.
+- The topic Alt+K opens closes when you leave the paragraph. AI's pick stays.
+
 ## 0.13.8 (8 Dec 2026)
 
 - **Go back to a paragraph to see its check again.** After Alt+K checks your writing about a topic, the check is kept with that paragraph. Put your cursor back in it, and the side bar shows "This paragraph, checked today": the topic, AI's answer and the pictures. Press Alt+K there and you get the same. AI is not asked again, and nothing is graded twice. The arrow at the top goes back to your list.

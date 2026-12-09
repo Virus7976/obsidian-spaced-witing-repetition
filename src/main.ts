@@ -44,6 +44,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	private savedTimer = 0;
 	/** The paragraph whose saved check the side bar shows now. */
 	private shownCheck = "";
+	/** The paragraph Alt+K checked last, and its topic: it closes when the cursor leaves. */
+	private liveCheck: { key: string; id: string } | null = null;
 	private unloaded = false;
 	/** Paragraphs Check my words looked at by itself, so none is sent twice. */
 	private autoDone = new Set<string>();
@@ -790,6 +792,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			const kept = this.data.checked[key] ?? { at: Date.now(), checks: [] };
 			this.data.checked[key] = { ...kept, at: Date.now(), topic };
 			this.shownCheck = key;
+			this.liveCheck = { key, id: topic.id };
 			this.saveSoon();
 		}
 		// The parts of your writing about the topic that are wrong go red, and partly right ones yellow.
@@ -902,11 +905,17 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (!editor || editor.somethingSelected()) return false;
 		const text = paragraphAt(editor);
 		const key = checkKey(text);
-		if (!key || key === this.shownCheck) return false;
-		const saved = this.data.checked[key];
 		const v = open ? await this.openView() : this.views()[0];
 		if (!v) return false;
-		// A paragraph not checked yet: back to your list.
+		// Out of the paragraph Alt+K checked: its topic closes.
+		if (this.liveCheck && key !== this.liveCheck.key) {
+			v.closeItem(this.liveCheck.id);
+			this.liveCheck = null;
+		}
+		// Still in the same paragraph, and its check is on screen: nothing to do.
+		if (key && key === this.shownCheck && v.showing()) return false;
+		const saved = key ? this.data.checked[key] : undefined;
+		// A blank line, or a paragraph not checked yet: back to your list.
 		if (!saved) {
 			this.shownCheck = "";
 			v.leaveSaved();

@@ -875,6 +875,20 @@ export class SessionView extends ItemView {
 		this.bodyEl.scrollTop = 0;
 	}
 
+	/** Closes a thing that is open. An AI pick in it stays as it is. */
+	closeItem(id: string) {
+		const it = this.items.find((i) => i.topic.id === id && i.open);
+		if (!it) return;
+		it.open = false;
+		it.aiBefore = undefined;
+		this.draw();
+	}
+
+	/** A saved paragraph or an open topic is on screen. */
+	showing(): boolean {
+		return !!this.saved || this.items.some((i) => i.open);
+	}
+
 	/** Back to the list from a saved paragraph. */
 	leaveSaved() {
 		if (!this.saved) return;
