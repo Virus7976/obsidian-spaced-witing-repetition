@@ -102,6 +102,8 @@ export interface Settings {
 	listSort: ListSort;
 	listDesc: boolean;
 	hideDone: boolean;
+	/** The list menu: only the ones due now (and new ones), not the ones that come later. */
+	dueOnly: boolean;
 	/** Also words marked Known in the apps. */
 	obsiKnown: boolean;
 	/** Share word reviews with the apps: both ways, only read theirs, or not at all. */
@@ -149,6 +151,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	listSort: "due",
 	listDesc: false,
 	hideDone: false,
+	dueOnly: false,
 	obsiKnown: false,
 	obsiSync: "both",
 	suggestWords: true,
@@ -303,6 +306,7 @@ export function mergeData(raw: unknown): PluginData {
 			listTag: typeof s.listTag === "string" ? s.listTag : "",
 			listDesc: s.listDesc === true,
 			hideDone: s.hideDone === true,
+			dueOnly: s.dueOnly === true,
 			ai,
 			deep,
 			wordFolder: typeof s.wordFolder === "string" && s.wordFolder.trim() ? s.wordFolder.trim().replace(/^\/+|\/+$/g, "") : "Words",

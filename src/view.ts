@@ -403,13 +403,19 @@ export class SessionView extends ItemView {
 		return kindLabel(it.topic, !!this.cueImage(it.topic));
 	}
 
+	/** Answered before and not due until after today. Shown with "in 3d". */
+	private isLater(it: Item): boolean {
+		const card = this.plugin.data.cards[it.topic.id];
+		return !it.grade && !!card && !isNew(card) && card.due > dayEnd(Date.now());
+	}
+
 	/** The list as the menu says: one kind or all, sorted, maybe without the ones answered. */
 	private shownItems(): Item[] {
 		const s = this.plugin.settings;
 		const kinds = new Set(this.items.map((i) => this.kindOf(i)));
 		const kind = kinds.has(s.listKind) ? s.listKind : "";
 		const tag = s.listTag && this.plugin.tagCounts().has(s.listTag) ? s.listTag : "";
-		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && (!tag || this.plugin.topicHasTag(i.topic, tag)) && !(s.hideDone && i.grade));
+		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && (!tag || this.plugin.topicHasTag(i.topic, tag)) && !(s.hideDone && i.grade) && !(s.dueOnly && this.isLater(i)));
 		const card = (i: Item) => this.plugin.data.cards[i.topic.id];
 		const name = (i: Item) => (i.topic.obsi ? i.topic.obsi.word : i.topic.title).toLowerCase();
 		const by: Record<ListSort, (a: Item, b: Item) => number> = {
@@ -433,7 +439,7 @@ export class SessionView extends ItemView {
 		const kind = kinds.includes(s.listKind) ? s.listKind : "";
 		const tags = this.plugin.tagCounts();
 		const tag = tags.has(s.listTag) ? s.listTag : "";
-		const busy = !!kind || !!tag || s.listSort !== "due" || s.listDesc || s.hideDone;
+		const busy = !!kind || !!tag || s.listSort !== "due" || s.listDesc || s.hideDone || s.dueOnly;
 		const b = top.createDiv({ cls: "clickable-icon nav-action-button", attr: { role: "button", tabindex: "0", "aria-label": `Filter and sort: ${kind ? kind + "s" : "all"}${tag ? " with #" + tag : ""}` } });
 		b.toggleClass("is-active", busy);
 		setIcon(b, "list-filter");
@@ -508,6 +514,7 @@ export class SessionView extends ItemView {
 			for (const [k, t] of sorts) item("sort", t, s.listSort === k, () => (s.listSort = k));
 			item("order", s.listSort === "name" || s.listSort === "kind" ? "A to Z" : "Normal order", !s.listDesc, () => (s.listDesc = false));
 			item("order", s.listSort === "name" || s.listSort === "kind" ? "Z to A" : "Reversed", s.listDesc, () => (s.listDesc = true));
+			item("more", "Only due", s.dueOnly, () => (s.dueOnly = !s.dueOnly));
 			item("more", "Hide answered", s.hideDone, () => (s.hideDone = !s.hideDone));
 			// Under the button, also when Enter opened it (then there is no mouse place).
 			const r = b.getBoundingClientRect();

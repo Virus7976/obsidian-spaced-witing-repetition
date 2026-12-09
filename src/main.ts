@@ -518,8 +518,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		};
 		// Due today counts as due now: no waiting minutes or hours for a card to come back.
 		const now = dayEnd(Date.now());
-		// One kind only, from the filter menu: every one of that kind that is due or new, with no size limit.
-		// When none is due, all of that kind, the soonest first, so the filter never shows an empty list.
+		// One kind only, from the filter menu: every one of that kind, due first, then new, then the ones
+		// that come later, soonest first. "Only due" in the menu hides those later ones.
 		// One tag only, from the filter menu: only topics from notes with that tag. Words and cards have no tags.
 		const kindOn = !!this.settings.listKind && this.kindCounts().has(this.settings.listKind);
 		const only = kindOn ? this.settings.listKind : "";
@@ -527,8 +527,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (only || tag) {
 			const all = [...notes, ...(tag ? [] : this.allObsiTopics())].filter((t) => (!only || this.topicKind(t) === only) && (!tag || this.topicHasTag(t, tag)));
 			const byId = new Map(all.map((t) => [t.id, t]));
-			let order = orderAll(this.queue(all), now, seed, this.settings.show === "all");
-			if (!order.length) order = orderAll(this.queue(all), now, seed, true);
+			const order = orderAll(this.queue(all), now, seed, true);
 			const picks = order.map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
 			const v = await this.openView();
 			v.start(firstOf(picks).map((t) => this.turnFor(t, notes)));
