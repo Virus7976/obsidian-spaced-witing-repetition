@@ -1,5 +1,6 @@
 // Check my words: the paragraph you are writing in. AI's answers show under each word in the side bar.
 import type { Editor } from "obsidian";
+import { wordsIn } from "./cards";
 import { hashId } from "./text";
 
 /** A paragraph's key for its saved check: the same after the colors go in, or a space changes. */
@@ -137,4 +138,48 @@ export function colorWords(text: string, marks: { found: string; color: keyof ty
 		out = out.replace(re, (s) => tag(s));
 	}
 	return out;
+}
+
+/** The text cut into paragraphs, with what is between them kept, so it can be put back the same. */
+export function splitParas(text: string): string[] {
+	return text.split(/(\n\s*\n)/);
+}
+
+/**
+ * Each use of each saved word, paragraph by paragraph. n: which use of that word it is (0: the first).
+ * A word used in two paragraphs is checked in both. sentence: where it is, when the word is used again.
+ */
+export function usesIn(text: string, words: string[], max = 60): { word: string; found: string; para: number; n: number; sentence: string }[] {
+	const parts = splitParas(text);
+	const out: { word: string; found: string; para: number; n: number; sentence: string }[] = [];
+	const count = new Map<string, number>();
+	parts.forEach((p, i) => {
+		if (i % 2 || !p.trim()) return;
+		for (const h of wordsIn(p, words, max)) {
+			const n = count.get(h.word) ?? 0;
+			count.set(h.word, n + 1);
+			const sentence = (p.match(/[^.!?\n]+[.!?]*/g) ?? [p]).find((s) => s.toLowerCase().includes(h.found.toLowerCase()))?.trim() ?? "";
+			out.push({ ...h, para: i, n, sentence });
+		}
+	});
+	// The sentence only helps when the word is there more than once.
+	for (const u of out) if ((count.get(u.word) ?? 0) < 2) u.sentence = "";
+	return out.slice(0, max);
+}
+
+/** Colors each use in its own paragraph, so a second use gets its own color. */
+export function colorByParagraph(text: string, marks: { found: string; color: keyof typeof MARK_COLOR; para: number }[]): string {
+	const parts = splitParas(text);
+	return parts.map((p, i) => (i % 2 ? p : colorWords(p, marks.filter((m) => m.para === i)))).join("");
+}
+
+/** One result for each word, the worst of its uses: a wrong use is never hidden by a right one. */
+export function worstPerWord<T extends { word: string; found: string; right: boolean; almost: boolean }>(checks: T[]): T[] {
+	const rank = (c: T) => (!c.found ? -1 : c.right ? 0 : c.almost ? 1 : 2);
+	const out = new Map<string, T>();
+	for (const c of checks) {
+		const had = out.get(c.word);
+		if (!had || rank(c) > rank(had)) out.set(c.word, c);
+	}
+	return [...out.values()];
 }

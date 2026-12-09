@@ -348,7 +348,21 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 }
 
 /* Make word notes: the words, picked, before anything is made. */
+/* The list shrinks to fit, so the buttons below it always show. */
+.sw-wordnotes-modal .modal-content {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+.sw-wordnotes-how p {
+	margin: 0 0 var(--size-4-2);
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
 .sw-wordnotes-list {
+	flex: 1 1 auto;
+	min-height: 96px;
 	max-height: 50vh;
 	overflow-y: auto;
 	border: 1px solid var(--background-modifier-border);

@@ -1,5 +1,12 @@
 # What's new
 
+## 0.13.37 (9 Dec 2026)
+
+- **A heading named like a file finds its topic.** "2026-12-09_school_Heart-valves_v1" now checks your writing against the Valves part of your Heart note.
+- **A link in a heading makes it sure.** Write the heading as a link to the part, like `## [[2026-12-08_school_Heart_v1#2 Valves that separate atrium from ventricle|Heart valves]]`. Then the plugin checks against that part, with no guessing.
+- **A word used twice is checked twice.** Before, only its first use under a heading was checked. Each use now gets its own color. The side bar shows the worst one.
+- The Make word notes window fits in a small window. Its button always shows.
+
 ## 0.13.36 (9 Dec 2026)
 
 - **The heavy AI has its own settings page.** Settings → Spaced Writing → AI check → Heavy AI. Pick the service, link the key from Obsidian's keychain, type the model, then click Test and use it. No more pop-up window.

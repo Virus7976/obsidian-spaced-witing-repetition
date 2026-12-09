@@ -32,12 +32,12 @@ export class WordNotesModal extends Modal {
 		const how = contentEl.createDiv({ cls: "sw-wordnotes-how" });
 		how.createEl("p", {
 			text: h
-				? `AI (${h.t.model} on ${h.t.app || h.t.provider}) writes one note for each word you pick, in the "${s.wordFolder}" folder: every real meaning with an example, how to use it, common mistakes, close words and roots. Each word is one AI call.`
+				? `${h.t.model} writes one note for each word you pick, in "${s.wordFolder}". Each word is one AI call.`
 				: "Set up AI first: Settings → AI check.",
 		});
 		how.createEl("p", {
 			cls: "sw-muted",
-			text: `It changes nothing outside "${s.wordFolder}". There, it only makes new notes, or makes again a note it made itself that you have not changed.${this.kept ? ` ${this.kept} ${this.kept === 1 ? "note is" : "notes are"} yours or changed by you, and ${this.kept === 1 ? "is" : "are"} left as ${this.kept === 1 ? "it is" : "they are"}.` : ""}`,
+			text: `Nothing outside "${s.wordFolder}" changes, and no note you wrote or changed.${this.kept ? ` ${this.kept} ${this.kept === 1 ? "note is" : "notes are"} yours or changed by you, and ${this.kept === 1 ? "is" : "are"} left as ${this.kept === 1 ? "it is" : "they are"}.` : ""}`,
 		});
 		if (!this.plan.length) {
 			contentEl.createEl("p", { text: "Every saved word has its note. Nothing to do." });

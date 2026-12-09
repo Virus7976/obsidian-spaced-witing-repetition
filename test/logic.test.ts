@@ -1,7 +1,7 @@
 import { parseWordNote, wordFileName, wordNoteReference, wordNoteText } from "../src/wordNotes";
 import { parseDictEntry, wordAt } from "../src/explainWord";
 import { BUILT_IN, datamuseWords, nameWords, parseEmojibase, suggestEmojis } from "../src/emoji";
-import { checkKey, colorWords, markQuotes } from "../src/wordCheck";
+import { checkKey, colorByParagraph, colorWords, markQuotes, usesIn, worstPerWord } from "../src/wordCheck";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -61,6 +61,7 @@ import {
 	templateNote,
 	fillTemplate,
 	topicFor,
+	headingFits,
 	topicName,
 	shortName,
 	cleanName,
@@ -912,6 +913,34 @@ test("quotes get red or yellow highlights, and a word colored before goes inside
 	assert.equal(markQuotes("A ==🟢word== here", [{ quote: "word here", color: "wrong" }]), "A ==🔴word here==");
 });
 
+test("a word used in two paragraphs is checked, and colored, in both", () => {
+	const text = "It should be a cardinal sin, with a pallor frame.\n\nNever do the cardinal sins. He pallor frame fell.";
+	const uses = usesIn(text, ["pallor", "cardinal"]);
+	assert.deepEqual(
+		uses.map((u) => [u.word, u.para, u.n]),
+		[
+			["cardinal", 0, 0],
+			["pallor", 0, 0],
+			["cardinal", 2, 1],
+			["pallor", 2, 1],
+		],
+	);
+	assert.equal(uses[3].sentence, "He pallor frame fell.");
+	assert.equal(
+		colorByParagraph(text, [
+			{ found: "pallor", color: "almost", para: 0 },
+			{ found: "pallor", color: "wrong", para: 2 },
+		]),
+		"It should be a cardinal sin, with a ==🟡pallor== frame.\n\nNever do the cardinal sins. He ==🔴pallor== frame fell.",
+	);
+	const w = worstPerWord([
+		{ word: "pallor", found: "pallor", right: true, almost: false },
+		{ word: "pallor", found: "pallor", right: false, almost: false },
+	]);
+	assert.equal(w.length, 1);
+	assert.equal(w[0].right, false);
+});
+
 test("the topic a paragraph is about: only from the heading above it", () => {
 	const topics = [
 		{ id: "h#Chambers", title: "Heart: Chambers", part: "Chambers", text: "The heart has four chambers: two atria on top and two ventricles below." },
@@ -932,6 +961,15 @@ test("the topic a paragraph is about: only from the heading above it", () => {
 		{ id: "cs#Valves", title: "Circulatory System: 2 Valves that separate atrium and ventricles", part: "2 Valves that separate atrium and ventricles", text: "" },
 	];
 	assert.equal(topicFor("There is also the left and right atrium.", "Heart Chambers", two), "cs#Chambers");
+	// A heading named like a file: the note by its file name ("Heart"), the part by the other word.
+	const named = two.map((t) => ({ ...t, file: t.id.startsWith("cs") ? "2026-12-08_school_Heart_v1" : "Heart example" }));
+	assert.equal(topicFor("There are valves between the atrium and the ventricles.", "2026-12-09_school_Heart-valves_v1", named), "cs#Valves");
+	assert.equal(topicFor("The heart has four chambers.", "2026-12-09_school_Heart_v1", named), "cs#Chambers");
+	assert.equal(topicFor("Anything.", "2026-12-09_school_vocab_v2", named), null);
+	assert.ok(headingFits("2026-12-09_school_Heart-valves_v1", named[2]));
+	// A link in the heading: that topic, for sure, whatever the words say.
+	assert.equal(topicFor("The heart has four chambers.", "[[2026-12-08_school_Heart_v1#2 Valves that separate atrium and ventricles|Valves]]", named), "cs#Valves");
+	assert.ok(!headingFits("[[2026-12-08_school_Heart_v1#Chambers]]", named[2]));
 });
 
 test("Excalidraw drawings count as pictures in the side bar, not for the phone", () => {

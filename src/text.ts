@@ -284,10 +284,38 @@ function namesPart(h: string, part: string | undefined): boolean {
 	return p.split(" ").every((w) => words.has(w));
 }
 
+/**
+ * A heading named like a file ("2026-12-09_school_Heart-valves_v1") read as words: "heart valves". The
+ * note's names: its title ("Circulatory System") and its file's name ("Heart").
+ */
+function headingWords(heading: string): string {
+	return /[_]|^\d{4}-\d{2}-\d{2}|v\d+$/i.test(heading.trim()) ? norm(cleanName(heading.trim())) : "";
+}
+function noteNames(t: { title: string; file?: string }): string[] {
+	return [norm(t.title.split(": ")[0]), t.file ? norm(cleanName(t.file)) : ""].filter(Boolean);
+}
+/** The heading names the note: its name, or its name and more words ("heart valves" for "Heart"). */
+function namesNote(h: string, t: { title: string; file?: string }): boolean {
+	if (!h) return false;
+	const words = new Set(h.split(" "));
+	return noteNames(t).some((n) => n === h || n.split(" ").every((w) => words.has(w)));
+}
+
+/** The note and part a heading links to: "## [[Heart#Valves|my words]]" is Heart, Valves. */
+export function headingLink(heading: string): { file: string; part: string } | null {
+	const m = /\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|[^\]]*)?\]\]/.exec(heading);
+	if (!m) return null;
+	const file = m[1].trim().split("/").pop() ?? "";
+	return file ? { file: file.replace(/\.md$/i, ""), part: (m[2] ?? "").trim() } : null;
+}
+
 /** Does this heading name the topic: its part, its whole title, or its note's name? */
-export function headingFits(heading: string, t: { title: string; part?: string }): boolean {
+export function headingFits(heading: string, t: { title: string; part?: string; file?: string }): boolean {
 	const h = norm(heading);
-	return !!h && (norm(t.title) === h || namesPart(h, t.part) || norm(t.title.split(": ")[0]) === h);
+	const hw = headingWords(heading);
+	const linked = headingLink(heading);
+	if (linked && t.file !== undefined && norm(t.file) === norm(linked.file)) return linked.part ? norm(t.part ?? "") === norm(linked.part) : true;
+	return !!h && (norm(t.title) === h || namesPart(h, t.part) || namesPart(hw, t.part) || norm(t.title.split(": ")[0]) === h || namesNote(hw, t));
 }
 
 /**
@@ -297,14 +325,26 @@ export function headingFits(heading: string, t: { title: string; part?: string }
  * words with what you wrote. No heading, or one that names no topic: null, so a sentence that only uses a
  * word from a topic ("atrium") is not checked as that topic.
  */
-export function topicFor(paragraph: string, heading: string, topics: { id: string; title: string; part?: string; text: string; example?: boolean }[]): string | null {
+export function topicFor(paragraph: string, heading: string, topics: { id: string; title: string; part?: string; text: string; example?: boolean; file?: string }[]): string | null {
 	const h = norm(heading);
 	if (!h) return null;
+	// A link in the heading ([[Heart#Valves]]) says the topic for sure: no guessing.
+	const linked = headingLink(heading);
+	if (linked) {
+		const hit = topics.find((t) => t.file !== undefined && norm(t.file) === norm(linked.file) && (linked.part ? norm(t.part ?? "") === norm(linked.part) : t.part === undefined));
+		if (hit) return hit.id;
+	}
 	const mine = keyWords(paragraph);
-	const hits = topics.filter((t) => norm(t.title) === h || namesPart(h, t.part));
+	// A heading named like a file: "2026-12-09_school_Heart-valves_v1" is "heart valves".
+	const hw = headingWords(heading);
+	const hits = topics.filter((t) => norm(t.title) === h || namesPart(h, t.part) || namesPart(hw, t.part));
 	const own = hits.filter((t) => !t.example);
 	const pool = own.length ? own : hits;
-	const inNote = pool.length ? pool : topics.filter((t) => norm(t.title.split(": ")[0]) === h);
+	const byName = pool.length ? pool : topics.filter((t) => norm(t.title.split(": ")[0]) === h || namesNote(hw, t));
+	const ownNote = byName.filter((t) => !t.example);
+	const inNote = ownNote.length ? ownNote : byName;
+	// The heading's other words ("valves" in "heart valves"): the part whose name has them comes first.
+	const extra = hw ? [...keyWords(hw)] : [];
 	if (!inNote.length) return null;
 	let best = inNote[0].id;
 	let top = -1;
@@ -314,6 +354,7 @@ export function topicFor(paragraph: string, heading: string, topics: { id: strin
 		// The heading said it exactly, or it names more of the part: that one first. Then shared words.
 		let score = norm(t.title) === h || (t.part !== undefined && norm(t.part) === h) ? 1000 : namesPart(h, t.part) ? 100 * norm(t.part ?? "").split(" ").length : 0;
 		for (const w of mine) score += (name.has(w) ? 2 : 0) + (body.has(w) ? 1 : 0);
+		for (const w of extra) if (!noteNames(t).some((n) => keyWords(n).has(w))) score += name.has(w) ? 20 : body.has(w) ? 3 : 0;
 		if (score > top) {
 			top = score;
 			best = t.id;

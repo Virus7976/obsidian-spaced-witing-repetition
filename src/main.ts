@@ -19,7 +19,7 @@ import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wo
 import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
 import { wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
-import { checkKey, colorWords, markQuotes, paragraphAt, paragraphDone, sectionAt } from "./wordCheck";
+import { checkKey, colorByParagraph, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
 import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
@@ -1019,13 +1019,13 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/** Check my words: color each checked word in the note, green when right, red when wrong. */
-	private colorInNote(editor: Editor, text: string, checks: { found: string; right: boolean; almost: boolean }[]): string {
+	private colorInNote(editor: Editor, text: string, checks: { found: string; right: boolean; almost: boolean; para: number }[]): string {
 		return this.putInNote(
 			editor,
 			text,
-			colorWords(
+			colorByParagraph(
 				text,
-				checks.filter((c) => c.found).map((c) => ({ found: c.found, color: c.right ? "right" : c.almost ? "almost" : "wrong" })),
+				checks.filter((c) => c.found).map((c) => ({ found: c.found, color: c.right ? "right" : c.almost ? "almost" : "wrong", para: c.para })),
 			),
 		);
 	}
@@ -1062,7 +1062,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const before = heading ? this.data.checked[topicKey]?.topic : undefined;
 		let known = before ? this.noteTopics().find((n) => n.id === before.id) : undefined;
 		// A check from before could be for a topic the heading does not name: it is not kept.
-		if (before && known && !headingFits(heading, known)) {
+		if (before && known && !headingFits(heading, { ...known, file: known.file?.basename })) {
 			const entry = this.data.checked[topicKey];
 			if (entry) delete entry.topic;
 			this.saveSoon();
@@ -1138,10 +1138,19 @@ export default class SpacedWritingPlugin extends Plugin {
 		const byWord = new Map(items.map((o) => [o.word, o]));
 		const names = hits.map((h) => h.word);
 		const wait = quiet ? null : new Notice(`Checking ${names.join(", ")}…`, 0);
-		// At most 12 words go to AI at a time. Each group gets only the paragraphs its words are in.
-		const paras = text.split(/\n\s*\n/).filter((p) => p.trim());
-		const groups: (typeof hits)[] = [];
-		for (let i = 0; i < hits.length; i += WORDS_PER_CHECK) groups.push(hits.slice(i, i + WORDS_PER_CHECK));
+		// Every use of each word, paragraph by paragraph: a word used again is checked again. At most 12 uses
+		// go to AI at a time, and a word once in each group. Each group gets only the paragraphs its uses are in.
+		const uses = usesIn(
+			text,
+			hits.map((h) => h.word),
+			60,
+		);
+		const parts = splitParas(text);
+		const groups: (typeof uses)[] = [];
+		for (let r = 0; uses.some((u) => u.n === r); r++) {
+			const round = uses.filter((u) => u.n === r);
+			for (let i = 0; i < round.length; i += WORDS_PER_CHECK) groups.push(round.slice(i, i + WORDS_PER_CHECK));
+		}
 		// Every real meaning of each word, from the dictionary (kept after the first time), for AI.
 		const senses = new Map(
 			await Promise.all(
@@ -1157,14 +1166,17 @@ export default class SpacedWritingPlugin extends Plugin {
 		);
 		const answers = await Promise.all(
 			groups.map((g) => {
-				const near = paras.filter((p) => g.some((h) => p.includes(h.found)));
+				const near = [...new Set(g.map((u) => u.para))].sort((a, b) => a - b).map((i) => parts[i]);
 				return this.ai.checkWords(
 					groups.length > 1 && near.length ? near.join("\n\n") : text,
-					g.map((h) => ({ word: h.word, found: h.found, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "", senses: senses.get(h.word) ?? [] })),
+					g.map((h) => ({ word: h.word, found: h.found, where: h.sentence, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "", senses: senses.get(h.word) ?? [] })),
 				);
 			}),
 		);
-		const checks = answers.some((a) => a) ? answers.flatMap((a) => a ?? []) : null;
+		// Each answer, with the paragraph its use is in: for its color there.
+		const each = answers.flatMap((a, i) => (a ?? []).map((c) => ({ ...c, para: groups[i].find((u) => u.word === c.word)?.para ?? -1 })));
+		// The side bar shows one answer for each word: the worst use, so a wrong one is never hidden.
+		const checks = answers.some((a) => a) ? worstPerWord(each) : null;
 		wait?.hide();
 		if (!checks) {
 			if (!quiet) new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);
@@ -1172,7 +1184,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		this.saveCheck(text, checks);
 		// Each word shows its answer under its row in the side bar. A word not in the list joins it.
-		const now = editor && this.settings.ai.colorWords ? this.colorInNote(editor, text, checks) : text;
+		const now = editor && this.settings.ai.colorWords ? this.colorInNote(editor, text, each) : text;
 		const back = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf ?? null;
 		const found = checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
 		const notes = this.noteTopics();

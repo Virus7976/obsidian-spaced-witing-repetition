@@ -169,12 +169,12 @@ export class Ai {
 	}
 
 	/** Check my words: for each word, if the paragraph uses it right, and a right sentence. Null when AI did not answer. */
-	async checkWords(paragraph: string, words: { word: string; meaning: string; found?: string; senses?: string[] }[]): Promise<WordCheck[] | null> {
+	async checkWords(paragraph: string, words: { word: string; meaning: string; found?: string; where?: string; senses?: string[] }[]): Promise<WordCheck[] | null> {
 		if (!this.usable()) return null;
 		// Where each word is: AI can miss a word that is there, or a form of it. Every real meaning from the
 		// dictionary too, so a use in another real meaning ("a cardinal sin") is not marked down.
 		const list = words
-			.map((w) => `- ${w.word}${w.found ? ` (written as "${w.found}")` : ""}${w.meaning ? ": " + cut(w.meaning, 160) : ""}${w.senses?.length ? `\n  Dictionary meanings: ${w.senses.map((d) => cut(d, 90)).join(" | ")}` : ""}`)
+			.map((w) => `- ${w.word}${w.found ? ` (written as "${w.found}"${w.where ? `, in: "${cut(w.where, 200)}"` : ""})` : ""}${w.meaning ? ": " + cut(w.meaning, 160) : ""}${w.senses?.length ? `\n  Dictionary meanings: ${w.senses.map((d) => cut(d, 90)).join(" | ")}` : ""}`)
 			.join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
 		// Judging a word in a sentence is worth a moment of thinking.
