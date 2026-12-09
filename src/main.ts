@@ -841,10 +841,10 @@ export default class SpacedWritingPlugin extends Plugin {
 			new Notice("Put the cursor in a paragraph you wrote.");
 			return;
 		}
-		// The topic check takes everything under the heading above, not only this paragraph.
+		// Everything under the heading above is checked, words and topic (a setting can make it the paragraph).
 		const sec = sectionAt(editor);
 		const heading = sec.heading;
-		const whole = sec.text || text;
+		const whole = this.settings.ai.checkScope === "paragraph" ? text : sec.text || text;
 		const topicKey = checkKey(whole);
 		// Checked before, and nothing under the heading changed: show what it said then. AI is not asked again.
 		const before = heading ? this.data.checked[topicKey]?.topic : undefined;
@@ -871,8 +871,9 @@ export default class SpacedWritingPlugin extends Plugin {
 			return;
 		}
 		this.autoDone.add(text);
+		this.autoDone.add(whole);
 		// With a topic found, say nothing more when no saved word is in it.
-		const now = await this.checkText(text, topic !== false, editor);
+		const now = await this.checkText(whole, topic !== false, editor);
 		// Kept with what is under the heading: Alt+K there again, with nothing changed, shows this check again.
 		if (topic) {
 			const kept = this.data.checked[topicKey] ?? { at: Date.now(), checks: [] };
@@ -885,7 +886,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		// anywhere under the heading. The word colors may have changed it: it is read again.
 		if (topic && topic.ai && this.settings.ai.colorWords) {
 			const marks = [...(topic.ai?.unclear ?? []).map((quote) => ({ quote, color: "almost" as const })), ...(topic.ai?.wrong ?? []).map((quote) => ({ quote, color: "wrong" as const }))];
-			const fresh = sec.line >= 0 ? sectionAt(editor, sec.line).text : now;
+			const fresh = whole !== text && sec.line >= 0 ? sectionAt(editor, sec.line).text : now;
 			if (fresh) this.putInNote(editor, fresh, markQuotes(fresh, marks));
 		}
 	}
@@ -968,7 +969,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (quiet && !wrong && !almost) return now;
 		const said = [wrong ? `${wrong} used wrong` : "", almost ? `${almost} almost right` : ""].filter(Boolean).join(", ");
 		new Notice(
-			!used.length ? "None of your words are used in that paragraph." : `${said ? `${said}, of ${used.length}` : `All ${used.length} used right`}. See the side bar.${marks ? " " + marks : ""}`,
+			!used.length ? "None of your words are used there." : `${said ? `${said}, of ${used.length}` : `All ${used.length} used right`}. See the side bar.${marks ? " " + marks : ""}`,
 		);
 		return now;
 	}
@@ -977,7 +978,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	private saveCheck(text: string, checks: WordCheck[]) {
 		const key = checkKey(text);
 		if (!key) return;
-		this.data.checked[key] = { at: Date.now(), checks };
+		this.data.checked[key] = { ...this.data.checked[key], at: Date.now(), checks };
 		const keys = Object.keys(this.data.checked);
 		if (keys.length > MAX_CHECKS) {
 			keys.sort((a, b) => this.data.checked[a].at - this.data.checked[b].at);
@@ -991,7 +992,9 @@ export default class SpacedWritingPlugin extends Plugin {
 	private async showSavedAt(): Promise<boolean> {
 		const editor = this.app.workspace.activeEditor?.editor;
 		if (!editor || editor.somethingSelected()) return false;
-		const key = checkKey(paragraphAt(editor));
+		const para = checkKey(paragraphAt(editor));
+		// Words checked with everything under the heading are kept with that, not with one paragraph.
+		const key = para && !this.data.checked[para] ? checkKey(sectionAt(editor).text) || para : para;
 		const v = this.views()[0];
 		if (!v) return false;
 		// Out of the paragraph Alt+K checked: its topic closes.

@@ -398,6 +398,12 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								visible: aiOn,
 							},
 							{
+								name: "What Alt+K checks",
+								desc: "Under the heading: everything from the heading above the cursor to the next heading, your words and the topic. Paragraph: only the paragraph the cursor is in.",
+								control: { type: "dropdown", key: "ai.checkScope", options: { section: "Everything under the heading", paragraph: "Only this paragraph" } },
+								visible: aiOn,
+							},
+							{
 								...toggle("Count right ones", "When Check my words finds a saved word used right, it counts as right in your reviews. Writing with a word is the best practice.", "ai.markRight"),
 								visible: aiOn,
 							},

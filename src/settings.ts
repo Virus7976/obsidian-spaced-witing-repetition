@@ -28,6 +28,8 @@ export interface AiSettings {
 	autoWords: boolean;
 	/** Check my words: color the word in the note, green when right, red when wrong (Obsidian's own colored highlights). */
 	colorWords: boolean;
+	/** What Alt+K checks: everything under the heading above the cursor, or only the paragraph. */
+	checkScope: "section" | "paragraph";
 }
 
 /** Where you write: the note you have open, one note a day, or one note a topic. */
@@ -146,6 +148,7 @@ export const DEFAULT_SETTINGS: Settings = {
 		keyName: "spaced-writing-ai",
 		auto: false,
 		autoGrade: true,
+		checkScope: "section",
 		markWrong: false,
 		markRight: true,
 		autoWords: false,
@@ -245,6 +248,7 @@ export function mergeData(raw: unknown): PluginData {
 	const old = s as { saveTo?: string };
 	const ai = { ...DEFAULT_SETTINGS.ai, ...(s.ai ?? {}) };
 	if (!(ai.provider in PROVIDERS)) ai.provider = "openrouter";
+	if (ai.checkScope !== "paragraph") ai.checkScope = "section";
 	return {
 		settings: {
 			...DEFAULT_SETTINGS,

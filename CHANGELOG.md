@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.24 (9 Dec 2026)
+
+- **Alt+K checks your words in everything under the heading**, not only the paragraph the cursor is in. So in a `## Vocab` part, every saved word you used gets checked and colored at once.
+- New setting **What Alt+K checks** (Settings → AI check): Everything under the heading (default), or Only this paragraph.
+
 ## 0.13.23 (9 Dec 2026)
 
 - The filter and sort menu opens under its button, also when you open it with `Enter`. Before, it opened at the other side of the screen.
