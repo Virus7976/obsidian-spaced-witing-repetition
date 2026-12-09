@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.28 (9 Dec 2026)
+
+- **A paragraph you checked before no longer opens a page of its own.** Put the cursor in it and its results go on the rows of your normal list, closed. The label says Right, Almost or Wrong. Click a row to read why. Words not in your list join it. Nothing is graded again.
+
 ## 0.13.27 (9 Dec 2026)
 
 - **Alt+K is stricter about how a word sits in the sentence.** AI now reads the sentence with the meaning in place of the word. "Criticize them with raiment" means "criticize them with clothing", so it is Almost: you criticize people *for* their raiment.

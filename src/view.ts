@@ -347,7 +347,7 @@ export class SessionView extends ItemView {
 					return;
 				}
 				// Answered already, with an AI result: show the result, and keep the answer.
-				if ((it.grade || this.saved?.items.includes(it)) && it.usage) {
+				if ((it.grade || this.saved?.items.includes(it) || it.usage?.found) && it.usage) {
 					it.peek = true;
 					this.draw();
 					return;
@@ -913,18 +913,24 @@ export class SessionView extends ItemView {
 	}
 
 	/**
-	 * A paragraph checked before: its results on a page of their own, open. The list you work on is kept
-	 * as it is; Back goes to it.
+	 * A paragraph checked before: its results go on the rows in your list, closed. The label says Right,
+	 * Almost or Wrong; open a row to read why. Rows not in the list join it. Nothing is graded again.
 	 */
-	showSaved(turns: Turn[], checks: { id: string; check: WordCheck }[], at: number, onLeave: () => void) {
+	showSaved(turns: Turn[], checks: { id: string; check: WordCheck }[]) {
+		this.leaveSaved();
 		const by = new Map(checks.map((c) => [c.id, c.check]));
-		const items: Item[] = turns.map((t) => {
-			const c = by.get(t.topic.id);
-			return { ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0, usage: c, peek: !!c?.found };
-		});
-		const used = (i: Item) => (i.usage?.found ? 0 : 1);
-		items.sort((a, b) => used(a) - used(b));
-		this.saved = { items, at, onLeave };
+		if (!this.hasList) this.items = [];
+		const have = new Set(this.items.map((i) => i.topic.id));
+		for (const t of turns) if (!have.has(t.topic.id)) this.items.push({ ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0 });
+		for (const it of this.items) {
+			const c = by.get(it.topic.id);
+			if (!c || it.open) continue;
+			it.usage = c;
+			it.peek = false;
+		}
+		// The words you used here come first, together.
+		const used = (i: Item) => (by.get(i.topic.id)?.found ? 0 : 1);
+		this.items.sort((a, b) => used(a) - used(b));
 		this.draw();
 		this.bodyEl.scrollTop = 0;
 	}

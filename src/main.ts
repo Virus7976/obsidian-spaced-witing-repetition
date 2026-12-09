@@ -1079,7 +1079,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			this.liveCheck = null;
 		}
 		// Still in the same paragraph, and its check is on screen: nothing to do.
-		if (key && key === this.shownCheck && v.showing()) return false;
+		if (key && key === this.shownCheck) return false;
 		const saved = key ? this.data.checked[key] : undefined;
 		// Saved words only: a topic check shows again with Alt+K, in its own row.
 		const byWord = new Map(this.checkableWords().map((o) => [o.word, o]));
@@ -1097,8 +1097,6 @@ export default class SpacedWritingPlugin extends Plugin {
 		v.showSaved(
 			turns,
 			saved.checks.map((c) => ({ id: byWord.get(c.word)?.id ?? "", check: c })),
-			saved.at,
-			() => (this.shownCheck = ""),
 		);
 		return true;
 	}
