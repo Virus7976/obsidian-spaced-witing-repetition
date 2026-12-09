@@ -4,6 +4,11 @@
 
 - The emoji picker now works with keys. In the search box, Down arrow or `Enter` goes into the grid. In the grid, the arrow keys or `h`, `j`, `k`, `l` move, and `Enter` picks the emoji. `k` on the top row goes back to the search box. `j` on the bottom row goes to the button.
 
+## 0.13.19 (9 Dec 2026)
+
+- **Alt+K checks a topic only under its heading.** Write under a heading with the part's name (`## Chambers`) or the note's name (`## Circulatory System`). A sentence that only uses a word from a topic, like "atrium" in a word practice, is no longer checked as that topic. Only your words are checked.
+- A saved topic check from before, under a heading that does not name the topic, is taken away.
+
 ## 0.13.18 (9 Dec 2026)
 
 - Templates can open the emoji picker: `app.plugins.plugins["spaced-writing"].openEmojiPicker(tp.config.target_file)` in a Templater script. A note still named "Untitled" starts with an empty search.

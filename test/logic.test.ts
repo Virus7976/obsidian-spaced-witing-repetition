@@ -910,14 +910,18 @@ test("quotes get red or yellow highlights, and a word colored before goes inside
 	assert.equal(markQuotes("A ==🟢word== here", [{ quote: "word here", color: "wrong" }]), "A ==🔴word here==");
 });
 
-test("the topic a paragraph is about: its heading first, then shared key words", () => {
+test("the topic a paragraph is about: only from the heading above it", () => {
 	const topics = [
 		{ id: "h#Chambers", title: "Heart: Chambers", part: "Chambers", text: "The heart has four chambers: two atria on top and two ventricles below." },
 		{ id: "h#Valves", title: "Heart: Valves", part: "Valves", text: "Valves stop blood from going backward between chambers." },
 	];
 	assert.equal(topicFor("anything", "Valves", topics), "h#Valves");
-	assert.equal(topicFor("The atria are on top and the ventricles are below them.", "", topics), "h#Chambers");
-	assert.equal(topicFor("I ate pasta today.", "", topics), null);
+	assert.equal(topicFor("anything", "Heart: Valves", topics), "h#Valves");
+	// A heading with the note's name: the part the words fit best.
+	assert.equal(topicFor("The atria are on top and the ventricles are below them.", "Heart", topics), "h#Chambers");
+	// No heading, or one that names no topic: no topic check, even with topic words.
+	assert.equal(topicFor("The atria are on top and the ventricles are below them.", "", topics), null);
+	assert.equal(topicFor("Blood passes through the atrium of the heart.", "Vocab practice", topics), null);
 });
 
 test("Excalidraw drawings count as pictures in the side bar, not for the phone", () => {
