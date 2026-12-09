@@ -16,6 +16,7 @@ import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./key
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
+import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
 import { checkKey, colorWords, markQuotes, paragraphAt, paragraphDone, sectionAt } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
@@ -121,6 +122,9 @@ export default class SpacedWritingPlugin extends Plugin {
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
 		this.addCommand({ id: "new-list", name: "Start a new list", callback: () => void this.startSession(true) });
 		this.addCommand({ id: "check-words", name: "Check my words with AI", editorCallback: (editor) => void this.checkWords(editor) });
+		this.addCommand({ id: "explain-word", name: "Explain the word under the mouse", callback: () => this.explainWord() });
+		// Where the mouse is, for Explain the word.
+		this.registerDomEvent(activeDocument, "mousemove", (e) => (this.mouse = { x: e.clientX, y: e.clientY }), { passive: true });
 		this.addCommand({ id: "open-words", name: "Open my words", callback: () => new WordsModal(this).open() });
 		// While you write: your saved words that could go where the word you typed is. Tab puts one in.
 		this.registerEditorExtension(suggestExtension(this));
@@ -266,6 +270,7 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	onunload() {
 		this.unloaded = true;
+		ExplainPopup.closeOpen();
 		window.clearTimeout(this.autoTimer);
 		window.clearTimeout(this.saveTimer);
 		window.clearTimeout(this.obsiTimer);
@@ -801,6 +806,63 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.added.push(front);
 		if (reversed) this.added.push(back);
 		return this.changeCards((old) => appendCard(old, front, back, reversed));
+	}
+
+	private mouse: { x: number; y: number } | null = null;
+
+	/**
+	 * A word you point at with the mouse, in a note or in the side bar, or else the word at the cursor:
+	 * the whole dictionary entry and, with AI on, a deeper note. Pressed again, the pop-up closes.
+	 */
+	explainWord() {
+		if (ExplainPopup.closeOpen()) return;
+		const at = this.mouse;
+		const over = at ? activeDocument.elementFromPoint(at.x, at.y) : null;
+		let word = "";
+		let sentence = "";
+		let x = at?.x ?? 0;
+		let y = at?.y ?? 0;
+		// A row in the side bar.
+		const rowId = over?.closest<HTMLElement>(".sw-thing")?.dataset.swId;
+		const row = rowId ? this.obsiAll.find((o) => o.id === rowId && o.kind === "word") : undefined;
+		if (row) word = row.word;
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const cm = (view?.editor as unknown as { cm?: EditorView } | undefined)?.cm;
+		if (!word && cm) {
+			let pos = at && over && cm.dom.contains(over) ? cm.posAtCoords({ x: at.x, y: at.y }) : null;
+			if (pos === null) {
+				pos = cm.state.selection.main.head;
+				const c = cm.coordsAtPos(pos);
+				if (c) {
+					x = c.left;
+					y = c.bottom - 14;
+				}
+			}
+			const line = cm.state.doc.lineAt(pos);
+			const ch = pos - line.from;
+			word = wordAt(line.text, ch);
+			// The sentence the word is in, for AI to say if it fits.
+			const re = /[^.!?]+[.!?]*/g;
+			for (let m = re.exec(line.text); m; m = re.exec(line.text)) if (ch >= m.index && ch <= m.index + m[0].length) sentence = m[0];
+			sentence = sentence.replace(/==(\u{1F7E2}|\u{1F7E1}|\u{1F534})?/gu, "");
+		}
+		if (!word) {
+			new Notice("Point at a word with the mouse, then press the hotkey.");
+			return;
+		}
+		// Your saved word, when it is one, also in another form ("didactically" for "didactic").
+		const saved = this.obsiAll.filter((o) => o.kind === "word");
+		const hit = row ? null : wordsIn(word, saved.map((o) => o.word), 1)[0];
+		const mine = row ?? (hit ? saved.find((o) => o.word === hit.word) : undefined);
+		const base = mine?.word ?? word;
+		const meaning = mine ? (mine.shown ?? mine.meaning ?? "") : "";
+		new ExplainPopup(x, y, {
+			word: base,
+			written: word,
+			mine: meaning,
+			dict: fetchDictEntry(base).then((d) => d ?? (base.toLowerCase() !== word.toLowerCase() ? fetchDictEntry(word) : null)),
+			ai: this.ai.usable() ? this.ai.explainWord(base, meaning, sentence) : null,
+		});
 	}
 
 	/** Your words to check for: saved words, and cards with a short front. */

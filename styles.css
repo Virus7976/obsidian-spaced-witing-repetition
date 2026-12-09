@@ -302,3 +302,71 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-emoji-status:empty {
 	display: none;
 }
+
+/* Explain the word: a pop-up at the mouse. */
+.popover.hover-popover.sw-explain {
+	display: block;
+	position: fixed;
+	max-width: none;
+	min-height: 0;
+	z-index: var(--layer-popover);
+	width: min(420px, calc(100vw - 16px));
+	max-height: min(70vh, 560px);
+	overflow-y: auto;
+	padding: var(--size-4-3) var(--size-4-4);
+	font-size: var(--font-ui-small);
+	line-height: 1.45;
+}
+.sw-explain-top {
+	display: flex;
+	align-items: baseline;
+	gap: var(--size-4-2);
+}
+.sw-explain-word {
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-semibold);
+}
+.sw-explain-say,
+.sw-explain-note,
+.sw-explain-wait,
+.sw-explain-label,
+.sw-explain-ex,
+.sw-explain-like {
+	color: var(--text-muted);
+}
+.sw-explain-part {
+	margin-top: var(--size-4-3);
+}
+.sw-explain-head {
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-faint);
+	margin-bottom: var(--size-2-2);
+}
+.sw-explain-pos {
+	font-style: italic;
+	margin-top: var(--size-2-3);
+}
+.sw-explain ol {
+	margin: var(--size-2-1) 0 0;
+	padding-inline-start: 1.4em;
+}
+.sw-explain li + li {
+	margin-top: var(--size-2-2);
+}
+.sw-explain-ex {
+	font-style: italic;
+}
+.sw-explain-like {
+	margin-top: var(--size-2-3);
+}
+.sw-explain-row + .sw-explain-row {
+	margin-top: var(--size-2-3);
+}
+.sw-explain-label {
+	display: inline-block;
+	min-width: 3.6em;
+	font-weight: var(--font-medium);
+}

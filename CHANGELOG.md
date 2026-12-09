@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.26 (9 Dec 2026)
+
+- **New command: Explain the word under the mouse.** Point at a word in a note, or at a word row in the side bar, and press its hotkey (set one in Settings → Hotkeys). A pop-up shows your saved meaning, the whole dictionary entry (each word type, its meanings, examples, synonyms, where it comes from) and, with AI on, a deeper note: the feel of the word, how it is used, its roots, and if it fits your sentence. Press the hotkey again, or Esc, to close it.
+
 ## 0.13.25 (9 Dec 2026)
 
 - **Alt+K checks every word under the heading, not only the first 12.** A part with more words is sent to AI in groups of 12. Each group gets only the paragraphs its words are in.

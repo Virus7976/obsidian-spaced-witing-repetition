@@ -96,6 +96,8 @@ Right-click a quote or word in the side bar to **Delete** it.
 
 With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. Each saved word you used, even spelled wrong, opens under its row in the side bar: right, almost right or wrong, why, your sentence fixed, a word to use instead, and a sentence that uses it the right way. Almost right counts as Hard. **Check my words: mark right ones** (on) grades a word used right as Right. Turn on **Check my words: mark wrong ones** to grade those Wrong by themselves. Turn on **Check my words by itself** to check each paragraph when you finish it (a blank line under it). Turn on **Check my words: color them in my note** to give each checked word a green (right) or red (wrong) highlight in the note, with Obsidian's own colored highlights (`==🟢word==`).
 
+**Explain the word under the mouse**: point at a word in a note, or at a word row in the side bar, and press the command's hotkey (set one in **Settings → Hotkeys**). With the mouse away from the note, it explains the word at the cursor. A pop-up shows your saved meaning, the whole dictionary entry (each word type, its meanings, examples, synonyms, where it comes from) and, with AI on, a deeper note: the feel of the word, how it is used, its roots, and if it fits your sentence. Press the hotkey again, or Esc, to close it.
+
 ### Words
 
 - **Suggest my words**: while you write, a small box under a word shows your saved words that could go there ("teaching" shows "didactic"). **Tab** puts it in. Enter and every other key work as before.
@@ -123,7 +125,7 @@ The plugin uses the network only for these things:
 
 - The optional AI check, only after you set it up. When it looks for a model app on your own computer, it only asks `127.0.0.1`.
 - The **Add a word** prompt, when you type a word: it asks [Datamuse](https://www.datamuse.com/api/) (`api.datamuse.com`, free, no account) for spelling suggestions and a short meaning. Only the word you type is sent. Nothing else is sent, and nothing is sent when the prompt is closed.
-- **Word details** (on by default, turn off in **Settings → Words**): for each saved word, once, it asks [dictionaryapi.dev](https://dictionaryapi.dev/) (`api.dictionaryapi.dev`, free, no account) and Datamuse for the word type, an example and synonyms. Only the word is sent. The answers are kept in the plugin's data file, so each word is asked only once.
+- **Word details** (on by default, turn off in **Settings → Words**): for each saved word, once, it asks [dictionaryapi.dev](https://dictionaryapi.dev/) (`api.dictionaryapi.dev`, free, no account) and Datamuse for the word type, an example and synonyms. Only the word is sent. The answers are kept in the plugin's data file, so each word is asked only once. **Explain the word under the mouse** asks dictionaryapi.dev for the word you point at, only when you press its hotkey, and, with AI on, sends AI the word, your saved meaning and the sentence it is in.
 - **The emoji picker** (turn off with **Find emoji online** in **Settings → Writing → Look**): once, it gets the emoji list from [Emojibase](https://emojibase.dev/) on jsDelivr (`cdn.jsdelivr.net`) and keeps it in the plugin's folder. It asks Datamuse for words like the note name you type, to find more emoji. Only that name is sent.
 
 ## Install by hand

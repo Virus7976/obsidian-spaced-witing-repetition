@@ -1,3 +1,4 @@
+import { parseDictEntry, wordAt } from "../src/explainWord";
 import { BUILT_IN, datamuseWords, nameWords, parseEmojibase, suggestEmojis } from "../src/emoji";
 import { checkKey, colorWords, markQuotes } from "../src/wordCheck";
 import { test } from "node:test";
@@ -1002,4 +1003,24 @@ test("emoji: Datamuse words, and school words on the full list", () => {
 test("emoji: the emoji in an AI answer", () => {
 	assert.deepEqual(splitEmojis("🫀 🩸, 🫁 heart 🫀 ❤️"), ["🫀", "🩸", "🫁", "❤️"]);
 	assert.deepEqual(splitEmojis(""), []);
+});
+
+test("explain: the word under the mouse", () => {
+	const line = "critisize them with ==🟢raiment==.";
+	assert.equal(wordAt(line, line.indexOf("raiment") + 3), "raiment");
+	assert.equal(wordAt(line, line.indexOf("raiment") + 7), "raiment");
+	assert.equal(wordAt("don't stop", 2), "don't");
+	assert.equal(wordAt("a  b", 2), "");
+});
+
+test("explain: the whole dictionary entry", () => {
+	const e = parseDictEntry([
+		{ word: "batten", phonetics: [{}, { text: "/ˈbæt.ən/" }], meanings: [{ partOfSpeech: "verb", definitions: [{ definition: "To grow fat.", example: "He battened on others." }, { definition: "To thrive at another's cost." }], synonyms: ["fatten"] }] },
+		{ word: "batten", meanings: [{ partOfSpeech: "noun", definitions: [{ definition: "A strip of wood." }] }, { partOfSpeech: "verb", definitions: [{ definition: "To fix with battens." }] }] },
+	]);
+	assert.equal(e?.phonetic, "/ˈbæt.ən/");
+	assert.deepEqual(e?.senses.map((s) => [s.pos, s.defs.length]), [["verb", 3], ["noun", 1]]);
+	assert.equal(e?.senses[0].defs[0].example, "He battened on others.");
+	assert.deepEqual(e?.synonyms, ["fatten"]);
+	assert.equal(parseDictEntry({ title: "No Definitions Found" }), null);
 });

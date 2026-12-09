@@ -5,6 +5,7 @@ import { addressProblem } from "./safety";
 import { PROVIDERS, type AiCheck, type AiSettings, type PluginData } from "./settings";
 import { cut, forAi, hashId } from "./text";
 import { usesWord } from "./words";
+import type { AiExplain } from "./explainWord";
 
 /** How much of the note and the answer AI sees, in letters. About 4 letters a token. */
 const NOTE_MAX = 2400;
@@ -100,6 +101,30 @@ export class Ai {
 		const system = "You pick emoji for a study topic. Answer with only 12 emoji that fit the topic, best first, separated by spaces. Pick emoji that show the thing itself, not feelings. No words.";
 		const text = await this.call(this.s, this.key(), system, `Topic: ${cut(name.trim(), 120)}`, 120).catch(() => "");
 		return splitEmojis(text);
+	}
+
+	/** A deeper note on a word: its feel, how it is used, its roots, and if it fits the sentence it is in. */
+	async explainWord(word: string, meaning: string, sentence: string): Promise<AiExplain | null> {
+		if (!this.usable() || !word.trim()) return null;
+		const system =
+			"You explain an English word to a learner who already knows its basic meaning. Plain English, short. " +
+			"nuance: the feel of the word, its tone, and how it differs from close words (1-2 sentences). " +
+			"use: what it usually goes with: the words and grammar around it, like a preposition (1-2 sentences, with a short example). " +
+			"roots: where the word comes from, and how that helps to remember it (1 sentence). " +
+			"here: if a sentence is given, does the word fit it, and if not, a better way to say it (1-2 sentences); else empty. " +
+			'Answer with JSON only: {"nuance": "...", "use": "...", "roots": "...", "here": "..."}';
+		const user = `Word: ${cut(word.trim(), 80)}${meaning ? `\nMeaning they learn: ${cut(meaning, 200)}` : ""}${sentence ? `\nSentence: ${cut(sentence.trim(), 500)}` : ""}`;
+		const text = await this.call(this.s, this.key(), system, user, 500).catch(() => "");
+		const m = /\{[\s\S]*\}/.exec(text);
+		if (!m) return null;
+		try {
+			const j = JSON.parse(m[0]) as Record<string, unknown>;
+			const s = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 500) : "");
+			const out = { nuance: s(j.nuance), use: s(j.use), roots: s(j.roots), here: s(j.here) };
+			return out.nuance || out.use || out.roots ? out : null;
+		} catch {
+			return null;
+		}
 	}
 
 	/** Check my words: for each word, if the paragraph uses it right, and a right sentence. Null when AI did not answer. */
