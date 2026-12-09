@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.29 (9 Dec 2026)
+
+- **Another real meaning of a word, used right, is Right.** When AI marks a word Almost only because you used a different real meaning ("a cardinal sin", for cardinal saved as a number), and names no mistake, it now shows as Right.
+
 ## 0.13.28 (9 Dec 2026)
 
 - **A paragraph you checked before no longer opens a page of its own.** Put the cursor in it and its results go on the rows of your normal list, closed. The label says Right, Almost or Wrong. Click a row to read why. Words not in your list join it. Nothing is graded again.

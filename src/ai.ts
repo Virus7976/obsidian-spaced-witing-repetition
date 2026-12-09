@@ -364,6 +364,14 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 			right = true;
 			why = `You used it right. Only the spelling was off: ${spelt}.`;
 		}
+		// "A sense that is not the one you are learning", and no mistake named: another real meaning, used
+		// right. That is right (a cardinal sin, for cardinal saved as a number).
+		const fullWhy = str(x.why, 600);
+		const otherSense = /\b(another|different|other|second) (real |common |valid )?(meaning|sense)\b|\bnot the (one|sense|meaning) you are learning\b|\bsense that is not the one\b/i.test(fullWhy);
+		const namesMistake = /\b(wrong|incorrect|misused|doesn'?t fit|does not fit|do not fit|don'?t fit|should be|should use|instead of|not used|awkward|odd|a stretch|unclear|grammar|preposition)\b/i.test(fullWhy);
+		if (!right && result !== "wrong" && otherSense && !namesMistake) {
+			right = true;
+		}
 		// "Right, though the sentence is awkward": the why names a problem, so it is not right.
 		const flagged = right && /\b(awkward|odd|clumsy|unnatural|strange|a stretch|not quite|doesn'?t quite|does not quite|unclear)\b/i.test(why);
 		if (flagged) right = false;

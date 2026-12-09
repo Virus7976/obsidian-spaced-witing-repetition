@@ -1035,3 +1035,15 @@ test("word check: right but awkward is almost", () => {
 	const out = parseWordChecks(text, ["raiment", "pallid"], ["raiment", "pallid"]);
 	assert.deepEqual(out?.map((c) => [c.word, c.right, c.almost]), [["raiment", false, true], ["pallid", true, false]]);
 });
+
+test("word check: another real meaning used right is right", () => {
+	const text = JSON.stringify({
+		words: [
+			{ word: "cardinal", found: "cardinal", result: "almost", why: "Cardinal here means chief or most serious, a sense that is not the one you are learning. You are learning the sense of a counting number.", example: "Two and three are cardinal numbers." },
+			{ word: "raiment", found: "raiment", result: "almost", why: "Raiment is clothing, a different sense of dress. You criticize people for their raiment, not with it: wrong preposition.", example: "She wore fine raiment." },
+			{ word: "dank", found: "dank", result: "wrong", why: "You used another meaning, slang for good, which is not a real sense here.", example: "A dank cellar." },
+		],
+	});
+	const out = parseWordChecks(text, ["cardinal", "raiment", "dank"], ["cardinal", "raiment", "dank"]);
+	assert.deepEqual(out?.map((c) => [c.word, c.right, c.almost]), [["cardinal", true, false], ["raiment", false, true], ["dank", false, false]]);
+});
