@@ -1055,7 +1055,7 @@ test("word notes: written, then read back as the reference", () => {
 			pos: "adjective, noun",
 			say: "/ˈkɑːdɪnəl/",
 			meanings: [
-				{ pos: "adjective", def: "Of the greatest importance; chief.", example: "Lying is a cardinal sin." },
+				{ pos: "adjective", def: "Of the greatest importance; chief.", example: "Lying is a cardinal sin.", from: 2 },
 				{ pos: "noun", def: "A senior priest of the Catholic Church.", example: "" },
 				{ pos: "noun", def: "" },
 			],
@@ -1068,10 +1068,15 @@ test("word notes: written, then read back as the reference", () => {
 	);
 	assert.ok(n);
 	assert.equal(n?.meanings.length, 2);
-	const text = wordNoteText("cardinal", "a counting number", n!, "2026-12-09", "deepseek-chat");
+	const text = wordNoteText("cardinal", "a counting number", n!, "2026-12-09", "deepseek-flash", "https://en.wiktionary.org/wiki/cardinal");
 	assert.ok(text.startsWith("---\ntags:\n  - vocab\nword: cardinal\n"));
 	assert.ok(text.includes("> [!abstract] The meaning you are learning\n> a counting number"));
-	assert.ok(text.includes('1. *adjective*: Of the greatest importance; chief.\n    - "Lying is a cardinal sin."'));
+	assert.ok(text.includes('1. *adjective*: Of the greatest importance; chief. [^dict]\n    - "Lying is a cardinal sin."'));
+	assert.ok(text.includes("2. *noun*: A senior priest of the Catholic Church. [^ai]"));
+	assert.ok(text.includes('[^dict]: From the dictionary: [Wiktionary, "cardinal"](https://en.wiktionary.org/wiki/cardinal)'));
+	assert.ok(text.includes("[^ai]: Written by AI (deepseek-flash)"));
+	// No dictionary page: nothing is marked as from the dictionary.
+	assert.ok(!wordNoteText("cardinal", "", n!, "2026-12-09", "m").includes("[^dict]"));
 	assert.deepEqual(wordNoteReference(text), [
 		"adjective: Of the greatest importance; chief.",
 		"noun: A senior priest of the Catholic Church.",

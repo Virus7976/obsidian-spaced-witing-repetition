@@ -12,6 +12,8 @@ export interface DictEntry {
 	origin?: string;
 	senses: DictSense[];
 	synonyms: string[];
+	/** The page it comes from (Wiktionary). */
+	source?: string;
 }
 
 /** The whole entry from dictionaryapi.dev: every part of speech, up to 4 meanings each. */
@@ -23,6 +25,8 @@ export function parseDictEntry(json: unknown): DictEntry | null {
 	for (const e of list) {
 		if (!out.phonetic) out.phonetic = str(e.phonetic) || (Array.isArray(e.phonetics) ? (e.phonetics as Record<string, unknown>[]).map((p) => str(p?.text)).find(Boolean) : "") || undefined;
 		if (!out.origin && str(e.origin)) out.origin = str(e.origin);
+		const src = Array.isArray(e.sourceUrls) ? (e.sourceUrls as unknown[]).find((u): u is string => typeof u === "string" && /^https:\/\//.test(u)) : undefined;
+		if (!out.source && src) out.source = src;
 		for (const m of Array.isArray(e.meanings) ? (e.meanings as Record<string, unknown>[]) : []) {
 			const pos = str(m.partOfSpeech);
 			let sense = out.senses.find((s) => s.pos === pos);

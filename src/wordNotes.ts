@@ -5,11 +5,14 @@
 export interface WordNote {
 	pos: string;
 	say: string;
-	meanings: { pos: string; def: string; example: string }[];
+	/** from: the number of the dictionary meaning it is, or 0 when AI wrote it from what it knows. */
+	meanings: { pos: string; def: string; example: string; from: number }[];
 	use: string[];
 	mistakes: string[];
 	like: { word: string; diff: string }[];
 	roots: string;
+	/** The roots are from the dictionary, not only from AI. */
+	rootsFromDict: boolean;
 	examples: string[];
 }
 
@@ -27,7 +30,7 @@ export function parseWordNote(text: string): WordNote | null {
 		return null;
 	}
 	const meanings = (Array.isArray(j.meanings) ? (j.meanings as Record<string, unknown>[]) : [])
-		.map((x) => ({ pos: str(x?.pos, 30), def: str(x?.def, 300), example: str(x?.example, 200) }))
+		.map((x) => ({ pos: str(x?.pos, 30), def: str(x?.def, 300), example: str(x?.example, 200), from: typeof x?.from === "number" && x.from > 0 ? Math.floor(x.from) : 0 }))
 		.filter((x) => x.def)
 		.slice(0, 8);
 	if (!meanings.length) return null;
@@ -43,6 +46,7 @@ export function parseWordNote(text: string): WordNote | null {
 		mistakes: strs(j.mistakes, 5, 240),
 		like,
 		roots: str(j.roots, 400),
+		rootsFromDict: j.rootsFrom === "dictionary",
 		examples: strs(j.examples, 5, 220),
 	};
 }
@@ -60,8 +64,18 @@ export function wordFileName(word: string): string {
 
 const yamlText = (s: string) => (/^[\w .,'()-]*$/.test(s) && s.trim() === s && s ? s : JSON.stringify(s));
 
-/** The note, in plain Markdown with Obsidian properties and a callout for your own meaning. */
-export function wordNoteText(word: string, mine: string, n: WordNote, date: string, model: string): string {
+/** Where a word's page is on Wiktionary. */
+export function wiktionaryUrl(word: string): string {
+	return `https://en.wiktionary.org/wiki/${encodeURIComponent(word.trim().replace(/\s+/g, "_"))}`;
+}
+
+/**
+ * The note, in plain Markdown with Obsidian properties and a callout for your own meaning. Each meaning
+ * says where it is from: the dictionary ([^dict], with a link), or AI ([^ai]). `dict` is the dictionary
+ * page, when the dictionary had the word.
+ */
+export function wordNoteText(word: string, mine: string, n: WordNote, date: string, model: string, dict?: string): string {
+	const mark = (fromDict: boolean) => (fromDict && dict ? " [^dict]" : " [^ai]");
 	const out: string[] = ["---", "tags:", "  - vocab", `word: ${yamlText(word)}`];
 	if (n.pos) out.push(`pos: ${yamlText(n.pos)}`);
 	if (n.say) out.push(`say: ${yamlText(n.say)}`);
@@ -69,7 +83,7 @@ export function wordNoteText(word: string, mine: string, n: WordNote, date: stri
 	if (mine) out.push("> [!abstract] The meaning you are learning", `> ${mine.replace(/\n+/g, " ")}`, "");
 	out.push("## Meanings", "");
 	n.meanings.forEach((m, i) => {
-		out.push(`${i + 1}. ${m.pos ? `*${m.pos}*: ` : ""}${m.def}`);
+		out.push(`${i + 1}. ${m.pos ? `*${m.pos}*: ` : ""}${m.def}${mark(m.from > 0)}`);
 		if (m.example) out.push(`    - "${m.example}"`);
 	});
 	const list = (head: string, items: string[]) => {
@@ -82,8 +96,13 @@ export function wordNoteText(word: string, mine: string, n: WordNote, date: stri
 		"Close words",
 		n.like.map((l) => `**${l.word}**${l.diff ? `: ${l.diff}` : ""}`),
 	);
-	if (n.roots) out.push("", "## Roots", "", n.roots);
+	if (n.roots) out.push("", "## Roots", "", n.roots + mark(n.rootsFromDict));
 	list("Examples", n.examples);
+	out.push("", "## Sources", "");
+	if (dict) out.push(`[^dict]: From the dictionary: [Wiktionary, "${word}"](${dict}), read through dictionaryapi.dev on ${date}. AI may have put it in plainer words.`);
+	out.push(
+		`[^ai]: Written by AI (${model}) on ${date}, from what it knows, not from a source it can point to. How to use it, Common mistakes, Close words and Examples are all from AI. Check anything that matters.`,
+	);
 	return out.join("\n") + "\n";
 }
 
@@ -99,10 +118,10 @@ export function wordNoteReference(text: string): string[] {
 		}
 		if (part === "meanings") {
 			const m = /^\d+\.\s+(.+)$/.exec(line);
-			if (m) out.push(m[1].replace(/\*/g, ""));
+			if (m) out.push(m[1].replace(/\*/g, "").replace(/\s*\[\^\w+\]/g, ""));
 		} else if (part === "how to use it") {
 			const m = /^-\s+(.+)$/.exec(line);
-			if (m && out.filter((x) => x.startsWith("use: ")).length < 2) out.push("use: " + m[1].replace(/\*/g, ""));
+			if (m && out.filter((x) => x.startsWith("use: ")).length < 2) out.push("use: " + m[1].replace(/\*/g, "").replace(/\s*\[\^\w+\]/g, ""));
 		}
 	}
 	return out.slice(0, 10);
@@ -119,4 +138,6 @@ export const WORD_NOTE_SYSTEM =
 	"roots: where it comes from, in one or two sentences, and how that helps to remember it. " +
 	"examples: 3 more natural sentences, each using the word well. " +
 	"The meaning they are learning may be given: include it, but list the other real meanings too. " +
-	'Answer with JSON only: {"pos":"","say":"","meanings":[{"pos":"","def":"","example":""}],"use":[""],"mistakes":[""],"like":[{"word":"","diff":""}],"roots":"","examples":[""]}';
+	"Dictionary meanings may be given, numbered, from Wiktionary. Use them: they are the source. For each meaning you write, from is the number of the dictionary meaning it is (you may say it in plainer words), or 0 when it is not in the dictionary list and comes from what you know. Never give a number for a meaning that is not that dictionary meaning. " +
+	'rootsFrom: "dictionary" when the roots come from the dictionary origin given, else "ai". ' +
+	'Answer with JSON only: {"pos":"","say":"","meanings":[{"pos":"","def":"","example":"","from":0}],"use":[""],"mistakes":[""],"like":[{"word":"","diff":""}],"roots":"","rootsFrom":"ai","examples":[""]}';

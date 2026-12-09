@@ -1,6 +1,6 @@
 // One window to set up AI. It looks for models on this device first, then offers a service with a
 // key. A choice is saved only after a test call answers, so a broken setup is never kept.
-import { FuzzySuggestModal, Modal, Platform, setIcon, type App, type FuzzyMatch } from "obsidian";
+import { FuzzySuggestModal, Modal, Platform, Setting, type App, type FuzzyMatch } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import type { AiTarget } from "./ai";
 import { findLocalModels, findNetworkModels, sizeLabel, type FoundModel } from "./local";
@@ -35,30 +35,26 @@ export class AiSetupModal extends Modal {
 
 	onOpen() {
 		this.modalEl.addClass("sw-ai-modal");
-		this.setTitle(this.which === "deep" ? "Set up the heavy AI" : "Set up AI");
+		this.setTitle(this.which === "deep" ? "Heavy AI" : "Set up AI");
 		const { contentEl } = this;
-		contentEl.createEl("p", {
-			cls: "sw-ai-intro",
-			text:
-				this.which === "deep"
-					? "A stronger model for the big jobs: it writes a full note for each of your words. Your main AI still does the quick checks. DeepSeek works well and costs little."
-					: "AI reads your answer and a short part of the note. It suggests a grade and says what you missed. It never writes for you.",
+		contentEl.createDiv({
+			cls: "setting-item-description sw-ai-intro",
+			text: this.which === "deep" ? "Writes your word notes. Your main AI still does the quick checks." : "Suggests a grade and says what you missed. It never writes for you.",
 		});
-
+		// The heavy AI is most often a service (DeepSeek): that comes first there.
+		const service = () => {
+			new Setting(contentEl).setName("A service with a key").setDesc("The key stays in the key store on this device.").setHeading();
+			this.drawService(contentEl);
+		};
+		if (this.which === "deep") service();
 		if (!Platform.isMobileApp) {
-			contentEl.createDiv({ cls: "sw-ai-head", text: "On this computer" });
-			contentEl.createDiv({ cls: "sw-ai-sub", text: "Private. Nothing leaves this device." });
+			const head = new Setting(contentEl).setName("On this computer").setDesc("Private. Nothing leaves this device.").setHeading();
+			head.addExtraButton((b) => b.setIcon("refresh-cw").setTooltip("Look again").onClick(() => void this.look()));
 			this.localEl = contentEl.createDiv({ cls: "sw-ai-list" });
 		}
-
-		contentEl.createDiv({ cls: "sw-ai-head", text: "On your network" });
-		contentEl.createDiv({ cls: "sw-ai-sub", text: "A computer in your home that runs Ollama or LM Studio. Nothing leaves your home." });
-		this.drawNetwork(contentEl.createDiv({ cls: "sw-ai-service" }));
-
-		contentEl.createDiv({ cls: "sw-ai-head", text: "A service with a key" });
-		contentEl.createDiv({ cls: "sw-ai-sub", text: "Anthropic, OpenAI, OpenRouter, Gemini and more. The key stays in the key store on this device." });
-		this.drawService(contentEl.createDiv({ cls: "sw-ai-service" }));
-
+		new Setting(contentEl).setName("On your network").setDesc("A computer in your home with Ollama or LM Studio.").setHeading();
+		this.drawNetwork(contentEl);
+		if (this.which !== "deep") service();
 		this.resultEl = contentEl.createDiv({ cls: "sw-ai-result" });
 		if (this.localEl) void this.look();
 	}
@@ -70,7 +66,7 @@ export class AiSetupModal extends Modal {
 	private async look() {
 		const el = this.localEl;
 		el.empty();
-		el.createDiv({ cls: "sw-ai-looking", text: "Looking for models…" });
+		el.createDiv({ cls: "setting-item-description sw-ai-looking", text: "Looking for models…" });
 		this.found = await findLocalModels();
 		this.drawLocal();
 	}
@@ -85,51 +81,43 @@ export class AiSetupModal extends Modal {
 			const size = sizeLabel(m.bytes);
 			this.row(el, m.model, m.app + (size ? " · " + size : ""), current, () => void this.choose({ provider: "local", app: m.app, baseUrl: m.baseUrl, model: m.model }, ""));
 		}
-		if (!this.showAll && this.found.length > SHOW) {
-			const more = el.createEl("button", { cls: "sw-link-btn", text: `Show all ${this.found.length} models`, attr: { type: "button" } });
-			more.addEventListener("click", () => {
-				this.showAll = true;
-				this.drawLocal();
-			});
-		}
-		if (!this.found.length) el.createDiv({ cls: "sw-ai-empty", text: "No model app found. Ollama and LM Studio are free: install one, get a small model, then look again." });
-		const again = el.createEl("button", { cls: "sw-link-btn", attr: { type: "button" } });
-		setIcon(again.createSpan(), "refresh-cw");
-		again.createSpan({ text: "Look again" });
-		again.addEventListener("click", () => void this.look());
+		if (!this.showAll && this.found.length > SHOW)
+			new Setting(el).setDesc(`${this.found.length - SHOW} more`).addButton((b) =>
+				b.setButtonText("Show all").onClick(() => {
+					this.showAll = true;
+					this.drawLocal();
+				}),
+			);
+		if (!this.found.length) el.createDiv({ cls: "setting-item-description sw-ai-empty", text: "No model app found. Ollama and LM Studio are free." });
 	}
 
 	private row(parent: HTMLElement, title: string, desc: string, current: boolean, onClick: () => void) {
-		const row = parent.createDiv({ cls: "sw-ai-row" });
-		row.toggleClass("is-current", current);
-		const text = row.createDiv({ cls: "sw-ai-row-text" });
-		text.createDiv({ cls: "sw-ai-row-title", text: title });
-		text.createDiv({ cls: "sw-ai-row-desc", text: desc });
-		const b = row.createEl("button", { text: current ? "In use" : "Use", attr: { type: "button" } });
-		if (current) b.disabled = true;
-		else b.addEventListener("click", onClick);
+		new Setting(parent)
+			.setName(title)
+			.setDesc(desc)
+			.addButton((b) => {
+				b.setButtonText(current ? "In use" : "Use");
+				if (current) b.setDisabled(true);
+				else b.onClick(onClick);
+			});
 	}
 
-	private drawNetwork(el: HTMLElement) {
+	private drawNetwork(parent: HTMLElement) {
 		const s = this.cfg;
-		const f = el.createEl("label", { cls: "sw-ai-field" });
-		f.createSpan({ cls: "sw-ai-label", text: "Computer" });
-		const host = f.createEl("input", { type: "text", attr: { placeholder: "192.168.1.20", inputmode: "url", spellcheck: "false", autocomplete: "off" } });
-		host.value = s.provider === "network" ? safeHost(s.baseUrl) : ((this.app.loadLocalStorage(NET_KEY) as string | null) ?? "");
-		const look = f.createEl("button", { text: "Look", attr: { type: "button" } });
-		const listEl = el.createDiv({ cls: "sw-ai-list" });
+		const listEl = createDiv({ cls: "sw-ai-list" });
+		let host = s.provider === "network" ? safeHost(s.baseUrl) : ((this.app.loadLocalStorage(NET_KEY) as string | null) ?? "");
 		const go = async () => {
 			listEl.empty();
-			listEl.createDiv({ cls: "sw-ai-looking", text: "Looking for models…" });
-			const found = await findNetworkModels(host.value);
+			listEl.createDiv({ cls: "setting-item-description sw-ai-looking", text: "Looking for models…" });
+			const found = await findNetworkModels(host);
 			listEl.empty();
 			if (found === null) {
-				listEl.createDiv({ cls: "sw-ai-empty", text: "Type the address of a computer in your home, like 192.168.1.20." });
+				listEl.createDiv({ cls: "setting-item-description sw-ai-empty", text: "Type an address like 192.168.1.20." });
 				return;
 			}
-			this.app.saveLocalStorage(NET_KEY, host.value.trim());
+			this.app.saveLocalStorage(NET_KEY, host.trim());
 			if (!found.length) {
-				listEl.createDiv({ cls: "sw-ai-empty", text: "No models found there. In Ollama, turn on Expose Ollama to the network. In LM Studio, turn on Serve on Local Network." });
+				listEl.createDiv({ cls: "setting-item-description sw-ai-empty", text: "No models there. Turn on network access in Ollama or LM Studio." });
 				return;
 			}
 			for (const m of found.slice(0, 12)) {
@@ -138,34 +126,84 @@ export class AiSetupModal extends Modal {
 				this.row(listEl, m.model, m.app + (size ? " · " + size : ""), current, () => void this.choose({ provider: "network", app: m.app, baseUrl: m.baseUrl, model: m.model }, ""));
 			}
 		};
-		look.addEventListener("click", () => void go());
-		host.addEventListener("keydown", (e) => {
-			if (e.key === "Enter") void go();
-		});
+		new Setting(parent)
+			.setName("Computer")
+			.addText((t) => {
+				t.setPlaceholder("192.168.1.20")
+					.setValue(host)
+					.onChange((v) => (host = v));
+				t.inputEl.setAttrs({ inputmode: "url", spellcheck: "false", autocomplete: "off" });
+				t.inputEl.addEventListener("keydown", (e) => {
+					if (e.key === "Enter") void go();
+				});
+			})
+			.addButton((b) => b.setButtonText("Look").onClick(() => void go()));
+		parent.appendChild(listEl);
 	}
 
-	private drawService(el: HTMLElement) {
+	private drawService(parent: HTMLElement) {
 		const s = this.cfg;
 		let provider: AiProvider = SERVICES.includes(s.provider) ? s.provider : this.which === "deep" ? "deepseek" : "anthropic";
-
-		const field = (label: string) => {
-			const f = el.createEl("label", { cls: "sw-ai-field" });
-			f.createSpan({ cls: "sw-ai-label", text: label });
-			return f;
-		};
-		const pick = field("Service").createEl("select", { cls: "dropdown" });
-		for (const p of SERVICES) pick.createEl("option", { value: p, text: PROVIDERS[p].name });
-		pick.value = provider;
-
-		const urlField = field("Address");
-		const url = urlField.createEl("input", { type: "text", attr: { placeholder: "https://…/v1", inputmode: "url", spellcheck: "false", autocomplete: "off" } });
-		const key = field("Key").createEl("input", { type: "password", attr: { autocomplete: "off", spellcheck: "false" } });
-		const modelField = field("Model");
-		const model = modelField.createEl("input", { type: "text", attr: { spellcheck: "false", autocomplete: "off" } });
-		const choose = modelField.createEl("button", { text: "Pick", attr: { type: "button", "aria-label": "Pick from this service's models" } });
-		const getKey = el.createEl("a", { cls: "sw-ai-keylink", text: "Get a key" });
 		const hasKey = !!this.savedKey();
-		const keyNow = () => key.value.trim() || (provider === s.provider && hasKey ? this.savedKey() : "");
+		let keyText = "";
+		const keyNow = () => keyText.trim() || (provider === s.provider && hasKey ? this.savedKey() : "");
+
+		let url!: HTMLInputElement;
+		let key!: HTMLInputElement;
+		let model!: HTMLInputElement;
+		let keyLink!: HTMLAnchorElement;
+		new Setting(parent).setName("Service").addDropdown((d) => {
+			for (const p of SERVICES) d.addOption(p, PROVIDERS[p].name);
+			d.setValue(provider).onChange((v) => {
+				provider = v as AiProvider;
+				fill();
+			});
+		});
+		const urlRow = new Setting(parent).setName("Address").addText((t) => {
+			url = t.inputEl;
+			t.setPlaceholder("https://…/v1");
+			url.setAttrs({ inputmode: "url", spellcheck: "false", autocomplete: "off" });
+		});
+		const keyRow = new Setting(parent).setName("Key").addText((t) => {
+			key = t.inputEl;
+			key.type = "password";
+			key.setAttrs({ spellcheck: "false", autocomplete: "off" });
+			t.onChange((v) => (keyText = v));
+		});
+		keyLink = keyRow.descEl.createEl("a", { text: "Get a key" });
+		new Setting(parent)
+			.setName("Model")
+			.addText((t) => {
+				model = t.inputEl;
+				model.setAttrs({ spellcheck: "false", autocomplete: "off" });
+			})
+			.addButton((b) =>
+				b.setButtonText("Pick").onClick(() => {
+					const k = keyNow();
+					if (!k) return this.fail("Paste the key first.");
+					const t: AiTarget = { provider, app: PROVIDERS[provider].name, baseUrl: url.value.trim().replace(/\/+$/, ""), model: "" };
+					b.setDisabled(true);
+					void this.plugin.ai.listModels(t, k).then((list) => {
+						b.setDisabled(false);
+						if (!list) return this.fail(this.plugin.ai.lastError || "Could not get the models.");
+						if (!list.length) return this.fail("This service lists no models. Type the model name.");
+						new ModelPicker(this.app, list, (id) => (model.value = id)).open();
+					});
+				}),
+			);
+		new Setting(parent).addButton((b) =>
+			b
+				.setButtonText("Use this service")
+				.setCta()
+				.onClick(() => {
+					const k = keyNow();
+					if (!k) return this.fail("Paste the key first.");
+					const hint = PROVIDERS[provider].keyHint;
+					if (hint && keyText.trim() && !hint.test(k)) return this.fail(`That does not look like a key from ${PROVIDERS[provider].name}. Check the service.`);
+					if (!model.value.trim()) return this.fail("Type a model name.");
+					void this.choose({ provider, app: PROVIDERS[provider].name, baseUrl: url.value.trim().replace(/\/+$/, ""), model: model.value.trim() }, k);
+				}),
+		);
 
 		const fill = () => {
 			const p = PROVIDERS[provider];
@@ -173,39 +211,14 @@ export class AiSetupModal extends Modal {
 			url.value = same && s.baseUrl ? s.baseUrl : p.url;
 			model.value = same && s.model ? s.model : p.model;
 			model.placeholder = p.model || "model name";
-			urlField.toggleClass("sw-hidden", provider !== "custom");
-			getKey.toggleClass("sw-hidden", !p.keyPage);
-			if (p.keyPage) getKey.href = p.keyPage;
+			urlRow.settingEl.toggleClass("sw-hidden", provider !== "custom");
+			keyLink.toggleClass("sw-hidden", !p.keyPage);
+			if (p.keyPage) keyLink.href = p.keyPage;
 			key.value = "";
+			keyText = "";
 			key.placeholder = same && hasKey ? "Saved. Type to replace it." : "Paste your key";
 		};
 		fill();
-		choose.addEventListener("click", () => {
-			const k = keyNow();
-			if (!k) return this.fail("Paste the key first.");
-			const t: AiTarget = { provider, app: PROVIDERS[provider].name, baseUrl: url.value.trim().replace(/\/+$/, ""), model: "" };
-			choose.disabled = true;
-			void this.plugin.ai.listModels(t, k).then((list) => {
-				choose.disabled = false;
-				if (!list) return this.fail(this.plugin.ai.lastError || "Could not get the models.");
-				if (!list.length) return this.fail("This service lists no models. Type the model name.");
-				new ModelPicker(this.app, list, (id) => (model.value = id)).open();
-			});
-		});
-		pick.addEventListener("change", () => {
-			provider = pick.value as AiProvider;
-			fill();
-		});
-
-		const use = el.createEl("button", { cls: "mod-cta", text: "Use this service", attr: { type: "button" } });
-		use.addEventListener("click", () => {
-			const k = keyNow();
-			if (!k) return this.fail("Paste the key first.");
-			const hint = PROVIDERS[provider].keyHint;
-			if (hint && key.value.trim() && !hint.test(k)) return this.fail(`That does not look like a key from ${PROVIDERS[provider].name}. Check the service.`);
-			if (!model.value.trim()) return this.fail("Type a model name.");
-			void this.choose({ provider, app: PROVIDERS[provider].name, baseUrl: url.value.trim().replace(/\/+$/, ""), model: model.value.trim() }, k);
-		});
 	}
 
 	/** Tests a choice, and saves it only when it answers. */

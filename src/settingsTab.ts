@@ -456,6 +456,15 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									action: () => this.plugin.openAiSetup("deep"),
 								},
 								{
+									name: "How much AI thinks for a word note",
+									desc: "More thinking: better notes, slower, and costs more. Auto: the model decides, as it does by itself.",
+									control: {
+										type: "dropdown",
+										key: "deep.think",
+										options: { auto: "Auto", none: "Off", low: "A little", high: "A lot", max: "As much as it can" },
+									},
+								},
+								{
 									name: "Remove the heavy AI",
 									desc: "Turns it off and deletes its key. Word notes then use the main AI.",
 									action: () => this.plugin.forgetDeep(),

@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.35 (9 Dec 2026)
+
+- **Word notes say where each part comes from.** The plugin gets the word's real dictionary entry (Wiktionary) first and gives it to AI. Each meaning is marked: from the dictionary, with a link, or from AI. A Sources part at the bottom says what is from where.
+- **How much AI thinks for a word note**: Auto (the model decides), Off, A little, A lot, or As much as it can. Settings → AI check → Word notes.
+- **The AI setup window is clean now**, with Obsidian's own setting rows. For the heavy AI, the service with a key comes first.
+
 ## 0.13.34 (9 Dec 2026)
 
 - **DeepSeek works.** Its new models think first unless told not to, so the test call ran out of room and gave no answer. Quick jobs now ask DeepSeek not to think; word notes ask for a little thinking. The DeepSeek model to start with is now deepseek-flash.

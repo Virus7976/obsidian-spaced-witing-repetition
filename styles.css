@@ -104,42 +104,15 @@ button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-acce
 
 /* AI setup window */
 .sw-ai-modal { width: min(560px, 100vw); }
-.sw-ai-intro { margin: 0 0 var(--size-4-3); color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; }
-.sw-ai-head { font-weight: var(--font-semibold); margin-top: var(--size-4-3); }
-.sw-ai-sub { color: var(--text-faint); font-size: var(--font-ui-smaller); margin-bottom: var(--size-4-2); }
-.sw-ai-modal .sw-ai-list { gap: 6px; }
-.sw-ai-looking, .sw-ai-empty { color: var(--text-muted); font-size: var(--font-ui-small); padding: var(--size-4-2) 0; }
-.sw-ai-row {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-3);
-	padding: var(--size-4-2) var(--size-4-3);
-	border: var(--border-width) solid var(--background-modifier-border);
-	border-radius: var(--radius-m);
-}
-.sw-ai-row.is-current { border-color: var(--interactive-accent); }
-.sw-ai-row-text { flex: 1; min-width: 0; }
-.sw-ai-row-title { overflow-wrap: anywhere; }
-.sw-ai-row-desc { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.sw-ai-row button { flex: none; }
-.sw-ai-modal .sw-ai-list > .sw-link-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
-.sw-ai-modal .sw-ai-list > .sw-link-btn svg { width: 14px; height: 14px; }
-.sw-ai-service { display: flex; flex-direction: column; gap: var(--size-4-2); }
-.sw-ai-field { display: flex; align-items: center; gap: var(--size-4-3); }
-.sw-ai-label { width: 72px; flex: none; color: var(--text-muted); font-size: var(--font-ui-small); }
-.sw-ai-field input, .sw-ai-field select { flex: 1; min-width: 0; }
-.sw-ai-field > button { flex: none; }
-.sw-ai-service > button { align-self: flex-end; }
-a.sw-ai-keylink { align-self: flex-start; font-size: var(--font-ui-small); }
+.sw-ai-intro { margin-bottom: var(--size-4-2); }
+.sw-ai-modal .setting-item-heading { padding-top: var(--size-4-6); padding-inline: 0; }
+.sw-ai-looking, .sw-ai-empty { padding: var(--size-4-2) 0; }
+.sw-ai-modal .setting-item-control input[type="text"], .sw-ai-modal .setting-item-control input[type="password"] { min-width: 220px; }
 .sw-ai-result { margin-top: var(--size-4-3); font-size: var(--font-ui-small); display: flex; align-items: center; gap: var(--size-4-3); min-height: 1.5em; }
 .sw-ai-result:empty { display: none; }
 .sw-ai-result span { flex: 1; }
 .sw-ai-result.is-good { color: var(--text-success); }
 .sw-ai-result.is-bad { color: var(--text-error); }
-.is-mobile .sw-ai-row { padding: var(--size-4-3); }
-.is-mobile .sw-ai-row button, .is-mobile .sw-ai-service > button, .is-mobile .sw-ai-result button, .is-mobile .sw-ai-field > button { min-height: 44px; }
-.is-mobile .sw-ai-field { flex-direction: column; align-items: stretch; gap: 4px; }
-.is-mobile .sw-ai-field input, .is-mobile .sw-ai-field select { min-height: 44px; }
 .is-mobile .sw-ai-service > button { align-self: stretch; }
 
 .sw-pick-row { display: flex; flex-direction: column; }

@@ -5,7 +5,7 @@ import { addressProblem } from "./safety";
 import { PROVIDERS, type AiCheck, type AiSettings, type PluginData } from "./settings";
 import { cut, forAi, hashId } from "./text";
 import { usesWord } from "./words";
-import type { AiExplain } from "./explainWord";
+import type { AiExplain, DictEntry } from "./explainWord";
 import { parseWordNote, WORD_NOTE_SYSTEM, type WordNote } from "./wordNotes";
 
 /** On, a model, a safe address, and a key when the service needs one. */
@@ -20,8 +20,12 @@ const NOTE_MAX = 2400;
 const ANSWER_MAX = 1400;
 const MAX_TOKENS = 360;
 const MAX_MEMO = 300;
-/** Room to think, for a word check. */
-const THINK_TOKENS = 2048;
+/** How much a model may think. Auto: as the model does by itself. */
+export type Think = "auto" | "none" | "low" | "high" | "max";
+/** Extra room for the thinking, on top of the answer. */
+const THINK_ROOM: Record<Think, number> = { none: 0, low: 2048, auto: 8192, high: 8192, max: 24576 };
+/** Anthropic: the thinking budget, a little under the room. */
+const THINK_BUDGET: Record<Think, number> = { none: 0, low: 1536, auto: 4096, high: 7168, max: 22528 };
 
 /** What one call needs: where it goes and which model. */
 export type AiTarget = Pick<AiSettings, "provider" | "app" | "baseUrl" | "model">;
@@ -86,11 +90,16 @@ export class Ai {
 	}
 
 	/** A full reference for a word, from the heavy AI. Null when it did not answer. */
-	async wordNote(word: string, meaning: string): Promise<{ note: WordNote; model: string } | null> {
+	async wordNote(word: string, meaning: string, dict: DictEntry | null, think: Think): Promise<{ note: WordNote; model: string } | null> {
 		const h = this.heavy();
 		if (!h || !word.trim()) return null;
-		const user = `Word: ${cut(word.trim(), 80)}${meaning ? `\nMeaning they are learning: ${cut(meaning, 300)}` : ""}`;
-		const text = await this.call(h.t, h.key, WORD_NOTE_SYSTEM, user, 1800, true).catch(() => "");
+		let n = 0;
+		const senses = dict ? dict.senses.flatMap((s) => s.defs.map((d) => `${++n}. ${s.pos}: ${cut(d.def, 200)}`)) : [];
+		const user =
+			`Word: ${cut(word.trim(), 80)}${meaning ? `\nMeaning they are learning: ${cut(meaning, 300)}` : ""}` +
+			(senses.length ? `\nDictionary meanings (Wiktionary):\n${senses.join("\n")}` : "\nThe dictionary does not have this word: every meaning is from what you know (from 0).") +
+			(dict?.origin ? `\nDictionary origin: ${cut(dict.origin, 400)}` : "");
+		const text = await this.call(h.t, h.key, WORD_NOTE_SYSTEM, user, 1800, think).catch(() => "");
 		const note = parseWordNote(text);
 		if (!note && text) this.lastError = "AI's answer could not be read.";
 		return note ? { note, model: h.t.model } : null;
@@ -169,7 +178,7 @@ export class Ai {
 			.join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
 		// Judging a word in a sentence is worth a moment of thinking.
-		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length, true);
+		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length, "low");
 		const out = parseWordChecks(
 			text,
 			words.map((w) => w.word),
@@ -204,10 +213,10 @@ export class Ai {
 	 * every token, so no answer comes back. This job is small: ask with no thinking. A model that must think
 	 * (Gemini 3.8 Flash) says no to that, or answers empty: then ask once more with a little thinking and more room.
 	 */
-	private async call(s: AiTarget, key: string, system: string, user: string, maxTokens: number, think = false): Promise<string> {
-		if (think && (s.provider === "openrouter" || s.provider === "deepseek" || PROVIDERS[s.provider]?.style === "anthropic")) {
+	private async call(s: AiTarget, key: string, system: string, user: string, maxTokens: number, think: Think | false = false): Promise<string> {
+		if (think && think !== "none" && (s.provider === "openrouter" || s.provider === "deepseek" || PROVIDERS[s.provider]?.style === "anthropic")) {
 			// Think first: fewer wrong calls. A model that cannot think answers the usual way.
-			const answer = await this.callOnce(s, key, system, user, maxTokens + THINK_TOKENS, "low");
+			const answer = await this.callOnce(s, key, system, user, maxTokens + THINK_ROOM[think], think);
 			if (answer || this.lastError === "The key was not accepted.") return answer;
 			if (s.provider !== "openrouter") return this.callOnce(s, key, system, user, maxTokens, "");
 		}
@@ -217,7 +226,8 @@ export class Ai {
 		return this.callOnce(s, key, system, user, maxTokens + 2048, "low");
 	}
 
-	private async callOnce(s: AiTarget, key: string, system: string, user: string, maxTokens: number, effort: "" | "none" | "low"): Promise<string> {
+	private async callOnce(s: AiTarget, key: string, system: string, user: string, maxTokens: number, effort: "" | Think): Promise<string> {
+		const thinks = effort !== "" && effort !== "none";
 		this.lastError = "";
 		// Checked at each call: a key never goes to an address that could be read on the way.
 		const problem = addressProblem(s.baseUrl, key !== "");
@@ -235,8 +245,8 @@ export class Ai {
 				headers: this.headers(s, key),
 				body: JSON.stringify(
 					anthropic
-						? effort === "low"
-							? { model: s.model, max_tokens: maxTokens, thinking: { type: "enabled", budget_tokens: THINK_TOKENS - 512 }, system, messages: [{ role: "user", content: user }] }
+						? thinks
+							? { model: s.model, max_tokens: maxTokens, thinking: { type: "enabled", budget_tokens: THINK_BUDGET[effort] }, system, messages: [{ role: "user", content: user }] }
 							: { model: s.model, max_tokens: maxTokens, temperature: 0.2, system, messages: [{ role: "user", content: user }] }
 						: {
 								model: s.model,
@@ -244,10 +254,10 @@ export class Ai {
 								max_tokens: maxTokens,
 								// Thinking models in Ollama would spend every token thinking. This job is small.
 								...(own ? { reasoning_effort: "none" } : {}),
-								// DeepSeek thinks first unless told not to: none for quick jobs, low for a word note.
-								...(s.provider === "deepseek" ? { reasoning_effort: effort === "low" ? "low" : "none" } : {}),
-								// OpenRouter: how much to think, and keep the thinking out of the answer.
-								...(effort ? { reasoning: { effort, exclude: true } } : {}),
+								// DeepSeek thinks first unless told not to: none for quick jobs. Auto: as it does by itself.
+								...(s.provider === "deepseek" && effort !== "auto" ? { reasoning_effort: thinks ? effort : "none" } : {}),
+								// OpenRouter: how much to think (auto: as the model does), and keep the thinking out of the answer.
+								...(s.provider === "openrouter" && effort ? { reasoning: { ...(effort === "auto" ? {} : { effort: effort === "max" ? "high" : effort }), exclude: true } } : {}),
 								messages: [
 									{ role: "system", content: system },
 									{ role: "user", content: user },

@@ -16,6 +16,8 @@ export interface DeepSettings {
 	model: string;
 	/** The name of its key in Obsidian's key store. */
 	keyName: string;
+	/** How much it thinks for a word note. Auto: as the model does by itself. */
+	think: "auto" | "none" | "low" | "high" | "max";
 }
 
 export interface AiSettings {
@@ -181,6 +183,7 @@ export const DEFAULT_SETTINGS: Settings = {
 		baseUrl: "https://api.deepseek.com/v1",
 		model: "deepseek-flash",
 		keyName: "spaced-writing-ai-deep",
+		think: "auto",
 	},
 	wordNotes: false,
 	wordFolder: "Words",
@@ -283,6 +286,7 @@ export function mergeData(raw: unknown): PluginData {
 	if (ai.checkScope !== "paragraph") ai.checkScope = "section";
 	const deep = { ...DEFAULT_SETTINGS.deep, ...(s.deep ?? {}) };
 	if (!(deep.provider in PROVIDERS)) deep.provider = "deepseek";
+	if (!["auto", "none", "low", "high", "max"].includes(deep.think)) deep.think = "auto";
 	return {
 		settings: {
 			...DEFAULT_SETTINGS,

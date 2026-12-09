@@ -17,7 +17,7 @@ import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
 import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
-import { wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
+import { wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
 import { checkKey, colorWords, markQuotes, paragraphAt, paragraphDone, sectionAt } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
@@ -854,9 +854,11 @@ export default class SpacedWritingPlugin extends Plugin {
 	async makeWordNote(o: ObsiItem, force = false): Promise<"made" | "kept" | "failed"> {
 		const path = this.wordNotePath(o.word);
 		if (!(force ? await this.mayWriteWordNote(path) : await this.wordNoteWanted(o.word))) return "kept";
-		const got = await this.ai.wordNote(o.word, o.shown ?? o.meaning ?? "");
+		// The dictionary first: it is the source the meanings point to.
+		const dict = await fetchDictEntry(o.word);
+		const got = await this.ai.wordNote(o.word, o.shown ?? o.meaning ?? "", dict, this.settings.deep.think);
 		if (!got) return "failed";
-		const text = wordNoteText(o.word, o.shown ?? o.meaning ?? "", got.note, moment().format("YYYY-MM-DD"), got.model);
+		const text = wordNoteText(o.word, o.shown ?? o.meaning ?? "", got.note, moment().format("YYYY-MM-DD"), got.model, dict ? (dict.source ?? wiktionaryUrl(o.word)) : undefined);
 		// Asked again just before writing: you may have changed it while AI was busy.
 		const may = await this.mayWriteWordNote(path);
 		if (!may) return "kept";
