@@ -1351,8 +1351,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		next.recent = remember(card?.recent ?? [], kind);
 		this.data.cards[t.id] = next;
 		if (t.file) this.data.wroteAt[t.id] = now;
-		// A card note: its "last" property is the day you last answered it.
-		const note = t.obsi?.file ? this.app.vault.getAbstractFileByPath(t.obsi.file) : null;
+		// A card note, or a topic note that has a "last" property: "last" is the day you last answered it.
+		const note = t.obsi?.file ? this.app.vault.getAbstractFileByPath(t.obsi.file) : t.file && t.file.extension === "md" && this.app.metadataCache.getFileCache(t.file)?.frontmatter && "last" in (this.app.metadataCache.getFileCache(t.file)?.frontmatter ?? {}) ? t.file : null;
 		if (note instanceof TFile)
 			void this.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
 				fm.last = moment(now).format("YYYY-MM-DD");

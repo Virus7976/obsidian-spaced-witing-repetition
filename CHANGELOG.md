@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.17 (9 Dec 2026)
+
+- A topic note with a `last` property gets today's date in it each time you answer one of its parts. So you can sort and find notes by when you last wrote about them.
+
 ## 0.13.16 (9 Dec 2026)
 
 - **Emoji for a topic.** New topic note now shows emoji that fit the name. Click one, and the note gets it as its `emoji` property. The list shows it in place of the initials.
