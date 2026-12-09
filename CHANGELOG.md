@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.23 (9 Dec 2026)
+
+- The filter and sort menu opens under its button, also when you open it with `Enter`. Before, it opened at the other side of the screen.
+- In the menu (and the right-click menu on a row), `j` and `k` move down and up, like the arrow keys. `Enter` picks.
+
 ## 0.13.22 (9 Dec 2026)
 
 - **What you used goes to the top of the list.** A row you answer, check with Alt+K, or use as a word moves to the top, newest first. The rest stay in due order. (With the sort set to Due.)

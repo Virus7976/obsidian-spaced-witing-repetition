@@ -384,6 +384,7 @@ export class SessionView extends ItemView {
 						.onClick(() => void this.plugin.deleteItem(o)),
 				);
 				m.showAtMouseEvent(e);
+				menuVimKeys(m, activeDocument);
 			});
 		}
 		if (!it.open && !(it.peek && it.usage)) return;
@@ -508,7 +509,11 @@ export class SessionView extends ItemView {
 			item("order", s.listSort === "name" || s.listSort === "kind" ? "A to Z" : "Normal order", !s.listDesc, () => (s.listDesc = false));
 			item("order", s.listSort === "name" || s.listSort === "kind" ? "Z to A" : "Reversed", s.listDesc, () => (s.listDesc = true));
 			item("more", "Hide answered", s.hideDone, () => (s.hideDone = !s.hideDone));
-			m.showAtMouseEvent(e);
+			// Under the button, also when Enter opened it (then there is no mouse place).
+			const r = b.getBoundingClientRect();
+			m.showAtPosition({ x: r.left, y: r.bottom + 4, overlap: true, left: false }, b.doc);
+			menuVimKeys(m, b.doc);
+			void e;
 		});
 	}
 
@@ -1086,4 +1091,18 @@ function obsiLabel(o: ObsiItem | null): string {
 	if (!o) return "";
 	const what = obsiKind(o);
 	return o.source ? `${what} · ${o.source}` : what;
+}
+
+/** In a menu, j and k move down and up, like the arrow keys. The keys work only while the menu is open. */
+function menuVimKeys(m: Menu, doc: Document) {
+	const keys: Record<string, string> = { j: "ArrowDown", k: "ArrowUp" };
+	const onKey = (e: KeyboardEvent) => {
+		const to = keys[e.key];
+		if (!to || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		doc.dispatchEvent(new KeyboardEvent("keydown", { key: to, code: to, bubbles: true, cancelable: true }));
+	};
+	doc.addEventListener("keydown", onKey, true);
+	m.onHide(() => doc.removeEventListener("keydown", onKey, true));
 }
