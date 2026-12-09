@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.22 (9 Dec 2026)
+
+- **What you used goes to the top of the list.** A row you answer, check with Alt+K, or use as a word moves to the top, newest first. The rest stay in due order. (With the sort set to Due.)
+
 ## 0.13.21 (9 Dec 2026)
 
 - **Alt+K checks everything under the heading**, not only the paragraph the cursor is in. Yellow and red marks can go on any paragraph under it. The check stays open while you are under that heading, and closes under another one.
