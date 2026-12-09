@@ -1024,3 +1024,14 @@ test("explain: the whole dictionary entry", () => {
 	assert.deepEqual(e?.synonyms, ["fatten"]);
 	assert.equal(parseDictEntry({ title: "No Definitions Found" }), null);
 });
+
+test("word check: right but awkward is almost", () => {
+	const text = JSON.stringify({
+		words: [
+			{ word: "raiment", found: "raiment", result: "right", why: "Raiment means clothing. The sentence uses it correctly, though the sentence is awkward.", example: "She wore fine raiment." },
+			{ word: "pallid", found: "pallid", result: "right", why: "Pallid means pale. It fits a pale figure.", example: "His pallid face." },
+		],
+	});
+	const out = parseWordChecks(text, ["raiment", "pallid"], ["raiment", "pallid"]);
+	assert.deepEqual(out?.map((c) => [c.word, c.right, c.almost]), [["raiment", false, true], ["pallid", true, false]]);
+});

@@ -364,7 +364,10 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 			right = true;
 			why = `You used it right. Only the spelling was off: ${spelt}.`;
 		}
-		const almost = !right && result === "almost";
+		// "Right, though the sentence is awkward": the why names a problem, so it is not right.
+		const flagged = right && /\b(awkward|odd|clumsy|unnatural|strange|a stretch|not quite|doesn'?t quite|does not quite|unclear)\b/i.test(why);
+		if (flagged) right = false;
+		const almost = flagged || (!right && result === "almost");
 		out.push({
 			word: mine,
 			found,
@@ -432,6 +435,10 @@ const WORDS_SYSTEM =
 	"When they used another real meaning of the word the right way, the result is right: say in why that it is another meaning, and give the one they are learning. " +
 	"Check facts before you call a use wrong. " +
 	"A figure of speech (a metaphor: the atrium of your mind) is right when it keeps the real meaning of the word; it is almost or wrong only when that meaning does not fit. Never mark a use down only for being figurative. " +
+	"Judge the whole phrase the word sits in, not the word alone. Read their sentence with the meaning put in place of the word (criticize them with raiment = criticize them with clothing). " +
+	"If that says something they surely did not mean, the word plays the wrong part in the sentence (the wrong preposition, the wrong thing doing or getting the action): that is almost, or wrong when the meaning is lost. " +
+	"For example: criticize them with raiment is almost: raiment is clothing, so you criticize people for their raiment, not with it. " +
+	"Never call a use right but awkward or odd: awkward is almost, and why names what is off. " +
 	"Judge the form they wrote, in their sentence. Another form of the word that fits the sentence is right: never ask for the listed form when the sentence needs the form they used. " +
 	"found: the word as they wrote it, or empty when it is not used. A word with (written as ...) is in the paragraph in that form: judge that use, never call it missing. " +
 	'result: "right" when the meaning and the grammar both fit. "almost" when the meaning is close but the use is off: wrong grammar for this word ' +
