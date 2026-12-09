@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.19 (9 Dec 2026)
+
+- The emoji picker now works with keys. In the search box, Down arrow or `Enter` goes into the grid. In the grid, the arrow keys or `h`, `j`, `k`, `l` move, and `Enter` picks the emoji. `k` on the top row goes back to the search box. `j` on the bottom row goes to the button.
+
 ## 0.13.18 (9 Dec 2026)
 
 - Templates can open the emoji picker: `app.plugins.plugins["spaced-writing"].openEmojiPicker(tp.config.target_file)` in a Templater script. A note still named "Untitled" starts with an empty search.

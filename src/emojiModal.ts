@@ -57,6 +57,45 @@ export function drawEmojiPicker(el: HTMLElement, plugin: SpacedWritingPlugin, st
 		}
 		status.setText(found.length ? "" : name.trim() ? "Nothing fits this name well. Here are some school emoji, or type a word to look for." : "");
 	};
+	// Keys. For Sidebar Jump the grid is one stop for j and k, and keys inside it are ours.
+	// (Older Sidebar Jump knows only "ignore": then it skips the grid and leaves its keys to us.)
+	grid.dataset.sidebarJumpBox = "";
+	grid.dataset.sidebarJumpIgnore = "";
+	const cells = () => Array.from(grid.querySelectorAll<HTMLElement>(".sw-emoji"));
+	const go = (cell: HTMLElement | undefined) => {
+		if (!cell) return;
+		cell.focus();
+		cell.scrollIntoView({ block: "nearest" });
+	};
+	// The search box above the grid: Down arrow or Enter goes into the grid, to the picked emoji or the first.
+	const box = el.querySelector<HTMLInputElement>(".sw-emoji-search");
+	box?.addEventListener("keydown", (e) => {
+		if (e.isComposing || (e.key !== "ArrowDown" && e.key !== "Enter")) return;
+		const all = cells();
+		if (!all.length) return;
+		e.preventDefault();
+		go(all.find((c) => c.hasClass("is-picked")) ?? all[0]);
+	});
+	// In the grid: arrows or h, j, k, l move. k on the top row goes up to the search box, j on the bottom row to the button.
+	grid.addEventListener("keydown", (e) => {
+		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+		const by = ({ ArrowLeft: "left", h: "left", ArrowRight: "right", l: "right", ArrowUp: "up", k: "up", ArrowDown: "down", j: "down" } as Record<string, string>)[e.key];
+		const all = cells();
+		const at = all.indexOf(e.target as HTMLElement);
+		if (!by || at < 0) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const cols = Math.max(1, all.filter((c) => c.offsetTop === all[0].offsetTop).length);
+		if (by === "left") go(all[Math.max(0, at - 1)]);
+		else if (by === "right") go(all[Math.min(all.length - 1, at + 1)]);
+		else if (by === "up") {
+			if (at >= cols) go(all[at - cols]);
+			else box?.focus();
+		} else if (at + cols < all.length) go(all[at + cols]);
+		// Last row, but a cell sits below in the next row only partly filled: go to the last cell.
+		else if (Math.floor(at / cols) < Math.floor((all.length - 1) / cols)) go(all[all.length - 1]);
+		else el.querySelector<HTMLElement>(".modal-button-container .mod-cta")?.focus();
+	});
 	const api: EmojiPicker = {
 		search(name: string) {
 			window.clearTimeout(timer);

@@ -295,6 +295,10 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 	border-color: var(--interactive-accent);
 	background: var(--background-modifier-active-hover);
 }
+.sw-emoji-grid .sw-emoji:focus-visible {
+	box-shadow: 0 0 0 2px var(--interactive-accent);
+	background: var(--background-modifier-hover);
+}
 .sw-emoji-status:empty {
 	display: none;
 }
