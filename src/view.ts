@@ -196,13 +196,13 @@ export class SessionView extends ItemView {
 	}
 
 	/** The first picture in a card's text, as a src the side bar can show, and the text without it. */
-	private textPicture(text: string): { src: string; rest: string } | null {
+	private textPicture(text: string, from?: string): { src: string; rest: string } | null {
 		const m = /!\[\[([^\]|#]+)[^\]]*\]\]|!\[[^\]]*\]\(([^)\s]+)\)/.exec(text);
 		if (!m) return null;
 		const rest = (text.slice(0, m.index) + text.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim();
 		const target = m[1] ?? decodeURI(m[2] ?? "");
 		if (/^https?:/.test(target)) return { src: target, rest };
-		const f = this.app.metadataCache.getFirstLinkpathDest(target, this.plugin.cardsPath());
+		const f = this.app.metadataCache.getFirstLinkpathDest(target, from ?? this.plugin.cardsPath());
 		return f ? { src: this.app.vault.getResourcePath(f), rest } : null;
 	}
 
@@ -304,7 +304,7 @@ export class SessionView extends ItemView {
 		else {
 			const text = it.topic.obsi ? it.topic.obsi.word : this.rowName(it.topic);
 			// A card with a picture on the front shows the picture, and the words beside it.
-			const pic = it.topic.obsi ? this.textPicture(text) : null;
+			const pic = it.topic.obsi ? this.textPicture(text, it.topic.obsi.file) : null;
 			if (pic) {
 				cue.createEl("img", { attr: { src: pic.src, alt: pic.rest || "A picture" } });
 				if (pic.rest) cue.createSpan({ text: " " + pic.rest });
@@ -681,7 +681,7 @@ export class SessionView extends ItemView {
 			const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
 			// An Obsi thing: the row shows the front, so only the back and where it is from show here.
 			const text = it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.topic.obsi ? answerText(it.topic.obsi, this.plugin.wordInfo(it.topic.obsi)) : it.noteText;
-			void this.renderNote(text, body, it.topic.file?.path ?? this.plugin.cardsPath());
+			void this.renderNote(text, body, it.topic.file?.path ?? it.topic.obsi?.file ?? this.plugin.cardsPath());
 			return;
 		}
 		const head = box.createDiv({ cls: "sw-note-head" });

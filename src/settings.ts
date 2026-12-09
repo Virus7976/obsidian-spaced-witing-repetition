@@ -219,6 +219,8 @@ export interface PluginData {
 	welcomed: boolean;
 	/** What the topics file had at the last write, so a topic keeps its change time. */
 	topicSync: OwnState;
+	/** What this device last wrote to cards-<device>.json: the cards from card notes, for the apps. */
+	cardSync: OwnState;
 	/** Word details from the dictionary, by word in lower case. */
 	dict: Record<string, WordInfo>;
 	/** The days you checked something, like "2026-12-07", for the streak. */
@@ -270,6 +272,7 @@ export function mergeData(raw: unknown): PluginData {
 		seenVersion: d.seenVersion ?? "",
 		welcomed: d.welcomed ?? false,
 		topicSync: { known: d.topicSync?.known ?? {}, gone: d.topicSync?.gone ?? {} },
+		cardSync: { known: d.cardSync?.known ?? {}, gone: d.cardSync?.gone ?? {} },
 		dict: d.dict && typeof d.dict === "object" ? d.dict : {},
 		days: Array.isArray(d.days) ? d.days.filter((x): x is string => typeof x === "string") : [],
 		known: d.known && typeof d.known === "object" ? d.known : {},

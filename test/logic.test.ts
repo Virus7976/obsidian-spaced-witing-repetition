@@ -951,3 +951,10 @@ test("a note's name made short for a row", () => {
 	assert.equal(shortName("why parents let kids game"), "WPLKG");
 	assert.equal(shortName("World War 2"), "WW2");
 });
+
+test("a card note: its properties and the help in %% are not cards", () => {
+	const note = `---\ncategories:\n  - "[[Cards]]"\ndateCreated: 2026-12-09\n---\n%%\nOne card a note.\nFront :: Back\n%%\nMitosis :: Cell division into two cells\n`;
+	const cards = parseCards(note);
+	assert.deepEqual(cards.map((c) => [c.word, c.meaning]), [["Mitosis", "Cell division into two cells"]]);
+	assert.equal(parseCards("%% one line %%\nA :: B").length, 1);
+});

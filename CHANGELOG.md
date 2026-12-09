@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.15 (9 Dec 2026)
+
+- **A card can be its own note.** A note with `categories: [[Cards]]` (or the tag #card) is a card note. Write one card in it: `Front :: Back`, `Front ::: Back` for both ways, a cloze, or a > quote. Its properties (dateCreated, last, tags, topic) help you find it later, in search or a Base. Cards.md still works too.
+- Card notes go to the Obsi apps through Spaced Writing's own file, cards-<device>.json. The apps need an update to read it.
+- Text inside `%% … %%` is never read as a card, also over many lines.
+
 ## 0.13.14 (9 Dec 2026)
 
 - **Write only about one tag.** The filter button at the top of the side bar lists the tags on your topic notes, with how many topics each has. Pick one, like #bio, and the list shows only topics from notes with that tag. Pick **Any tag** to see all again.

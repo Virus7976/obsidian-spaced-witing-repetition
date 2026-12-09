@@ -34,6 +34,8 @@ export interface ObsiItem {
 	app?: string;
 	folder?: string;
 	hid?: string;
+	/** A card from a card note (categories: [[Cards]]): that note's path. Not set for Cards.md. */
+	file?: string;
 }
 
 /** A word's place in the apps' Review (ReviewCard in the apps). Every field may be missing. */
@@ -159,6 +161,13 @@ export function parseCards(text: string): ObsiItem[] {
 		const line = lines[i].trim();
 		if (line.startsWith("```")) {
 			code = !code;
+			i++;
+			continue;
+		}
+		// A %% comment %% over many lines: nothing in it is a card.
+		if (!code && line.startsWith("%%") && (line === "%%" || !line.slice(2).includes("%%"))) {
+			i++;
+			while (i < lines.length && !lines[i].includes("%%")) i++;
 			i++;
 			continue;
 		}

@@ -233,6 +233,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const obsiChange = (path: string) => {
 			if (this.isOwnFile(path)) return;
 			if ([SYNC_FILE, TOPICS_FILE, REVIEW_FILE, PICKED_FILE, FUZZY_FILE].some((r) => r.test(path)) || (this.obsiFolder && path === this.obsiFolder + "/Cards.md")) this.loadObsiSoon();
+			else if (this.obsiAll.some((o) => o.file === path) || this.isCardNote(path)) this.loadObsiSoon();
 		};
 		this.registerEvent(
 			this.app.vault.on("modify", (f) => {
@@ -329,6 +330,10 @@ export default class SpacedWritingPlugin extends Plugin {
 		const texts = await read(files);
 		const cardsFile = this.app.vault.getAbstractFileByPath((root || "Obsi") + "/Cards.md");
 		const cards = cardsFile instanceof TFile ? parseCards(await this.app.vault.cachedRead(cardsFile)) : [];
+		// Card notes: one card a note, anywhere in the vault, with categories: [[Cards]] (or the tag #card).
+		for (const f of this.cardNotes()) {
+			for (const o of parseCards(await this.app.vault.cachedRead(f).catch(() => ""))) if (!cards.some((c) => c.id === o.id)) cards.push({ ...o, file: f.path });
+		}
 		// Highlights, per app: Obsi/<App>/Review/picked-*.json, and their schedules in Obsi/<App>/Sync/review-*.json.
 		const appOf = (f: TFile) => f.path.split("/").slice(-3)[0];
 		const highlights: ObsiItem[] = [];
@@ -356,6 +361,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.updateStatus();
 		this.settingTab.update();
 		this.showAdded();
+		// Card notes changed: the apps get them too.
+		this.syncTopicsSoon();
 		for (const v of this.views()) v.refresh();
 	}
 
@@ -614,7 +621,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** A file this plugin writes itself: reading it again would only find its own changes. */
 	private isOwnFile(path: string): boolean {
 		const device = this.syncDevice();
-		return path.endsWith(`-${device}.json`) && /\/Sync\/(vocabulary|review|topics)-/.test(path);
+		return path.endsWith(`-${device}.json`) && /\/Sync\/(vocabulary|review|topics|cards)-/.test(path);
 	}
 
 	/** Changes or makes one file. Errors go to the console only: sharing must never stop a review. */
@@ -656,11 +663,31 @@ export default class SpacedWritingPlugin extends Plugin {
 			}
 		}
 		const device = this.syncDevice();
+		await this.syncCardNotes(root, device);
 		const out = topicsFile(this.data.topicSync, now, device, Date.now(), hashId);
 		const path = `${root}/${OWN_APP_FOLDER}/Sync/topics-${device}.json`;
 		if (!out.changed && this.app.vault.getAbstractFileByPath(path)) return;
 		await this.writeFile(path, () => out.text);
 		this.data.topicSync = out.state;
+		this.saveSoon();
+	}
+
+	/**
+	 * Cards from card notes, for the apps: Obsi/Spaced Writing/Sync/cards-<device>.json. Cards.md the apps
+	 * read themselves. Each item: id, kind ("card" or "quote"), front, back, the cloze line, the source and
+	 * the note's path.
+	 */
+	private async syncCardNotes(root: string, device: string) {
+		const now: Record<string, unknown> = {};
+		for (const o of this.obsiAll) {
+			if (!o.file) continue;
+			now[o.id] = { id: o.id, kind: o.kind, front: o.word, back: o.meaning, ...(o.full ? { full: o.full, context: o.context } : {}), ...(o.source ? { source: o.source } : {}), path: o.file };
+		}
+		const out = topicsFile(this.data.cardSync, now, device, Date.now(), hashId);
+		const path = `${root}/${OWN_APP_FOLDER}/Sync/cards-${device}.json`;
+		if (!out.changed && (this.app.vault.getAbstractFileByPath(path) || !Object.keys(now).length)) return;
+		await this.writeFile(path, () => out.text);
+		this.data.cardSync = out.state;
 		this.saveSoon();
 	}
 
@@ -716,13 +743,29 @@ export default class SpacedWritingPlugin extends Plugin {
 		for (const dir of this.syncFolders) await this.writeFile(`${dir}/vocabulary-${device}.json`, (old) => putInSyncFile(old, device, put, now));
 	}
 
+	/** Is this a card note: categories has [[Cards]], or it has the tag #card? */
+	isCardNote(path: string): boolean {
+		const f = this.app.vault.getAbstractFileByPath(path);
+		if (!(f instanceof TFile) || f.extension !== "md") return false;
+		const cache = this.app.metadataCache.getFileCache(f);
+		const cats = cache?.frontmatter?.categories as unknown;
+		const list = Array.isArray(cats) ? cats : typeof cats === "string" ? [cats] : [];
+		if (list.some((c) => typeof c === "string" && /^\[\[(.*\/)?cards(\|.*)?\]\]$/i.test(c.trim()))) return true;
+		return hasTag(this.app, f, "card");
+	}
+
+	/** Every card note in the vault. Templates are not cards. */
+	cardNotes(): TFile[] {
+		const skip = templateFolders(this.app);
+		return this.app.vault.getMarkdownFiles().filter((f) => !inFolders(f.path, skip) && this.isCardNote(f.path));
+	}
+
 	/** Obsi/Cards.md: where new cards and quotes go. The apps read it too. */
 	cardsPath(): string {
 		return `${this.obsiFolder || "Obsi"}/Cards.md`;
 	}
 
-	private async changeCards(change: (old: string) => string): Promise<boolean> {
-		const path = this.cardsPath();
+	private async changeCards(change: (old: string) => string, path = this.cardsPath()): Promise<boolean> {
 		try {
 			const f = this.app.vault.getAbstractFileByPath(path);
 			if (f instanceof TFile) await this.app.vault.process(f, change);
@@ -1123,7 +1166,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			const r = editCardBack(old, o.id, m);
 			ok = r !== null;
 			return r ?? old;
-		});
+		}, o.file);
 		return ok;
 	}
 
@@ -1169,7 +1212,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		} else {
 			let before = "";
 			let after = "";
-			const f = this.app.vault.getAbstractFileByPath(this.cardsPath());
+			const path = o.file ?? this.cardsPath();
+			const f = this.app.vault.getAbstractFileByPath(path);
 			if (!(f instanceof TFile)) return;
 			await this.changeCards((old) => {
 				const r = removeFromCards(old, o.id);
@@ -1177,13 +1221,13 @@ export default class SpacedWritingPlugin extends Plugin {
 				before = old;
 				after = r;
 				return r;
-			});
+			}, path);
 			if (!before) {
-				new Notice(`Could not find "${name}" in ${this.cardsPath()}.`);
+				new Notice(`Could not find "${name}" in ${path}.`);
 				return;
 			}
-			// Only when nothing else changed in the file since.
-			undo = () => this.changeCards((cur) => (cur === after ? before : cur));
+			// Only when nothing else changed in the file since. A card note stays, with its properties.
+			undo = () => this.changeCards((cur) => (cur === after ? before : cur), path);
 		}
 		for (const v of this.views()) v.dropGone(new Set(this.obsiAll.map((x) => x.id)));
 		const frag = createFragment((d) => {
@@ -1295,6 +1339,12 @@ export default class SpacedWritingPlugin extends Plugin {
 		next.recent = remember(card?.recent ?? [], kind);
 		this.data.cards[t.id] = next;
 		if (t.file) this.data.wroteAt[t.id] = now;
+		// A card note: its "last" property is the day you last answered it.
+		const note = t.obsi?.file ? this.app.vault.getAbstractFileByPath(t.obsi.file) : null;
+		if (note instanceof TFile)
+			void this.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
+				fm.last = moment(now).format("YYYY-MM-DD");
+			});
 		this.data.days = addDay(this.data.days, now);
 		if (this.settings.obsiSync === "both") {
 			const o = t.obsi;
