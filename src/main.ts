@@ -175,7 +175,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
 				if (!file || file.extension !== "md") return false;
-				if (!checking) new EmojiModal(this, file, topicName(file.basename, this.app.metadataCache.getFileCache(file)?.headings ?? [])).open();
+				if (!checking) this.openEmojiPicker(file);
 				return true;
 			},
 		});
@@ -1509,6 +1509,16 @@ export default class SpacedWritingPlugin extends Plugin {
 			// No network: the built-in list.
 		}
 		return BUILT_IN;
+	}
+
+	/**
+	 * Opens the emoji picker for a note. Templates can call it too:
+	 * app.plugins.plugins["spaced-writing"].openEmojiPicker(tp.config.target_file). A note still named
+	 * "Untitled" starts with an empty search.
+	 */
+	openEmojiPicker(file: TFile) {
+		const name = topicName(file.basename, this.app.metadataCache.getFileCache(file)?.headings ?? []);
+		new EmojiModal(this, file, /^untitled( \d+)?$/i.test(name) ? "" : name).open();
 	}
 
 	/** The note's emoji property, or "". */

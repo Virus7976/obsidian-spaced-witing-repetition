@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.18 (9 Dec 2026)
+
+- Templates can open the emoji picker: `app.plugins.plugins["spaced-writing"].openEmojiPicker(tp.config.target_file)` in a Templater script. A note still named "Untitled" starts with an empty search.
+
 ## 0.13.17 (9 Dec 2026)
 
 - A topic note with a `last` property gets today's date in it each time you answer one of its parts. So you can sort and find notes by when you last wrote about them.
