@@ -133,23 +133,38 @@ export function headingLine(lines: string[], name: string): number {
 	);
 }
 
-/** What is under the heading with name in it, up to the next heading of the same level or higher. */
 /**
- * The headings that split a note into parts: the top level with two or more headings.
- * Empty when there is no such level, so the note is one part.
- * With `text` (the line numbers that hold text, not headings), a heading with nothing under it is left out.
+ * The headings that split a note into parts: the top level with two or more headings. A part with two
+ * or more smaller headings that hold text splits again: each of those is a part, and the part itself
+ * keeps only the text above them (when it has some). Empty when there is no such level, so the note is
+ * one part. With `text` (the line numbers that hold text, not headings), a heading with nothing under
+ * it is left out.
  */
 export function splitHeadings(heads: { heading: string; level: number; line?: number }[], text?: number[]): string[] {
+	type H = (typeof heads)[number];
+	// Text from the heading to the next heading at [upTo] level or higher (any heading when upTo is 6).
+	const hasText = (i: number, upTo: number) => {
+		const h = heads[i];
+		if (!text || h.line === undefined) return true;
+		const start = h.line;
+		const end = heads.slice(i + 1).find((n) => n.line !== undefined && n.level <= upTo)?.line ?? Infinity;
+		return text.some((x) => x > start && x < end);
+	};
+	const kids = (i: number): number[] => {
+		const out: number[] = [];
+		for (let k = i + 1; k < heads.length && heads[k].level > heads[i].level; k++) out.push(k);
+		const top = Math.min(...out.map((k) => heads[k].level));
+		return out.filter((k) => heads[k].level === top && heads[k].heading.trim() && hasText(k, heads[k].level));
+	};
+	const expand = (i: number): H[] => {
+		const sub = kids(i);
+		if (sub.length < 2) return [heads[i]];
+		return [...(hasText(i, 6) ? [heads[i]] : []), ...sub.flatMap(expand)];
+	};
 	for (let l = 1; l <= 6; l++) {
-		const at = heads.filter((h) => h.level === l && h.heading.trim());
+		const at = heads.map((h, i) => i).filter((i) => heads[i].level === l && heads[i].heading.trim());
 		if (at.length < 2) continue;
-		const filled = (h: (typeof heads)[number]) => {
-			if (!text || h.line === undefined) return true;
-			const start = h.line;
-			const end = heads.find((n) => n.line !== undefined && n.line > start && n.level <= l)?.line ?? Infinity;
-			return text.some((x) => x > start && x < end);
-		};
-		return [...new Set(at.filter(filled).map((h) => h.heading.trim()))];
+		return [...new Set(at.filter((i) => hasText(i, l)).flatMap(expand).map((h) => h.heading.trim()))];
 	}
 	return [];
 }
@@ -172,6 +187,11 @@ export function imageEmbeds(md: string, max = 6, drawings = false): string[] {
 	return out;
 }
 
+/**
+ * What is under the heading with name in it, up to the next heading of the same level or higher. When it
+ * splits again into smaller parts (two or more smaller headings with text, as in splitHeadings), only
+ * its own text above them.
+ */
 export function sectionUnder(text: string, name: string): string {
 	const lines = text.replace(/\r\n/g, "\n").split("\n");
 	const at = headingLine(lines, name);
@@ -183,7 +203,14 @@ export function sectionUnder(text: string, name: string): string {
 		if (h && h[1].length <= level) break;
 		out.push(l);
 	}
-	return out.join("\n").trim();
+	const heads = out.map((l, i) => ({ i, m: /^(#{1,6})(?:\s+(.*))?$/.exec(l) })).filter((h) => h.m);
+	const top = Math.min(...heads.map((h) => h.m![1].length));
+	const kids = heads.filter((h, n) => {
+		if (h.m![1].length !== top || !(h.m![2] ?? "").trim()) return false;
+		const end = heads.slice(n + 1).find((x) => x.m![1].length <= top)?.i ?? out.length;
+		return out.slice(h.i + 1, end).some((l) => l.trim() && !/^#{1,6}(\s|$)/.test(l));
+	});
+	return (kids.length >= 2 ? out.slice(0, heads[0].i) : out).join("\n").trim();
 }
 
 /** The example note's file name, and the topic it is about: its rows say "Heart: Valves", with an example mark. */
@@ -270,4 +297,27 @@ export function topicFor(paragraph: string, heading: string, topics: { id: strin
 		}
 	}
 	return best;
+}
+
+/**
+ * A short name for a topic note: its one top heading ("# Circulatory System"). Else the file name without
+ * a date in front, a kind word and a version: "2026-12-08_school_Heart_v1" is "Heart".
+ */
+export function topicName(basename: string, heads: { heading: string; level: number }[]): string {
+	const top = heads.filter((h) => h.level === 1 && h.heading.trim());
+	if (top.length === 1) return top[0].heading.trim();
+	return cleanName(basename);
+}
+
+/** "2026-12-08_school_Heart_v1" is "Heart", "why-parents-let-kids-game" is "why parents let kids game". */
+export function cleanName(basename: string): string {
+	const s = basename
+		.replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "")
+		.replace(/[ _-]*v\d+$/i, "")
+		.trim();
+	const parts = s.split("_").filter(Boolean);
+	// A small lower-case word first is a kind, like "school" or "thought".
+	if (parts.length > 1 && /^[a-z]+$/.test(parts[0])) parts.shift();
+	const out = parts.join(" ").replace(/-/g, " ").replace(/\s+/g, " ").trim();
+	return out || basename;
 }

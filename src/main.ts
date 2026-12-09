@@ -8,7 +8,7 @@ import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PI
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { EXAMPLE_NOTE, EXAMPLE_TOPIC, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
+import { EXAMPLE_NOTE, EXAMPLE_TOPIC, topicName, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
@@ -404,7 +404,8 @@ export default class SpacedWritingPlugin extends Plugin {
 	topicsOf(f: TFile): Topic[] {
 		// The example note is about the heart: its rows say so, with an example mark, not the file name.
 		const example = f.basename === EXAMPLE_NOTE;
-		const name = example ? EXAMPLE_TOPIC : f.basename;
+		// A short name, not the file name: the note's one top heading, or the file name made plain.
+		const name = example ? EXAMPLE_TOPIC : topicName(f.basename, this.app.metadataCache.getFileCache(f)?.headings ?? []);
 		const whole: Topic = { id: f.path, title: name, file: f, obsi: null, ...(example ? { example } : {}) };
 		if (!this.settings.splitHeadings) return [whole];
 		const cache = this.app.metadataCache.getFileCache(f);

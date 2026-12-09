@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.13 (8 Dec 2026)
+
+- **Short topic names.** A topic is named by the note's one `#` heading ("Circulatory System: Chambers"), not its file name. With no such heading, the file name is made plain: "2026-12-08_school_Heart_v1" is "Heart". Point at a long name to read all of it. Your progress is kept.
+- **Smaller parts are their own topics.** A part with two or more smaller headings that hold text (### under ##) splits again. Each smaller heading is a topic, and the part keeps only the text above them. So "Structures of the heart" no longer holds Chambers, Blood flow and Valves too.
+
 ## 0.13.12 (8 Dec 2026)
 
 - **Excalidraw drawings work like pictures.** A drawing in a topic note (![[Heart.excalidraw]]) shows in the side bar, and under AI's answer. Its row gets the picture icon. Click it to open the drawing in Excalidraw, in a pop-out window. The Excalidraw plugin must be on. Drawings are not sent to the phone apps.

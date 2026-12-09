@@ -58,6 +58,8 @@ import {
 	templateNote,
 	fillTemplate,
 	topicFor,
+	topicName,
+	cleanName,
 } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
@@ -920,4 +922,24 @@ test("Excalidraw drawings count as pictures in the side bar, not for the phone",
 	const md = "Text ![[Heart.excalidraw]] and ![[Lungs.excalidraw.md|300]] and ![[a.png]]";
 	assert.deepEqual(imageEmbeds(md), ["a.png"]);
 	assert.deepEqual(imageEmbeds(md, 6, true), ["Heart.excalidraw", "Lungs.excalidraw.md", "a.png"]);
+});
+
+test("a topic's name: the note's one top heading, else the file name made plain", () => {
+	assert.equal(topicName("2026-12-08_school_Heart_v1", [{ heading: "Circulatory System", level: 1 }, { heading: "Chambers", level: 2 }]), "Circulatory System");
+	assert.equal(topicName("2026-12-08_school_Heart_v1", [{ heading: "A", level: 2 }]), "Heart");
+	assert.equal(cleanName("2026-10-24_thesis_why-parents-let-kids-game_v1"), "why parents let kids game");
+	assert.equal(cleanName("The heart"), "The heart");
+	assert.equal(cleanName("Photosynthesis"), "Photosynthesis");
+});
+
+test("a part with smaller parts splits again, and keeps only its own text", () => {
+	const note = ["# Circulatory System", "## Functions", "Moves gases.", "## Structures of the heart", "The heart pumps blood.", "### Chambers", "Four chambers.", "### Valves", "Two valves.", "###", ""].join("\n");
+	const lines = note.split("\n");
+	const heads = lines.map((l, line) => ({ m: /^(#{1,6})\s*(.*)$/.exec(l), line })).filter((h) => h.m).map((h) => ({ heading: h.m![2], level: h.m![1].length, line: h.line }));
+	const text = lines.map((l, i) => (l.trim() && !l.startsWith("#") ? i : -1)).filter((i) => i >= 0);
+	assert.deepEqual(splitHeadings(heads, text), ["Functions", "Structures of the heart", "Chambers", "Valves"]);
+	assert.equal(sectionUnder(note, "Structures of the heart"), "The heart pumps blood.");
+	assert.equal(sectionUnder(note, "Chambers"), "Four chambers.");
+	// One smaller heading only: it stays inside its part.
+	assert.equal(sectionUnder("## A\nText.\n### B\nMore.\n## C\nx", "A"), "Text.\n### B\nMore.");
 });

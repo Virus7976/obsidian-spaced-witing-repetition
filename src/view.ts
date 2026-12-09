@@ -313,6 +313,8 @@ export class SessionView extends ItemView {
 				if (pics) setIcon(cue.createSpan({ cls: "sw-pic-mark", attr: { "aria-label": pics === 1 ? "Has a picture" : `Has ${pics} pictures`, "data-tooltip-position": "top" } }), "image");
 				if (it.topic.example) setIcon(cue.createSpan({ cls: "sw-example-mark", attr: { "aria-label": "Example note", "data-tooltip-position": "top" } }), "graduation-cap");
 				cue.appendText(text);
+				// A long name is cut: point at it to read all of it.
+				cue.setAttr("title", text);
 			}
 		}
 		// Not due yet (only in "Everything"): when it is due, instead of its kind.
