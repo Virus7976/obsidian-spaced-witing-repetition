@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.32 (9 Dec 2026)
+
+- **Word notes are never made on their own any more.** **Make word notes** (Settings → AI check → Word notes, or the command) first shows each word, if it gets a new note or is made again, which AI writes it and where. You pick the words, then click Make. Stop any time.
+- New setting **Make a note when I add a word** (off by default): a new saved word gets its note, and only a new note.
+
 ## 0.13.31 (9 Dec 2026)
 
 - **Word notes.** One note for each saved word, in the `Words` folder: every real meaning with an example, how to use it, common mistakes, close words, roots and more examples. Alt+K uses the note as its reference, so a word used in another real meaning is not marked down.

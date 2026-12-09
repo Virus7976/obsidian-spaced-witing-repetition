@@ -463,15 +463,15 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								},
 								{
 									...toggle(
-										"Make word notes by itself",
-										"On a computer: now and then, a note for each saved word that has none, 10 at a time. It writes only in the word notes folder. A note you made or changed there is never changed.",
+										"Make a note when I add a word",
+										"When you save a new word, its word note is made, with one AI call. Only new notes. Off: nothing is made unless you click Make word notes.",
 										"wordNotes",
 									),
 								},
 								{
-									name: "Make word notes now",
-									desc: "One for every saved word that has none. Each costs one AI call, once.",
-									action: () => void this.plugin.makeWordNotes(1000, true),
+									name: "Make word notes",
+									desc: "Shows which words get a note, and how, before anything is made. You pick. Each word is one AI call.",
+									action: () => void this.plugin.openWordNotes(),
 								},
 								{
 									name: "Word notes folder",

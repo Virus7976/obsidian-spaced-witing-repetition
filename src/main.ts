@@ -18,6 +18,7 @@ import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
 import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
 import { wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
+import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
 import { checkKey, colorWords, markQuotes, paragraphAt, paragraphDone, sectionAt } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
@@ -124,15 +125,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({ id: "new-list", name: "Start a new list", callback: () => void this.startSession(true) });
 		this.addCommand({ id: "check-words", name: "Check my words with AI", editorCallback: (editor) => void this.checkWords(editor) });
 		this.addCommand({ id: "explain-word", name: "Explain the word under the mouse", callback: () => this.explainWord() });
-		this.addCommand({ id: "make-word-notes", name: "Make word notes for my words", callback: () => void this.makeWordNotes(1000, true) });
-		// On a computer: the word notes that are missing, a few at a time, now and then.
-		if (Platform.isDesktopApp) {
-			const now = () => {
-				if (this.settings.wordNotes && navigator.onLine) void this.makeWordNotes(10, false);
-			};
-			this.app.workspace.onLayoutReady(() => window.setTimeout(now, 60_000));
-			this.registerInterval(window.setInterval(now, 30 * 60_000));
-		}
+		this.addCommand({ id: "make-word-notes", name: "Make word notes for my words", callback: () => void this.openWordNotes() });
 		// Where the mouse is, for Explain the word.
 		this.registerDomEvent(activeDocument, "mousemove", (e) => (this.mouse = { x: e.clientX, y: e.clientY }), { passive: true });
 		this.addCommand({ id: "open-words", name: "Open my words", callback: () => new WordsModal(this).open() });
@@ -383,6 +376,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			if (card && typeof card === "object") this.topicCards.set(id, card);
 		}
 		this.obsiAll = [...mergeItems(parseSync(texts), cards), ...highlights];
+		this.newWordNotes();
 		for (const o of this.obsiAll) this.knownMeaning(o);
 		this.buildWordIndex();
 		void this.fetchDetails();
@@ -877,37 +871,72 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	private wordNotesBusy = false;
+	/** The saved words seen last time, to find the ones you just added. Null before the first load. */
+	private seenWords: Set<string> | null = null;
 
-	/**
-	 * Makes the word notes that are missing (or made by the main AI, when the heavy one is set up now),
-	 * one at a time, slowly. `max` at a time, so a big list does not cost much at once.
-	 */
-	async makeWordNotes(max: number, loud: boolean): Promise<number> {
-		if (this.wordNotesBusy || !this.ai.heavy()) {
-			if (loud) new Notice(this.wordNotesBusy ? "Word notes are being made already." : "Set up AI first: Settings → AI check.");
-			return 0;
+	/** What Make word notes would do: each word, and if its note is new or made again. Nothing is written. */
+	async wordNotePlan(): Promise<{ plan: WordNotePlan[]; kept: number }> {
+		const plan: WordNotePlan[] = [];
+		let kept = 0;
+		const seen = new Set<string>();
+		for (const o of this.obsiAll) {
+			if (o.kind !== "word" || !o.word.trim()) continue;
+			const path = this.wordNotePath(o.word);
+			if (seen.has(path)) continue;
+			seen.add(path);
+			const may = await this.mayWriteWordNote(path);
+			if (may === "new") plan.push({ o, path, what: "new" });
+			else if (await this.wordNoteWanted(o.word)) {
+				const f = this.app.vault.getFileByPath(path);
+				const by: unknown = f ? this.app.metadataCache.getFileCache(f)?.frontmatter?.madeBy : undefined;
+				plan.push({ o, path, what: "again", by: typeof by === "string" ? by : "another AI" });
+			} else if (!may && this.app.vault.getFileByPath(path)) kept++;
 		}
+		return { plan, kept };
+	}
+
+	/** Shows what would be made, and makes only what you pick. */
+	async openWordNotes() {
+		const { plan, kept } = await this.wordNotePlan();
+		new WordNotesModal(this, plan, kept).open();
+	}
+
+	/** Makes the word notes for these words, one at a time. Gives how many were made. */
+	async makeWordNotes(todo: ObsiItem[], progress?: (done: number, made: number) => void, stop?: () => boolean): Promise<number> {
+		if (this.wordNotesBusy || !this.ai.heavy()) return 0;
 		this.wordNotesBusy = true;
 		let made = 0;
+		let done = 0;
 		try {
-			const words = this.obsiAll.filter((o) => o.kind === "word" && o.word.trim());
-			const todo: ObsiItem[] = [];
-			for (const o of words) if (todo.length < max && (await this.wordNoteWanted(o.word))) todo.push(o);
-			const wait = loud ? new Notice(todo.length ? `Making ${plural(todo.length, "word note")}…` : "Every word has its note.", todo.length ? 0 : 4000) : null;
 			for (const o of todo) {
-				if (this.unloaded) break;
+				if (this.unloaded || stop?.()) break;
 				const r = await this.makeWordNote(o);
+				done++;
 				if (r === "made") made++;
+				progress?.(done, made);
 				if (r === "failed") break;
-				wait?.setMessage(`Making word notes: ${made} of ${todo.length}…`);
-				await sleep(1500);
+				await sleep(800);
 			}
-			wait?.hide();
-			if (loud && todo.length) new Notice(made ? `Made ${plural(made, "word note")} in ${this.settings.wordFolder}.` : `No word note was made. ${this.ai.lastError}`);
 		} finally {
 			this.wordNotesBusy = false;
 		}
 		return made;
+	}
+
+	/** With "When I add a word" on: a note for each word just added. Only new notes. */
+	private newWordNotes() {
+		const ids = new Set(this.obsiAll.filter((o) => o.kind === "word").map((o) => o.id));
+		const before = this.seenWords;
+		this.seenWords = ids;
+		if (!before || !this.settings.wordNotes || !this.ai.heavy()) return;
+		const added = this.obsiAll.filter((o) => o.kind === "word" && !before.has(o.id) && o.word.trim());
+		if (!added.length || added.length > 20) return;
+		void (async () => {
+			const fresh: ObsiItem[] = [];
+			for (const o of added) if ((await this.mayWriteWordNote(this.wordNotePath(o.word))) === "new") fresh.push(o);
+			const made = await this.makeWordNotes(fresh);
+			if (made) new Notice(`Made a word note for ${fresh.map((o) => o.word).join(", ")}.`);
+		})();
 	}
 
 	/**
@@ -966,7 +995,7 @@ export default class SpacedWritingPlugin extends Plugin {
 				? {
 						exists: !!this.app.vault.getFileByPath(this.wordNotePath(mine.word)),
 						open: () => void this.app.workspace.openLinkText(this.wordNotePath(mine.word), "", true),
-						make: this.ai.heavy() ? async () => (await this.makeWordNote(mine, true)) === "made" : null,
+						make: this.ai.heavy() ? async () => (await this.makeWordNotes([mine])) > 0 : null,
 					}
 				: undefined,
 		});

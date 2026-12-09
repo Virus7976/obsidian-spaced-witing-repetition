@@ -373,3 +373,33 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-explain-bar {
 	margin-top: var(--size-4-2);
 }
+
+/* Make word notes: the words, picked, before anything is made. */
+.sw-wordnotes-list {
+	max-height: 50vh;
+	overflow-y: auto;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	margin: var(--size-4-2) 0;
+}
+.sw-wordnotes-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-2-3) var(--size-4-3);
+	cursor: pointer;
+}
+.sw-wordnotes-row:hover {
+	background: var(--background-modifier-hover);
+}
+.sw-wordnotes-word {
+	flex: 1;
+}
+.sw-wordnotes-what,
+.sw-wordnotes-status {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.sw-wordnotes-status {
+	margin-inline-end: auto;
+}
