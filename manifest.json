@@ -1,7 +1,7 @@
 {
 	"id": "spaced-writing",
 	"name": "Spaced Writing",
-	"version": "0.13.29",
+	"version": "0.13.30",
 	"minAppVersion": "1.13.2",
 	"description": "Spaced repetition by writing. Write about a few ideas in your own notes, then check what each note really says.",
 	"author": "Virus7976",

@@ -12,6 +12,8 @@ const NOTE_MAX = 2400;
 const ANSWER_MAX = 1400;
 const MAX_TOKENS = 360;
 const MAX_MEMO = 300;
+/** Room to think, for a word check. */
+const THINK_TOKENS = 2048;
 
 /** What one call needs: where it goes and which model. */
 export type AiTarget = Pick<AiSettings, "provider" | "app" | "baseUrl" | "model">;
@@ -128,12 +130,16 @@ export class Ai {
 	}
 
 	/** Check my words: for each word, if the paragraph uses it right, and a right sentence. Null when AI did not answer. */
-	async checkWords(paragraph: string, words: { word: string; meaning: string; found?: string }[]): Promise<WordCheck[] | null> {
+	async checkWords(paragraph: string, words: { word: string; meaning: string; found?: string; senses?: string[] }[]): Promise<WordCheck[] | null> {
 		if (!this.usable()) return null;
-		// Where each word is: AI can miss a word that is there, or a form of it.
-		const list = words.map((w) => `- ${w.word}${w.found ? ` (written as "${w.found}")` : ""}${w.meaning ? ": " + cut(w.meaning, 160) : ""}`).join("\n");
+		// Where each word is: AI can miss a word that is there, or a form of it. Every real meaning from the
+		// dictionary too, so a use in another real meaning ("a cardinal sin") is not marked down.
+		const list = words
+			.map((w) => `- ${w.word}${w.found ? ` (written as "${w.found}")` : ""}${w.meaning ? ": " + cut(w.meaning, 160) : ""}${w.senses?.length ? `\n  Dictionary meanings: ${w.senses.map((d) => cut(d, 90)).join(" | ")}` : ""}`)
+			.join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
-		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length);
+		// Judging a word in a sentence is worth a moment of thinking.
+		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length, true);
 		const out = parseWordChecks(
 			text,
 			words.map((w) => w.word),
@@ -168,7 +174,13 @@ export class Ai {
 	 * every token, so no answer comes back. This job is small: ask with no thinking. A model that must think
 	 * (Gemini 3.8 Flash) says no to that, or answers empty: then ask once more with a little thinking and more room.
 	 */
-	private async call(s: AiTarget, key: string, system: string, user: string, maxTokens: number): Promise<string> {
+	private async call(s: AiTarget, key: string, system: string, user: string, maxTokens: number, think = false): Promise<string> {
+		if (think && (s.provider === "openrouter" || PROVIDERS[s.provider]?.style === "anthropic")) {
+			// Think first: fewer wrong calls. A model that cannot think answers the usual way.
+			const answer = await this.callOnce(s, key, system, user, maxTokens + THINK_TOKENS, "low");
+			if (answer || this.lastError === "The key was not accepted.") return answer;
+			if (s.provider !== "openrouter") return this.callOnce(s, key, system, user, maxTokens, "");
+		}
 		if (s.provider !== "openrouter") return this.callOnce(s, key, system, user, maxTokens, "");
 		const answer = await this.callOnce(s, key, system, user, maxTokens, "none");
 		if (answer || this.lastError === "The key was not accepted.") return answer;
@@ -193,7 +205,9 @@ export class Ai {
 				headers: this.headers(s, key),
 				body: JSON.stringify(
 					anthropic
-						? { model: s.model, max_tokens: maxTokens, temperature: 0.2, system, messages: [{ role: "user", content: user }] }
+						? effort === "low"
+							? { model: s.model, max_tokens: maxTokens, thinking: { type: "enabled", budget_tokens: THINK_TOKENS - 512 }, system, messages: [{ role: "user", content: user }] }
+							: { model: s.model, max_tokens: maxTokens, temperature: 0.2, system, messages: [{ role: "user", content: user }] }
 						: {
 								model: s.model,
 								temperature: 0.2,
@@ -440,6 +454,7 @@ const WORDS_SYSTEM =
 	"You check how a learner used their vocabulary words in a paragraph they wrote. Talk to the learner as you. For each listed word, find where they used it. " +
 	"It may be misspelled or in another form (plural, past tense, -ly, or another part of speech: educable for educably). Ignore other mistakes in the paragraph. " +
 	"The meaning after each word is the one they are learning, but a word can have more than one meaning. " +
+	"Dictionary meanings lists the real meanings of the word. A use that fits any of them, with the right grammar, is right: never almost or wrong only because it is not the meaning they are learning. " +
 	"When they used another real meaning of the word the right way, the result is right: say in why that it is another meaning, and give the one they are learning. " +
 	"Check facts before you call a use wrong. " +
 	"A figure of speech (a metaphor: the atrium of your mind) is right when it keeps the real meaning of the word; it is almost or wrong only when that meaning does not fit. Never mark a use down only for being figurative. " +

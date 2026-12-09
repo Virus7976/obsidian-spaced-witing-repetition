@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.30 (9 Dec 2026)
+
+- **Alt+K gives AI every real meaning of each word**, from the free dictionary (kept after the first time). So "a cardinal sin" is Right even when you saved cardinal as a number. Only a few short meanings are sent, and none for a word with one meaning.
+- **AI thinks a little before it judges your words** (the lowest setting), on OpenRouter and Anthropic. Fewer wrong calls, for a small cost.
+- README: what Alt+K sends.
+
 ## 0.13.29 (9 Dec 2026)
 
 - **Another real meaning of a word, used right, is Right.** When AI marks a word Almost only because you used a different real meaning ("a cardinal sin", for cardinal saved as a number), and names no mistake, it now shows as Right.

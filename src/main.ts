@@ -994,12 +994,23 @@ export default class SpacedWritingPlugin extends Plugin {
 		const paras = text.split(/\n\s*\n/).filter((p) => p.trim());
 		const groups: (typeof hits)[] = [];
 		for (let i = 0; i < hits.length; i += WORDS_PER_CHECK) groups.push(hits.slice(i, i + WORDS_PER_CHECK));
+		// Every real meaning of each word, from the dictionary (kept after the first time), for AI.
+		const senses = new Map(
+			await Promise.all(
+				hits.map(async (h) => {
+					const d = await fetchDictEntry(h.word);
+					// Short: a few meanings, and none for a word with only one (the saved meaning says it).
+					const all = d ? d.senses.flatMap((x) => x.defs.slice(0, 2).map((y) => `${x.pos}: ${y.def}`)).slice(0, 5) : [];
+					return [h.word, all.length > 1 ? all : []] as const;
+				}),
+			),
+		);
 		const answers = await Promise.all(
 			groups.map((g) => {
 				const near = paras.filter((p) => g.some((h) => p.includes(h.found)));
 				return this.ai.checkWords(
 					groups.length > 1 && near.length ? near.join("\n\n") : text,
-					g.map((h) => ({ word: h.word, found: h.found, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "" })),
+					g.map((h) => ({ word: h.word, found: h.found, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "", senses: senses.get(h.word) ?? [] })),
 				);
 			}),
 		);
