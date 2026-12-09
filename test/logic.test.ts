@@ -915,3 +915,9 @@ test("the topic a paragraph is about: its heading first, then shared key words",
 	assert.equal(topicFor("The atria are on top and the ventricles are below them.", "", topics), "h#Chambers");
 	assert.equal(topicFor("I ate pasta today.", "", topics), null);
 });
+
+test("Excalidraw drawings count as pictures in the side bar, not for the phone", () => {
+	const md = "Text ![[Heart.excalidraw]] and ![[Lungs.excalidraw.md|300]] and ![[a.png]]";
+	assert.deepEqual(imageEmbeds(md), ["a.png"]);
+	assert.deepEqual(imageEmbeds(md, 6, true), ["Heart.excalidraw", "Lungs.excalidraw.md", "a.png"]);
+});

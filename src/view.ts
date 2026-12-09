@@ -496,7 +496,8 @@ export class SessionView extends ItemView {
 		return (cache?.embeds ?? []).filter((e) => {
 			if (e.position.start.offset < from || e.position.start.offset >= to) return false;
 			const dest = this.app.metadataCache.getFirstLinkpathDest(e.link, t.file!.path);
-			return !!dest && /^(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(dest.extension);
+			// A picture, or an Excalidraw drawing ("Heart.excalidraw.md").
+			return !!dest && (/^(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(dest.extension) || /\.excalidraw\.md$/i.test(dest.path));
 		}).length;
 	}
 
@@ -696,7 +697,7 @@ export class SessionView extends ItemView {
 			list(c.right, "check", "is-right");
 			list(c.missed, "x", "is-missed");
 			// The topic's pictures go under AI's answer, beside what it said. They leave the note text above, so they show once.
-			const pics = it.topic.file ? imageEmbeds(it.noteText) : [];
+			const pics = it.topic.file ? imageEmbeds(it.noteText, 6, true) : [];
 			el.parentElement?.toggleClass("sw-pics-below", pics.length > 0);
 			if (pics.length) void this.renderNote(pics.map((l) => `![[${l}]]`).join("\n\n"), el.createDiv({ cls: "sw-note-body sw-ai-pics markdown-rendered" }), it.topic.file!.path);
 			return;

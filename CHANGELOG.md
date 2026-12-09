@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.12 (8 Dec 2026)
+
+- **Excalidraw drawings work like pictures.** A drawing in a topic note (![[Heart.excalidraw]]) shows in the side bar, and under AI's answer. Its row gets the picture icon. Click it to open the drawing in Excalidraw, in a pop-out window. The Excalidraw plugin must be on. Drawings are not sent to the phone apps.
+
 ## 0.13.11 (8 Dec 2026)
 
 - **A check from before drops down in your list.** Alt+K on a paragraph you checked, and not changed, opens that topic's row in your list with AI's answer. There is no separate page now. AI is not asked again. A row already graded says how it was graded, with no buttons.

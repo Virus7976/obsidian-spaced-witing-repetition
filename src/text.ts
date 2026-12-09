@@ -156,14 +156,16 @@ export function splitHeadings(heads: { heading: string; level: number; line?: nu
 
 /**
  * The pictures a note shows, as written: "Heart.png" for ![[Heart.png|200]], the path for ![alt](path).
- * Picture files only, each once, at most [max].
+ * Picture files only, each once, at most [max]. With [drawings], Excalidraw drawings too ("Heart.excalidraw").
  */
-export function imageEmbeds(md: string, max = 6): string[] {
+export function imageEmbeds(md: string, max = 6, drawings = false): string[] {
 	const out: string[] = [];
 	const re = /!\[\[([^\]|#^]+)[^\]]*\]\]|!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)[^)]*\)/g;
 	for (const m of md.matchAll(re)) {
 		const target = (m[1] ?? m[2]?.replace(/^<|>$/g, "") ?? "").trim();
-		if (!/\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(target.replace(/[?#].*$/, "")) || out.includes(target)) continue;
+		const file = target.replace(/[?#].*$/, "");
+		const picture = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(file) || (drawings && /\.excalidraw(\.md)?$/i.test(file));
+		if (!picture || out.includes(target)) continue;
 		out.push(target);
 		if (out.length >= max) break;
 	}
