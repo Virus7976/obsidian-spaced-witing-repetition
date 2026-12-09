@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.10 (8 Dec 2026)
+
+- **A topic check no longer opens by itself.** Clicking into a paragraph you checked does nothing now. Press Alt+K there to see its check again. When the paragraph is not changed, AI is not asked again. When you changed it, AI checks it again.
+
 ## 0.13.9 (8 Dec 2026)
 
 - **A checked paragraph opens and closes by itself.** Click into a paragraph you checked with Alt+K, and its check opens in the side bar. Move to a blank line or another paragraph, and it closes. This works again after you press OK, too.

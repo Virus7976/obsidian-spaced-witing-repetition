@@ -924,8 +924,13 @@ export default class SpacedWritingPlugin extends Plugin {
 		const byWord = new Map(this.checkableWords().map((o) => [o.word, o]));
 		const found = saved.checks.map((c) => byWord.get(c.word)).filter((o): o is ObsiItem => !!o);
 		const notes = this.noteTopics();
-		const t = saved.topic ? notes.find((n) => n.id === saved.topic!.id) : undefined;
-		if (!found.length && !t) return false;
+		// A topic check shows only with Alt+K, not when the cursor comes back.
+		const t = open && saved.topic ? notes.find((n) => n.id === saved.topic!.id) : undefined;
+		if (!found.length && !t) {
+			this.shownCheck = "";
+			v.leaveSaved();
+			return false;
+		}
 		this.shownCheck = key;
 		const turns = found.map((o) => this.turnFor({ id: o.id, title: itemTitle(o), file: null, obsi: o }, notes));
 		let topic: Parameters<typeof v.showSaved>[4];
