@@ -1,4 +1,4 @@
-import { type Editor, MarkdownView, moment, normalizePath, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { type Editor, getAllTags, MarkdownView, moment, normalizePath, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { NewTopicModal } from "./newTopicModal";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
@@ -9,7 +9,7 @@ import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type
 import { mergeData, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
 import { EXAMPLE_NOTE, EXAMPLE_TOPIC, topicName, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
-import { cueImage, ensureFolder, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
+import { cueImage, ensureFolder, hasTag, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
@@ -307,7 +307,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			else this.removeStatus();
 		}
 		this.updateStatus();
-		for (const v of this.views()) v.refresh(key === "style");
+		for (const v of this.views()) v.refresh(key === "style" || key === "noteName");
 	}
 
 	tagName(): string {
@@ -489,9 +489,12 @@ export default class SpacedWritingPlugin extends Plugin {
 		const now = dayEnd(Date.now());
 		// One kind only, from the filter menu: every one of that kind that is due or new, with no size limit.
 		// When none is due, all of that kind, the soonest first, so the filter never shows an empty list.
-		const only = this.settings.listKind;
-		if (only && this.kindCounts().has(only)) {
-			const all = [...notes, ...this.allObsiTopics()].filter((t) => this.topicKind(t) === only);
+		// One tag only, from the filter menu: only topics from notes with that tag. Words and cards have no tags.
+		const kindOn = !!this.settings.listKind && this.kindCounts().has(this.settings.listKind);
+		const only = kindOn ? this.settings.listKind : "";
+		const tag = this.tagCounts().has(this.settings.listTag) ? this.settings.listTag : "";
+		if (only || tag) {
+			const all = [...notes, ...(tag ? [] : this.allObsiTopics())].filter((t) => (!only || this.topicKind(t) === only) && (!tag || this.topicHasTag(t, tag)));
 			const byId = new Map(all.map((t) => [t.id, t]));
 			let order = orderAll(this.queue(all), now, seed, this.settings.show === "all");
 			if (!order.length) order = orderAll(this.queue(all), now, seed, true);
@@ -549,6 +552,23 @@ export default class SpacedWritingPlugin extends Plugin {
 			out.set(k, (out.get(k) ?? 0) + 1);
 		}
 		return out;
+	}
+
+	/** The tags on your topic notes, with how many topics have each, for the filter menu. Your topic tag is left out. */
+	tagCounts(): Map<string, number> {
+		const out = new Map<string, number>();
+		const own = new Set(this.settings.tags.map((t) => tagOf(t).slice(1)));
+		for (const t of this.noteTopics()) {
+			const cache = t.file ? this.app.metadataCache.getFileCache(t.file) : null;
+			const tags = new Set((cache ? (getAllTags(cache) ?? []) : []).map((x) => x.slice(1).toLowerCase()));
+			for (const x of tags) if (!own.has(x) && ![...own].some((o) => x.startsWith(o + "/"))) out.set(x, (out.get(x) ?? 0) + 1);
+		}
+		return new Map([...out].sort((a, b) => a[0].localeCompare(b[0])));
+	}
+
+	/** Is the topic's note tagged [tag] (or a tag inside it, like bio/heart)? */
+	topicHasTag(t: Topic, tag: string): boolean {
+		return !!t.file && hasTag(this.app, t.file, tag);
 	}
 
 	/** Builds the list again, for example after a new filter. */

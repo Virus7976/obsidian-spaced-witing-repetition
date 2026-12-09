@@ -247,6 +247,15 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 						group("When you check", [toggle("Show the note after you write", "The note's text shows under your answer, so you can see what you missed. Off: only a link to open it.", "showNote")]),
 						group("Look", [
 							{
+								name: "Note name in the list",
+								desc: "For a note split into parts. Initials: \"CS: Chambers\". Hide: only \"Chambers\". Full: \"Circulatory System: Chambers\". An emoji property on the note (emoji: 🫀) is used in place of initials. Point at a row to read the full name.",
+								control: {
+									type: "dropdown",
+									key: "noteName",
+									options: { short: "Initials", none: "Hide", full: "Full" },
+								},
+							},
+							{
 								name: "Text size",
 								desc: "How big the text in the side bar is: the list, and what opens under a row.",
 								control: {

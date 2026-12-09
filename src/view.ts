@@ -10,7 +10,7 @@ import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
 import { paragraphAt } from "./wordCheck";
-import { topicFor } from "./text";
+import { shortName, topicFor } from "./text";
 import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
 
@@ -302,7 +302,7 @@ export class SessionView extends ItemView {
 		// A picture note shows only its picture until you check it: the name would give it away.
 		if (img && !it.open && !it.grade) cue.createEl("img", { attr: { src: img, alt: "A picture to write about" } });
 		else {
-			const text = it.topic.obsi ? it.topic.obsi.word : it.topic.title;
+			const text = it.topic.obsi ? it.topic.obsi.word : this.rowName(it.topic);
 			// A card with a picture on the front shows the picture, and the words beside it.
 			const pic = it.topic.obsi ? this.textPicture(text) : null;
 			if (pic) {
@@ -313,8 +313,8 @@ export class SessionView extends ItemView {
 				if (pics) setIcon(cue.createSpan({ cls: "sw-pic-mark", attr: { "aria-label": pics === 1 ? "Has a picture" : `Has ${pics} pictures`, "data-tooltip-position": "top" } }), "image");
 				if (it.topic.example) setIcon(cue.createSpan({ cls: "sw-example-mark", attr: { "aria-label": "Example note", "data-tooltip-position": "top" } }), "graduation-cap");
 				cue.appendText(text);
-				// A long name is cut: point at it to read all of it.
-				cue.setAttr("title", text);
+				// A long name is cut, or made short: point at it to read all of it.
+				cue.setAttr("title", it.topic.obsi ? text : it.topic.title);
 			}
 		}
 		// Not due yet (only in "Everything"): when it is due, instead of its kind.
@@ -405,7 +405,8 @@ export class SessionView extends ItemView {
 		const s = this.plugin.settings;
 		const kinds = new Set(this.items.map((i) => this.kindOf(i)));
 		const kind = kinds.has(s.listKind) ? s.listKind : "";
-		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && !(s.hideDone && i.grade));
+		const tag = s.listTag && this.plugin.tagCounts().has(s.listTag) ? s.listTag : "";
+		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && (!tag || this.plugin.topicHasTag(i.topic, tag)) && !(s.hideDone && i.grade));
 		const card = (i: Item) => this.plugin.data.cards[i.topic.id];
 		const name = (i: Item) => (i.topic.obsi ? i.topic.obsi.word : i.topic.title).toLowerCase();
 		const by: Record<ListSort, (a: Item, b: Item) => number> = {
@@ -426,8 +427,10 @@ export class SessionView extends ItemView {
 		const counts = this.plugin.kindCounts();
 		const kinds = KIND_ORDER.filter((k) => counts.has(k));
 		const kind = kinds.includes(s.listKind) ? s.listKind : "";
-		const busy = !!kind || s.listSort !== "due" || s.listDesc || s.hideDone;
-		const b = top.createDiv({ cls: "clickable-icon nav-action-button", attr: { role: "button", tabindex: "0", "aria-label": `Filter and sort: ${kind ? kind + "s" : "all"}` } });
+		const tags = this.plugin.tagCounts();
+		const tag = tags.has(s.listTag) ? s.listTag : "";
+		const busy = !!kind || !!tag || s.listSort !== "due" || s.listDesc || s.hideDone;
+		const b = top.createDiv({ cls: "clickable-icon nav-action-button", attr: { role: "button", tabindex: "0", "aria-label": `Filter and sort: ${kind ? kind + "s" : "all"}${tag ? " with #" + tag : ""}` } });
 		b.toggleClass("is-active", busy);
 		setIcon(b, "list-filter");
 		const set = (change: () => void) => {
@@ -467,6 +470,31 @@ export class SessionView extends ItemView {
 						.setChecked(kind === k)
 						.onClick(() => pickKind(k)),
 				);
+			// Tags on your topic notes: pick one to write only about those.
+			if (tags.size) {
+				const pickTag = (t: string) => {
+					if (s.listTag === t) return;
+					s.listTag = t;
+					this.plugin.saveSoon();
+					void this.plugin.rebuildList();
+				};
+				m.addItem((i) =>
+					i
+						.setSection("tag")
+						.setTitle("Any tag")
+						.setIcon("tags")
+						.setChecked(!tag)
+						.onClick(() => pickTag("")),
+				);
+				for (const [t, n] of tags)
+					m.addItem((i) =>
+						i
+							.setSection("tag")
+							.setTitle(`#${t} (${n})`)
+							.setChecked(tag === t)
+							.onClick(() => pickTag(t)),
+					);
+			}
 			const sorts: [ListSort, string][] = [
 				["due", "Due first"],
 				["name", "Name"],
@@ -479,6 +507,16 @@ export class SessionView extends ItemView {
 			item("more", "Hide answered", s.hideDone, () => (s.hideDone = !s.hideDone));
 			m.showAtMouseEvent(e);
 		});
+	}
+
+	/** A part's name in the list, as Settings says: "CS: Chambers", "Chambers", or in full. */
+	private rowName(t: Topic): string {
+		const style = this.plugin.settings.noteName;
+		if (!t.part || style === "full" || !t.title.endsWith(": " + t.part)) return t.title;
+		if (style === "none") return t.part;
+		const fm = t.file ? this.app.metadataCache.getFileCache(t.file)?.frontmatter : undefined;
+		const emoji = typeof fm?.emoji === "string" && fm.emoji.trim() ? fm.emoji.trim() : "";
+		return emoji ? `${emoji} ${t.part}` : `${shortName(t.title.slice(0, -(t.part.length + 2)))}: ${t.part}`;
 	}
 
 	/** How many pictures a topic has: in its part, or in the whole note. */

@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.14 (9 Dec 2026)
+
+- **Write only about one tag.** The filter button at the top of the side bar lists the tags on your topic notes, with how many topics each has. Pick one, like #bio, and the list shows only topics from notes with that tag. Pick **Any tag** to see all again.
+- **Shorter names in the list.** A part's row shows the note's initials: "CS: Chambers", not "Circulatory System: Chambers". Change it in **Settings → Writing → Look → Note name in the list**: Initials, Hide (only "Chambers") or Full. A note with an emoji property (emoji: 🫀) shows that emoji in place of initials. Point at a row to read the full name.
+
 ## 0.13.13 (8 Dec 2026)
 
 - **Short topic names.** A topic is named by the note's one `#` heading ("Circulatory System: Chambers"), not its file name. With no such heading, the file name is made plain: "2026-12-08_school_Heart_v1" is "Heart". Point at a long name to read all of it. Your progress is kept.

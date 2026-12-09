@@ -321,3 +321,10 @@ export function cleanName(basename: string): string {
 	const out = parts.join(" ").replace(/-/g, " ").replace(/\s+/g, " ").trim();
 	return out || basename;
 }
+
+/** A note's name made short for a row: "Circulatory System" is "CS". One short word stays as it is. */
+export function shortName(name: string): string {
+	const words = name.split(/[\s_-]+/).filter((w) => /\p{L}|\d/u.test(w));
+	if (words.length === 1 && words[0].length <= 8) return words[0];
+	return words.map((w) => (/^\d+$/.test(w) ? w : [...w][0].toUpperCase())).join("") || name;
+}

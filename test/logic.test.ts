@@ -59,6 +59,7 @@ import {
 	fillTemplate,
 	topicFor,
 	topicName,
+	shortName,
 	cleanName,
 } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
@@ -942,4 +943,11 @@ test("a part with smaller parts splits again, and keeps only its own text", () =
 	assert.equal(sectionUnder(note, "Chambers"), "Four chambers.");
 	// One smaller heading only: it stays inside its part.
 	assert.equal(sectionUnder("## A\nText.\n### B\nMore.\n## C\nx", "A"), "Text.\n### B\nMore.");
+});
+
+test("a note's name made short for a row", () => {
+	assert.equal(shortName("Circulatory System"), "CS");
+	assert.equal(shortName("Heart"), "Heart");
+	assert.equal(shortName("why parents let kids game"), "WPLKG");
+	assert.equal(shortName("World War 2"), "WW2");
 });

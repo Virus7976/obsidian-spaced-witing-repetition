@@ -84,6 +84,8 @@ export interface Settings {
 	shows: Record<ShowKind, boolean>;
 	/** The list menu: one kind only ("" for all), the sort, its direction, and hide the ones answered. */
 	listKind: string;
+	/** Filter menu: only topics from notes with this tag ("bio"). Empty: any tag. */
+	listTag: string;
 	listSort: ListSort;
 	listDesc: boolean;
 	hideDone: boolean;
@@ -97,6 +99,8 @@ export interface Settings {
 	wordDetails: boolean;
 	/** How big the text in the side bar is. */
 	textSize: "small" | "medium" | "large";
+	/** A part's row: the note's name in full ("Circulatory System: Chambers"), its initials ("CS: Chambers"), or hidden ("Chambers"). */
+	noteName: "full" | "short" | "none";
 	ai: AiSettings;
 }
 
@@ -120,6 +124,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	obsiPerSession: 1,
 	shows: { idea: true, picture: true, word: true, card: true, quote: true, highlight: true },
 	listKind: "",
+	listTag: "",
 	listSort: "due",
 	listDesc: false,
 	hideDone: false,
@@ -128,6 +133,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	suggestWords: true,
 	wordDetails: true,
 	textSize: "medium",
+	noteName: "short",
 	ai: {
 		on: false,
 		provider: "openrouter",
@@ -242,6 +248,7 @@ export function mergeData(raw: unknown): PluginData {
 			style: s.style === "guided" ? "guided" : "simple",
 			show: s.show === "due" || s.show === "all" ? s.show : "few",
 			textSize: s.textSize === "small" || s.textSize === "large" ? s.textSize : "medium",
+			noteName: s.noteName === "full" || s.noteName === "none" ? s.noteName : "short",
 			// 0.2: one tag, "tag". Now a list.
 			tags: cleanTags(Array.isArray(s.tags) ? s.tags : [(s as { tag?: unknown }).tag ?? "write"]),
 			obsiSync: s.obsiSync === "read" || s.obsiSync === "off" ? s.obsiSync : "both",
@@ -253,6 +260,7 @@ export function mergeData(raw: unknown): PluginData {
 			shows: showsFrom(s),
 			listSort: s.listSort === "name" || s.listSort === "kind" || s.listSort === "answered" ? s.listSort : "due",
 			listKind: typeof s.listKind === "string" ? s.listKind : "",
+			listTag: typeof s.listTag === "string" ? s.listTag : "",
 			listDesc: s.listDesc === true,
 			hideDone: s.hideDone === true,
 			ai,
