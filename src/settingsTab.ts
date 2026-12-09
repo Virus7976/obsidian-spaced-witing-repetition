@@ -14,7 +14,7 @@ import {
 import type SpacedWritingPlugin from "./main";
 import { applySuggested, keyText, SUGGESTED } from "./keys";
 import { KINDS } from "./prompts";
-import { cleanTags, PROVIDERS } from "./settings";
+import { cleanTags, PROVIDERS, SERVICES } from "./settings";
 import { pillRow } from "./pills";
 import { plural } from "./text";
 import { inFolders } from "./vaultParts";
@@ -48,6 +48,30 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 		this.plugin.settings.tags = cleanTags(tags);
 		await this.plugin.saveNow();
 		this.plugin.settingChanged("tags");
+	}
+
+	/** The heavy AI's last test, in plain words. */
+	private deepNote = "";
+
+	/** Tries the heavy AI as set on its page. Turns it on only when it answers. */
+	private async testDeep() {
+		const d = this.plugin.settings.deep;
+		const p = PROVIDERS[d.provider];
+		const key = p?.key ? this.plugin.ai.savedKey(d.keyName) : "";
+		if (p?.key && !key) this.deepNote = "Pick or add a key first.";
+		else if (!d.model.trim()) this.deepNote = "Type a model name first.";
+		else {
+			this.deepNote = `Checking ${d.model}…`;
+			this.update();
+			const problem = await this.plugin.ai.check({ provider: d.provider, app: p.name, baseUrl: d.baseUrl, model: d.model }, key);
+			if (problem) this.deepNote = problem;
+			else {
+				this.deepNote = `It works. Word notes use ${d.model} on ${p.name}.`;
+				this.plugin.settings.deep = { ...d, app: p.name, on: true };
+				await this.plugin.saveNow();
+			}
+		}
+		this.update();
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
@@ -450,26 +474,62 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 						group(
 							"Word notes",
 							[
-								{
-									name: s.deep.on && s.deep.app ? "Change the heavy AI" : "Set up a heavy AI",
-									desc: s.deep.on && s.deep.app ? `Now: ${s.deep.model} on ${s.deep.app}. It writes the word notes. Your main AI still does the quick checks.` : "Optional. A stronger model, like DeepSeek, for the big jobs: it writes a full note for each of your words. Without it, the main AI writes them.",
-									action: () => this.plugin.openAiSetup("deep"),
-								},
-								{
-									name: "How much AI thinks for a word note",
-									desc: "More thinking: better notes, slower, and costs more. Auto: the model decides, as it does by itself.",
-									control: {
-										type: "dropdown",
-										key: "deep.think",
-										options: { auto: "Auto", none: "Off", low: "A little", high: "A lot", max: "As much as it can" },
-									},
-								},
-								{
-									name: "Remove the heavy AI",
-									desc: "Turns it off and deletes its key. Word notes then use the main AI.",
-									action: () => this.plugin.forgetDeep(),
-									visible: () => s.deep.on || !!ai.savedKey(s.deep.keyName),
-								},
+								page(
+									"Heavy AI",
+									"Optional. A stronger model, like DeepSeek, that writes the word notes. Your main AI still does the quick checks.",
+									() => (ai.deepUsable() ? s.deep.model : s.deep.on ? "Not ready" : "Off"),
+									[
+										group("", [
+											{
+												name: "Service",
+												control: { type: "dropdown", key: "deep.provider", options: Object.fromEntries(SERVICES.map((p) => [p, PROVIDERS[p].name])) },
+											},
+											{
+												name: "Address",
+												desc: "The service's address, ending in /v1.",
+												control: { type: "text", key: "deep.baseUrl", placeholder: "https://…/v1" },
+												visible: () => s.deep.provider === "custom",
+											},
+											{
+												name: "Key",
+												desc: "Kept in Obsidian's key store on this device, never in your vault.",
+												control: { type: "secret", key: "deep.keyName" },
+											},
+											{
+												name: "Model",
+												desc: PROVIDERS[s.deep.provider]?.model ? `Like ${PROVIDERS[s.deep.provider].model}.` : "",
+												control: { type: "text", key: "deep.model", placeholder: PROVIDERS[s.deep.provider]?.model ?? "" },
+											},
+											{
+												name: ai.deepUsable() ? "Test it again" : "Test and use it",
+												desc: this.deepNote || (ai.deepUsable() ? `In use: ${s.deep.model} on ${s.deep.app || PROVIDERS[s.deep.provider].name}.` : "Sends one tiny message. It is used only when it answers."),
+												action: () => void this.testDeep(),
+											},
+										]),
+										group("", [
+											{
+												name: "How much it thinks for a word note",
+												desc: "More thinking: better notes, slower, and costs more. Auto: the model decides.",
+												control: {
+													type: "dropdown",
+													key: "deep.think",
+													options: { auto: "Auto", none: "Off", low: "A little", high: "A lot", max: "As much as it can" },
+												},
+											},
+											{
+												name: "Use a model on this computer instead",
+												desc: "Ollama or LM Studio, on this computer or in your home.",
+												action: () => this.plugin.openAiSetup("deep"),
+											},
+											{
+												name: "Remove the heavy AI",
+												desc: "Turns it off. Word notes then use the main AI.",
+												action: () => this.plugin.forgetDeep(),
+												visible: () => s.deep.on,
+											},
+										]),
+									],
+								),
 								{
 									...toggle(
 										"Make a note when I add a word",

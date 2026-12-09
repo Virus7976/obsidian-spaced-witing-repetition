@@ -8,7 +8,7 @@ import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession,
 import { appCardId, editCardBack, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
 import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
-import { mergeData, type PluginData, type Settings } from "./settings";
+import { mergeData, PROVIDERS, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
 import { EXAMPLE_NOTE, EXAMPLE_TOPIC, headingFits, topicName, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasTag, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
@@ -318,6 +318,17 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** A setting changed in Settings. */
 	settingChanged(key: string) {
+		// A new heavy AI service: its own address and a model it has. Tested again before use.
+		if (key === "deep.provider") {
+			const p = PROVIDERS[this.settings.deep.provider];
+			this.settings.deep = { ...this.settings.deep, baseUrl: p.url || this.settings.deep.baseUrl, model: p.model, app: p.name, on: false };
+			void this.saveNow();
+			this.settingTab.update();
+		}
+		if (key === "deep.model" || key === "deep.keyName" || key === "deep.baseUrl") {
+			this.settings.deep.on = false;
+			void this.saveNow();
+		}
 		// A new kind of list: build it again, when one is up.
 		if ((key === "show" || key.startsWith("shows.")) && this.views().some((v) => v.hasList)) void this.restart();
 		if (key === "obsiSync") {
@@ -1827,11 +1838,6 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** The heavy AI off, and its key deleted. Word notes use the main AI then. */
 	forgetDeep() {
-		try {
-			this.app.secretStorage.setSecret(this.settings.deep.keyName, "");
-		} catch {
-			// Nothing saved.
-		}
 		this.settings.deep = { ...this.settings.deep, on: false, app: "" };
 		void this.saveNow();
 		this.settingTab.update();

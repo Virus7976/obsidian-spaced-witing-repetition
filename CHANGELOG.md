@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.36 (9 Dec 2026)
+
+- **The heavy AI has its own settings page.** Settings → Spaced Writing → AI check → Heavy AI. Pick the service, link the key from Obsidian's keychain, type the model, then click Test and use it. No more pop-up window.
+- How much it thinks for a word note is on that page too.
+
 ## 0.13.35 (9 Dec 2026)
 
 - **Word notes say where each part comes from.** The plugin gets the word's real dictionary entry (Wiktionary) first and gives it to AI. Each meaning is marked: from the dictionary, with a link, or from AI. A Sources part at the bottom says what is from where.
