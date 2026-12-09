@@ -1,5 +1,7 @@
 import { type Editor, getAllTags, MarkdownView, moment, normalizePath, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { NewTopicModal } from "./newTopicModal";
+import { BUILT_IN, EMOJI_URL, parseEmojibase, type Emoji } from "./emoji";
+import { EmojiModal } from "./emojiModal";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
@@ -164,6 +166,16 @@ export default class SpacedWritingPlugin extends Plugin {
 				const file = this.app.workspace.getActiveFile();
 				if (!file || file.extension !== "md") return false;
 				if (!checking) void this.writeAbout(file);
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "pick-emoji",
+			name: "Pick an emoji for this note",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file || file.extension !== "md") return false;
+				if (!checking) new EmojiModal(this, file, topicName(file.basename, this.app.metadataCache.getFileCache(file)?.headings ?? [])).open();
 				return true;
 			},
 		});
@@ -1429,7 +1441,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * Makes a topic note named [name] from the template, where Obsidian puts new notes, and opens it.
 	 * Templater runs the template when it is on. The note always gets your tag.
 	 */
-	async newTopicNote(name: string) {
+	async newTopicNote(name: string, emoji = "") {
 		const template = this.newNoteTemplate();
 		const parent = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? "");
 		const base = safeName(name);
@@ -1457,6 +1469,7 @@ export default class SpacedWritingPlugin extends Plugin {
 				const raw = fm.tags;
 				const list = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? raw.split(/[,\s]+/).filter(Boolean) : [];
 				if (!list.some((x) => x.replace(/^#/, "").toLowerCase() === tag)) fm.tags = [...list, tag];
+				if (emoji) fm.emoji = emoji;
 			});
 		} catch (e) {
 			new Notice("Could not make the note: " + (e instanceof Error ? e.message : String(e)));
@@ -1464,6 +1477,52 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		await this.app.workspace.getLeaf("tab").openFile(file);
 		new Notice(`Made "${file.basename}". It is a topic now.`);
+	}
+
+	private emojis: Emoji[] | null = null;
+
+	/**
+	 * The emoji to pick from. The full list is got once from jsDelivr and kept in the plugin's folder
+	 * (emoji.json). Without it, or with "Find emoji online" off, a short built-in list.
+	 */
+	async emojiList(): Promise<Emoji[]> {
+		if (this.emojis) return this.emojis;
+		const ad = this.app.vault.adapter;
+		const cache = normalizePath(`${this.manifest.dir ?? ""}/emoji.json`);
+		try {
+			if (await ad.exists(cache)) {
+				const list = parseEmojibase(await ad.read(cache));
+				if (list.length > 500) return (this.emojis = list);
+			}
+		} catch {
+			// No copy kept yet.
+		}
+		if (!this.settings.emojiOnline) return BUILT_IN;
+		try {
+			const r = await Promise.race([requestUrl({ url: EMOJI_URL, throw: false }), sleep(8000).then(() => null)]);
+			const list = r && r.status === 200 ? parseEmojibase(r.text) : [];
+			if (r && list.length > 500) {
+				await ad.write(cache, r.text).catch(() => undefined);
+				return (this.emojis = list);
+			}
+		} catch {
+			// No network: the built-in list.
+		}
+		return BUILT_IN;
+	}
+
+	/** The note's emoji property, or "". */
+	noteEmoji(file: TFile): string {
+		const e = this.app.metadataCache.getFileCache(file)?.frontmatter?.emoji as unknown;
+		return typeof e === "string" ? e.trim() : "";
+	}
+
+	/** Sets the note's emoji property. "" takes it off. The list shows it at once. */
+	async setEmoji(file: TFile, emoji: string) {
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			if (emoji) fm.emoji = emoji;
+			else delete fm.emoji;
+		});
 	}
 
 	async openWhatsNew(since = "") {

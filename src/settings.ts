@@ -97,6 +97,8 @@ export interface Settings {
 	suggestWords: boolean;
 	/** Look up more about each word: word type, how to say it, an example, synonyms. */
 	wordDetails: boolean;
+	/** The emoji picker gets the full emoji list and related words online. */
+	emojiOnline: boolean;
 	/** How big the text in the side bar is. */
 	textSize: "small" | "medium" | "large";
 	/** A part's row: the note's name in full ("Circulatory System: Chambers"), its initials ("CS: Chambers"), or hidden ("Chambers"). */
@@ -132,6 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	obsiSync: "both",
 	suggestWords: true,
 	wordDetails: true,
+	emojiOnline: true,
 	textSize: "medium",
 	noteName: "short",
 	ai: {

@@ -1,6 +1,7 @@
 // "New topic note": asks for a name and says which template it uses, then makes the note.
 // Nothing is made until you click Create (or press Enter).
 import { Modal } from "obsidian";
+import { drawEmojiPicker } from "./emojiModal";
 import type SpacedWritingPlugin from "./main";
 
 export class NewTopicModal extends Modal {
@@ -19,6 +20,15 @@ export class NewTopicModal extends Modal {
 		});
 		const input = contentEl.createEl("input", { attr: { type: "text", placeholder: "Name, like The heart", "aria-label": "Name of the new note" } });
 		input.addClass("sw-new-topic-name");
+		contentEl.createDiv({ cls: "sw-emoji-head", text: "Emoji (you can skip it). It shows in the list in place of the initials." });
+		let emoji = "";
+		const look = contentEl.createEl("input", { cls: "sw-emoji-search", attr: { type: "search", placeholder: "Or look for an emoji, like math", "aria-label": "Look for an emoji" } });
+		const picker = drawEmojiPicker(contentEl, this.plugin, "", (e) => (emoji = e));
+		picker.search("");
+		input.addEventListener("input", () => {
+			if (!look.value.trim()) picker.search(input.value);
+		});
+		look.addEventListener("input", () => picker.search(look.value.trim() || input.value));
 		const row = contentEl.createDiv({ cls: "modal-button-container" });
 		const other = row.createEl("button", { cls: "mod-muted", text: "Use a note I have…", attr: { type: "button" } });
 		other.addEventListener("click", () => {
@@ -35,7 +45,7 @@ export class NewTopicModal extends Modal {
 				return;
 			}
 			this.close();
-			void this.plugin.newTopicNote(name);
+			void this.plugin.newTopicNote(name, emoji);
 		};
 		make.addEventListener("click", go);
 		input.addEventListener("keydown", (e) => {

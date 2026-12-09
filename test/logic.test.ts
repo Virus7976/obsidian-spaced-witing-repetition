@@ -1,3 +1,4 @@
+import { BUILT_IN, datamuseWords, nameWords, parseEmojibase, suggestEmojis } from "../src/emoji";
 import { checkKey, colorWords, markQuotes } from "../src/wordCheck";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -63,7 +64,7 @@ import {
 	cleanName,
 } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
-import { parseCheck, parseWordChecks, rankModels, shortWhy } from "../src/ai";
+import { parseCheck, parseWordChecks, rankModels, shortWhy, splitEmojis } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
 import { inFolders, notePath, tagOf } from "../src/vaultParts";
@@ -957,4 +958,36 @@ test("a card note: its properties and the help in %% are not cards", () => {
 	const cards = parseCards(note);
 	assert.deepEqual(cards.map((c) => [c.word, c.meaning]), [["Mitosis", "Cell division into two cells"]]);
 	assert.equal(parseCards("%% one line %%\nA :: B").length, 1);
+});
+
+test("emoji: the best ones for a name come first", () => {
+	const list = parseEmojibase(JSON.stringify([
+		{ unicode: "🫀", label: "anatomical heart", group: 1, tags: ["heart", "organ", "pulse"] },
+		{ unicode: "❤️", label: "red heart", group: 0, tags: ["heart", "love"] },
+		{ unicode: "🩸", label: "drop of blood", group: 1, tags: ["blood", "bleed"] },
+		{ unicode: "🇦", label: "regional indicator A", group: 9, tags: [] },
+		{ unicode: "🏻", label: "light skin tone", group: 2, tags: ["skin"] },
+	]));
+	assert.equal(list.length, 3);
+	assert.deepEqual(suggestEmojis("The Heart", [], list).map((e) => e.e).slice(0, 2).sort(), ["❤️", "🫀"]);
+	assert.equal(suggestEmojis("Circulatory System", ["blood"], list)[0].e, "🩸");
+	assert.deepEqual(nameWords("2026 The Circulatory System"), ["2026", "circulatory"]);
+	assert.equal(suggestEmojis("Bacteria", [], BUILT_IN)[0].e, "🦠");
+	assert.deepEqual(parseEmojibase("not json"), []);
+});
+
+test("emoji: Datamuse words, and school words on the full list", () => {
+	assert.deepEqual(datamuseWords([{ word: "blood flow" }, { word: "blood" }, { word: "cardiovascular system" }]), ["blood", "cardiovascular"]);
+	const list = parseEmojibase(JSON.stringify([
+		{ unicode: "🫀", label: "anatomical heart", group: 1, tags: ["heart"] },
+		{ unicode: "🧛", label: "vampire", group: 1, tags: ["blood"] },
+		{ unicode: "🧛‍♂️", label: "man vampire", group: 1, tags: ["blood"] },
+	]));
+	assert.equal(list.length, 2);
+	assert.equal(suggestEmojis("Circulatory System", [], list)[0].e, "🫀");
+});
+
+test("emoji: the emoji in an AI answer", () => {
+	assert.deepEqual(splitEmojis("🫀 🩸, 🫁 heart 🫀 ❤️"), ["🫀", "🩸", "🫁", "❤️"]);
+	assert.deepEqual(splitEmojis(""), []);
 });

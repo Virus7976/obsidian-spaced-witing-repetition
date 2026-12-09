@@ -256,6 +256,11 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								},
 							},
 							{
+								name: "Find emoji online",
+								desc: "The emoji picker (in New topic note, and the command Pick an emoji for this note) gets the full emoji list from jsDelivr once, and asks Datamuse for words like the note name. Off: a short built-in list.",
+								control: { type: "toggle", key: "emojiOnline" },
+							},
+							{
 								name: "Text size",
 								desc: "How big the text in the side bar is: the list, and what opens under a row.",
 								control: {

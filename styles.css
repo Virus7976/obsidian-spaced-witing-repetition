@@ -260,3 +260,41 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-pics-below > .sw-note .sw-note-pic { display: none; }
 .sw-ai-pics { max-height: none; margin-top: var(--size-4-2); }
 .sw-ai-picked { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-ui-small); }
+
+/* Emoji picker */
+.sw-emoji-head {
+	margin: 12px 0 6px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.sw-emoji-search {
+	width: 100%;
+	margin-bottom: 8px;
+}
+.sw-emoji-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+	gap: 4px;
+	max-height: 200px;
+	overflow-y: auto;
+}
+.sw-emoji-grid .sw-emoji {
+	font-size: 22px;
+	height: 40px;
+	padding: 0;
+	background: transparent;
+	box-shadow: none;
+	border: 1px solid transparent;
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+.sw-emoji-grid .sw-emoji:hover {
+	background: var(--background-modifier-hover);
+}
+.sw-emoji-grid .sw-emoji.is-picked {
+	border-color: var(--interactive-accent);
+	background: var(--background-modifier-active-hover);
+}
+.sw-emoji-status:empty {
+	display: none;
+}

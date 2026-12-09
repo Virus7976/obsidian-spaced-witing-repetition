@@ -1,5 +1,12 @@
 # What's new
 
+## 0.13.16 (9 Dec 2026)
+
+- **Emoji for a topic.** New topic note now shows emoji that fit the name. Click one, and the note gets it as its `emoji` property. The list shows it in place of the initials.
+- When AI is set up, AI picks emoji first. The full emoji list (from Emojibase) and words like the name (from Datamuse) give more to pick from. A search box finds others, like "math".
+- New command: **Pick an emoji for this note**, for notes you already have. Click the emoji again to take it off.
+- Setting **Find emoji online** (Settings → Writing → Look). Off: a short built-in list.
+
 ## 0.13.15 (9 Dec 2026)
 
 - **A card can be its own note.** A note with `categories: [[Cards]]` (or the tag #card) is a card note. Write one card in it: `Front :: Back`, `Front ::: Back` for both ways, a cloze, or a > quote. Its properties (dateCreated, last, tags, topic) help you find it later, in search or a Base. Cards.md still works too.

@@ -119,11 +119,12 @@ In the simple way, AI reads what you wrote under a heading with the thing's name
 
 ## Network use
 
-The plugin uses the network only for three things:
+The plugin uses the network only for these things:
 
 - The optional AI check, only after you set it up. When it looks for a model app on your own computer, it only asks `127.0.0.1`.
 - The **Add a word** prompt, when you type a word: it asks [Datamuse](https://www.datamuse.com/api/) (`api.datamuse.com`, free, no account) for spelling suggestions and a short meaning. Only the word you type is sent. Nothing else is sent, and nothing is sent when the prompt is closed.
 - **Word details** (on by default, turn off in **Settings → Words**): for each saved word, once, it asks [dictionaryapi.dev](https://dictionaryapi.dev/) (`api.dictionaryapi.dev`, free, no account) and Datamuse for the word type, an example and synonyms. Only the word is sent. The answers are kept in the plugin's data file, so each word is asked only once.
+- **The emoji picker** (turn off with **Find emoji online** in **Settings → Writing → Look**): once, it gets the emoji list from [Emojibase](https://emojibase.dev/) on jsDelivr (`cdn.jsdelivr.net`) and keeps it in the plugin's folder. It asks Datamuse for words like the note name you type, to find more emoji. Only that name is sent.
 
 ## Install by hand
 

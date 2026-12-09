@@ -94,6 +94,14 @@ export class Ai {
 		return job;
 	}
 
+	/** Emoji that fit a topic name, best first, at most 12. Empty when AI is not set up or did not answer. */
+	async emojis(name: string): Promise<string[]> {
+		if (!this.usable() || !name.trim()) return [];
+		const system = "You pick emoji for a study topic. Answer with only 12 emoji that fit the topic, best first, separated by spaces. Pick emoji that show the thing itself, not feelings. No words.";
+		const text = await this.call(this.s, this.key(), system, `Topic: ${cut(name.trim(), 120)}`, 120).catch(() => "");
+		return splitEmojis(text);
+	}
+
 	/** Check my words: for each word, if the paragraph uses it right, and a right sentence. Null when AI did not answer. */
 	async checkWords(paragraph: string, words: { word: string; meaning: string; found?: string }[]): Promise<WordCheck[] | null> {
 		if (!this.usable()) return null;
@@ -450,4 +458,18 @@ export function rankModels(list: RawModel[]): ServiceModel[] {
 		out.push({ id, hint, score: (thinks ? 100 : 0) + (SMALL.test(id) ? 0 : 10), price: isFinite(price) && price > 0 ? price : 1 });
 	}
 	return out.sort((a, b) => a.score - b.score || a.price - b.price || a.id.localeCompare(b.id)).map(({ id, hint }) => ({ id, hint }));
+}
+
+/** The emoji in an AI answer, each once, at most 12. Words and marks between them are left out. */
+export function splitEmojis(text: string): string[] {
+	// One emoji: a picture, with its variation mark, skin tone, and the parts joined to it (👩‍🔬).
+	const one = /\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})*(?:‍\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})*)*/gu;
+	const out: string[] = [];
+	for (const m of (text || "").matchAll(one)) {
+		const segment = m[0];
+		if (out.includes(segment)) continue;
+		out.push(segment);
+		if (out.length >= 12) break;
+	}
+	return out;
 }
