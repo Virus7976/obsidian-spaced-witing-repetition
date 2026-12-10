@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.49 (10 Dec 2026)
+
+- **Vim keys in the topic search box.** Ctrl+J and Ctrl+K move at any time. Or press Tab: then j and k move, l picks, and i goes back to typing. The box gets a colored edge while j and k move.
+
 ## 0.13.48 (10 Dec 2026)
 
 - **The side bar follows your cursor.** The topic of the heading your cursor is under is on top, in every paragraph under that heading. Go back to a heading you are done with, and its topic comes back to the top, open, so you see its result again. It goes down only when the cursor is under another heading.

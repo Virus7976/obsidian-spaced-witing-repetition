@@ -390,3 +390,9 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-wordnotes-status {
 	margin-inline-end: auto;
 }
+
+/* Topic search box: moving mode (Tab), so j and k move. */
+.prompt-input.sw-moving {
+	caret-color: transparent;
+	box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
