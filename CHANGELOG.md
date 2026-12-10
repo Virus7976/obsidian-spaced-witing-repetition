@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.42 (9 Dec 2026)
+
+- **Better AI grading.** AI checks your answer against your note first. It can still use what it knows: it always catches a wrong fact, and it asks for a point that is not in your note only when the question clearly needs it. It never marks you down for what the question already says.
+
 ## 0.13.41 (9 Dec 2026)
 
 - **AI grades only on what your note says.** It no longer marks you down for facts that are not in your note, or for things the question already says. Answers are checked again with this rule.

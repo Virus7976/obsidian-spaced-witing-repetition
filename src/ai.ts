@@ -35,9 +35,8 @@ const SYSTEM =
 	"Judge understanding, not wording or style. The note may hold more than the question asks: only judge what the question needs. " +
 	"Grade: 1 = wrong or mostly missing, 2 = partly right with real gaps, 3 = right, small gaps, 4 = clear and complete. " +
 	"right: up to 3 things the answer got right. missed: up to 3 things wrong or missing that matter, most important first. " +
-	"Each item under 15 words, plain English. Use the note's facts. " +
-	"Judge only against what the note says. Never ask for a fact the note does not state, even a true one: no extra function, cause or detail from what you know. " +
-	"Never count as missed what the question itself already says. The grade follows the same rule. " +
+	"Each item under 15 words, plain English. Use the note's facts first. You may also use what you know: always catch a wrong fact, and name a missing point the note lacks only when the question clearly needs it. " +
+	"Never count as missed what the question itself already says. " +
 	"wrong: up to 3 parts of the answer that are wrong. unclear: up to 3 parts of the answer that are only partly right or unclear. " +
 	"For wrong and unclear, copy the answer's own words exactly, 2 to 12 words each, no changes. Leave them empty when there are none. " +
 	'Answer with JSON only: {"grade": n, "right": ["..."], "missed": ["..."], "wrong": ["..."], "unclear": ["..."]}';
@@ -330,8 +329,8 @@ export class Ai {
 }
 
 function memoKey(prompt: string, note: string, answer: string): string {
-	// "v2": answers checked with the old rules (which asked for facts not in the note) are checked again.
-	return hashId("v2\u0000" + prompt + "\u0000" + forAi(note, NOTE_MAX) + "\u0000" + answer.trim());
+	// "v3": answers checked with older rules are checked again.
+	return hashId("v3\u0000" + prompt + "\u0000" + forAi(note, NOTE_MAX) + "\u0000" + answer.trim());
 }
 
 /** Same text with case and spaces ignored, to find AI's quotes in the answer. */
