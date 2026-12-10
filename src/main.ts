@@ -17,7 +17,7 @@ import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
 import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
-import { wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
+import { AI_TAG, wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
 import { TopicPicker, topicHeading } from "./topicPicker";
 import { checkKey, colorByParagraph, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
@@ -289,6 +289,7 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	private async ready() {
 		await this.loadObsi();
+		void this.tagAiNotes();
 		this.syncTopicsSoon();
 		this.warnChecksSize();
 		const fresh = !this.data.welcomed;
@@ -892,6 +893,32 @@ export default class SpacedWritingPlugin extends Plugin {
 		const was = this.data.wordNotes[path];
 		if (!was) return false;
 		return hashId(await this.app.vault.read(f)) === was ? "mine" : false;
+	}
+
+	/**
+	 * Word notes made before the ai-made tag get it, so every AI note can be found or filtered out.
+	 * A note still as the plugin made it stays "made by the plugin": its saved fingerprint is updated.
+	 */
+	private async tagAiNotes() {
+		const folder = normalizePath(this.settings.wordFolder) + "/";
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			if (!f.path.startsWith(folder)) continue;
+			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+			if (typeof fm?.madeBy !== "string") continue;
+			const tags: unknown = fm.tags;
+			const list = Array.isArray(tags) ? tags.map(String) : typeof tags === "string" ? tags.split(/[\s,]+/) : [];
+			if (list.includes(AI_TAG)) continue;
+			try {
+				const wasMine = (await this.mayWriteWordNote(f.path)) === "mine";
+				await this.app.fileManager.processFrontMatter(f, (m: Record<string, unknown>) => {
+					m.tags = [...list.filter(Boolean), AI_TAG];
+				});
+				if (wasMine) this.data.wordNotes[f.path] = hashId(await this.app.vault.read(f));
+			} catch (e) {
+				console.error("Spaced Writing: could not tag", f.path, e);
+			}
+		}
+		this.saveSoon();
 	}
 
 	/** Is this word's note one to make, or to make again (made by the main AI, and the heavy one is set up now)? */

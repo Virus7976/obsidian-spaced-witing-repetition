@@ -74,9 +74,13 @@ export function wiktionaryUrl(word: string): string {
  * says where it is from: the dictionary ([^dict], with a link), or AI ([^ai]). `dict` is the dictionary
  * page, when the dictionary had the word.
  */
+/** The tag on every note AI writes. */
+export const AI_TAG = "ai-made";
+
 export function wordNoteText(word: string, mine: string, n: WordNote, date: string, model: string, dict?: string): string {
 	const mark = (fromDict: boolean) => (fromDict && dict ? " [^dict]" : " [^ai]");
-	const out: string[] = ["---", "tags:", "  - vocab", `word: ${yamlText(word)}`];
+	// ai-made: every note AI writes carries it, so you can find or filter out AI notes (tag:#ai-made).
+	const out: string[] = ["---", "tags:", "  - vocab", `  - ${AI_TAG}`, `word: ${yamlText(word)}`];
 	if (n.pos) out.push(`pos: ${yamlText(n.pos)}`);
 	if (n.say) out.push(`say: ${yamlText(n.say)}`);
 	out.push(`dateCreated: ${date}`, `madeBy: ${yamlText(model)}`, "---", "");

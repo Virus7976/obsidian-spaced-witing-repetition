@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.45 (10 Dec 2026)
+
+- **Word notes are tagged ai-made.** Every word note AI writes gets the tag `ai-made`, so you can find or filter out AI notes with `tag:#ai-made`. Word notes you already have get the tag too, once, when Obsidian starts.
+
 ## 0.13.44 (10 Dec 2026)
 
 - **Almost and Wrong now teach.** The why says what your sentence says now, what the mistake is, and what the word really means. The fix changes only what the mistake needs.

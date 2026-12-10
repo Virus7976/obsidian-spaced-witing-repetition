@@ -1107,7 +1107,7 @@ test("word notes: written, then read back as the reference", () => {
 	assert.ok(n);
 	assert.equal(n?.meanings.length, 2);
 	const text = wordNoteText("cardinal", "a counting number", n!, "2026-12-09", "deepseek-flash", "https://en.wiktionary.org/wiki/cardinal");
-	assert.ok(text.startsWith("---\ntags:\n  - vocab\nword: cardinal\n"));
+	assert.ok(text.startsWith("---\ntags:\n  - vocab\n  - ai-made\nword: cardinal\n"));
 	assert.ok(text.includes("> [!abstract] The meaning you are learning\n> a counting number"));
 	assert.ok(text.includes('1. *adjective*: Of the greatest importance; chief. [^dict]\n    - "Lying is a cardinal sin."'));
 	assert.ok(text.includes("2. *noun*: A senior priest of the Catholic Church. [^ai]"));
@@ -1146,4 +1146,9 @@ test("an almost that names its mistake keeps a longer why", () => {
 	const r = parseWordChecks(text, ["battened"], ["battened"]);
 	assert.equal(r?.[0].right, false);
 	assert.equal(r?.[0].why, why);
+});
+
+test("a word note made by AI has the ai-made tag", () => {
+	const text = wordNoteText("pallor", "", { pos: "", say: "", meanings: [{ pos: "noun", def: "Paleness.", example: "", from: 1 }], use: [], mistakes: [], like: [], roots: "", rootsFromDict: false, examples: [] }, "2026-12-10", "m");
+	assert.match(text, /^---\ntags:\n {2}- vocab\n {2}- ai-made\n/);
 });
