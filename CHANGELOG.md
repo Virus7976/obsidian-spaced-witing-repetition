@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.44 (10 Dec 2026)
+
+- **Almost and Wrong now teach.** The why says what your sentence says now, what the mistake is, and what the word really means. The fix changes only what the mistake needs.
+- An "Almost" whose why only says the meaning fits is now Right. A spelling mistake alone stays Right, with the spelling shown.
+
 ## 0.13.43 (10 Dec 2026)
 
 - **Checking many words works.** Before, a paragraph with many saved words could fail with "AI's answer could not be read". Now AI checks at most 5 words a call, all at the same time. If an answer is cut off, the words that came back whole still show.

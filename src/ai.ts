@@ -188,7 +188,7 @@ export class Ai {
 			.join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
 		// Judging a word in a sentence is worth a moment of thinking.
-		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 200 + 260 * words.length, "low");
+		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 200 + 320 * words.length, "low");
 		const out = parseWordChecks(
 			text,
 			words.map((w) => w.word),
@@ -390,9 +390,9 @@ export interface WordCheck {
 }
 
 /** At most two sentences, never cut in a word: a long answer is hard to read in the side bar. */
-export function shortWhy(text: string, max = 220): string {
+export function shortWhy(text: string, max = 220, n = 2): string {
 	const sentences = text.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [text];
-	let out = sentences.slice(0, 2).join("").trim() || text;
+	let out = sentences.slice(0, n).join("").trim() || text;
 	if (out.length > max) out = out.slice(0, max).replace(/\s+\S*$/, "") + "…";
 	return out;
 }
@@ -417,7 +417,8 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 		// Only a real spelling of this word: not "right", not another word.
 		const spelt = spelling.toLowerCase() === found.toLowerCase() || !usesWord(spelling, mine) ? "" : spelling;
 		let right = result ? result === "right" : x.right === true || x.right === "true";
-		let why = shortWhy(str(x.why, 600));
+		// Right: a short why. Almost or wrong: room to teach what was off.
+		let why = result === "right" ? shortWhy(str(x.why, 600)) : shortWhy(str(x.why, 800), 480, 4);
 		// The fix is their own sentence with only the spelling changed: the use was right.
 		if (!right && spelt && onlySpelling(paragraph, found, spelt, str(x.fix, 400))) {
 			right = true;
@@ -430,6 +431,11 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 		const namesMistake = /\b(wrong|incorrect|misused|doesn'?t fit|does not fit|do not fit|don'?t fit|should be|should use|instead of|not used|awkward|odd|a stretch|unclear|grammar|preposition)\b/i.test(fullWhy);
 		if (!right && result !== "wrong" && otherSense && !namesMistake) {
 			right = true;
+		}
+		// "Almost", but the why only says the meaning fits and names no mistake: it is right.
+		if (!right && result === "almost" && !namesMistake && /\b(fits|is right|is correct|works|used (it )?(well|right|correctly))\b/i.test(fullWhy)) {
+			right = true;
+			if (spelt) why = `You used it right. Only the spelling was off: ${spelt}.`;
 		}
 		// "Right, though the sentence is awkward": the why names a problem, so it is not right.
 		const flagged = right && /\b(awkward|odd|clumsy|unnatural|strange|a stretch|not quite|doesn'?t quite|does not quite|unclear)\b/i.test(why);
@@ -560,9 +566,12 @@ const WORDS_SYSTEM =
 	"(an object after a verb that takes none, the wrong preposition), or a shade of meaning that is a little off. " +
 	'"wrong" when the meaning does not fit. A spelling mistake alone does not change the result. ' +
 	"spelling: the right spelling when they misspelled it, else empty. " +
-	"why: one or two short sentences, under 30 words, plain English. Say what the word means and how it is used. For almost or wrong, name the exact mistake, " +
-	"for example: Capitulate takes no object. You capitulate, or capitulate to someone. You do not capitulate a point. " +
-	"fix: for almost or wrong, their own sentence fixed so it uses the word (in any form) the right way. It MUST contain the word. When the word cannot be used right there, fix is empty: give instead. " +
+	"why, for right: one or two short sentences, under 30 words, plain English: what the word means and why it fits. " +
+	"why, for almost or wrong: teach them, in 3 or 4 short sentences, under 70 words, plain English. First, what their sentence says now when read with the real meaning. " +
+	"Then the exact mistake and why it is one. Then what the word really means and how people use it. " +
+	"For example: You capitulated my point says you gave up my point to someone. Capitulate takes no object: it means to give in. You capitulate, or capitulate to someone. " +
+	"Never only say that the meaning fits: if it fits, the result is right. " +
+	"fix: for almost or wrong, their own sentence fixed so it uses the word (in any form) the right way. Change only what the mistake needs, so they can see what changed. It MUST contain the word. When the word cannot be used right there, fix is empty: give instead. " +
 	"instead: for almost or wrong, one word that fits what they meant, if there is one; else empty. " +
 	"example: one short new sentence that MUST contain the word itself, used right in meaning and grammar. Never repeat their mistake. " +
 	"Before you answer, read your fix and example again: each must be correct, natural English. If a fix would be worse than what they wrote, they were right. " +

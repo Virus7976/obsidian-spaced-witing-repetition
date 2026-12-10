@@ -1131,3 +1131,19 @@ test("a cut-off word check keeps the words that are whole", () => {
 	assert.equal(parseWordChecks(cut, ["dank", "pallor"], ["dank", "pallor"])?.length, 1);
 	assert.equal(wordItems("no json"), null);
 });
+
+test("an almost that names no mistake is right", () => {
+	const text = '{"words": [{"word": "forbearance", "found": "forbearence", "result": "almost", "spelling": "forbearance", "why": "The meaning of patient restraint fits.", "fix": "something deep inside me thought of it with warm-hearted forbearance.", "instead": "", "example": "She showed great forbearance."}]}';
+	const r = parseWordChecks(text, ["forbearance"], ["forbearence"]);
+	assert.equal(r?.[0].right, true);
+	assert.equal(r?.[0].almost, false);
+	assert.match(r?.[0].why ?? "", /spelling/);
+});
+
+test("an almost that names its mistake keeps a longer why", () => {
+	const why = "You battened the judge says you fastened him down with boards. That is not what you meant. Batten means to fasten with strips of wood. People batten down hatches.";
+	const text = JSON.stringify({ words: [{ word: "battened", found: "battened", result: "wrong", why, fix: "", instead: "silenced", example: "They battened down the hatches." }] });
+	const r = parseWordChecks(text, ["battened"], ["battened"]);
+	assert.equal(r?.[0].right, false);
+	assert.equal(r?.[0].why, why);
+});
