@@ -1127,6 +1127,26 @@ export default class SpacedWritingPlugin extends Plugin {
 		return colored;
 	}
 
+	/**
+	 * The cursor came back under a topic's heading, and the list has no AI answer for it (Obsidian restarted,
+	 * or the list was made again). What is under the heading was checked before: show that answer again.
+	 * AI is not asked again.
+	 */
+	async restoreCheck(editor: Editor, id: string): Promise<boolean> {
+		const sec = sectionAt(editor);
+		const text = paragraphAt(editor);
+		const whole = this.settings.ai.checkScope === "paragraph" ? text : sec.text || text;
+		if (!whole) return false;
+		const before = this.data.checked[checkKey(whole)]?.topic;
+		if (!before || before.id !== id) return false;
+		const notes = this.noteTopics();
+		const known = notes.find((n) => n.id === id);
+		const v = this.views()[0];
+		if (!known || !v) return false;
+		await v.showTopicCheck(this.turnFor(known, notes), whole, before.ai);
+		return true;
+	}
+
 	/** Check my words: the paragraph at the cursor, every saved word in it, even spelled wrong. */
 	/**
 	 * Check my words (Alt+K): checks the paragraph at the cursor two ways. The topic in your list it is

@@ -157,6 +157,13 @@ export class SessionView extends ItemView {
 		// A heading with no topic (Links, Vocab): the topic you were on stays on top.
 		if (!it || it.topic.id === this.current) return;
 		this.current = it.topic.id;
+		// No answer in the list, but this was checked before: that answer comes back, with no new AI call.
+		if (!it.ai && !it.grade) {
+			void this.plugin.restoreCheck(editor, it.topic.id).then((shown) => {
+				if (!shown && this.simple) this.draw();
+			});
+			return;
+		}
 		// Back on a topic that has a result: open it, so you see the result again.
 		if (it.ai || it.usage || it.grade) {
 			for (const o of this.items) o.open = false;

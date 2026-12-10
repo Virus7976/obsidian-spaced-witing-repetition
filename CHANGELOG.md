@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.51 (10 Dec 2026)
+
+- **Old AI answers come back.** When Obsidian restarts, or the list is made again, the list forgets AI's answers. Now, when your cursor goes back under a heading you checked, and the writing there did not change, the AI answer shows again. AI is not asked again.
+
 ## 0.13.50 (10 Dec 2026)
 
 - **A checked topic stays on top.** It no longer jumps down right after a check. It goes down only when you move the cursor under the heading of another topic. A heading with no topic, like Links or Vocab, keeps it on top. Changes to the note, like the colors a check adds, never move it.
