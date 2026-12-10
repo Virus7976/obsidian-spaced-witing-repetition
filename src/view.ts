@@ -64,6 +64,8 @@ interface Item extends Turn {
 	peek?: boolean;
 	/** AI picked the grade: how it was before, so you can change it. */
 	aiBefore?: GradeBefore;
+	/** How the card was before this list graded it: so the grade can still be changed, as long as it is in the list. */
+	undo?: GradeBefore;
 	/** When you last used it: answered it, checked writing against it, or used the word. Newest is at the top. */
 	usedAt?: number;
 }
@@ -156,6 +158,9 @@ export class SessionView extends ItemView {
 		const it = fits.sort((a, b) => Number(!!a.topic.obsi) - Number(!!b.topic.obsi) || (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
 		// A heading with no topic (Links, Vocab): the topic you were on stays on top.
 		if (!it || it.topic.id === this.current) return;
+		// The topic you leave closes.
+		const left = this.items.find((i) => i.topic.id === this.current);
+		if (left) left.open = false;
 		this.current = it.topic.id;
 		// No answer in the list, but this was checked before: that answer comes back, with no new AI call.
 		if (!it.ai && !it.grade) {
@@ -228,7 +233,7 @@ export class SessionView extends ItemView {
 			return !!c && (cardKind(c) === LEARNING || cardKind(c) === RELEARNING) && c.due <= now;
 		});
 		if (!back.length || this.items.some((i) => i.open)) return;
-		for (const it of back) Object.assign(it, { grade: null, days: 0, open: false, answer: "", ai: null });
+		for (const it of back) Object.assign(it, { grade: null, days: 0, open: false, answer: "", ai: null, undo: undefined, aiBefore: undefined });
 		this.items = [...this.items.filter((i) => !back.includes(i)), ...back];
 		this.draw();
 	}
@@ -862,8 +867,16 @@ export class SessionView extends ItemView {
 	/** "Did you have it right?" with two buttons. The days until it comes back show on hover. */
 	private drawGrades(wrap: HTMLElement, it: Item) {
 		if (it.grade && !it.aiBefore) {
-			// Graded already: say how, with no buttons. Nothing is graded twice.
-			wrap.createDiv({ cls: "sw-answer sw-ai-picked", text: `Marked ${gradeName(it.grade)} · back in ${daysLabel(it.days)}` });
+			// Graded already: say how. One button changes it, while it is in the list.
+			const done = wrap.createDiv({ cls: "sw-answer" });
+			done.createSpan({ cls: "sw-ai-picked", text: `Marked ${gradeName(it.grade)} · back in ${daysLabel(it.days)}` });
+			if (it.undo) {
+				const other = it.grade === RIGHT ? WRONG : RIGHT;
+				const b = done.createEl("button", { cls: "sw-answer-btn", attr: { type: "button" } });
+				setIcon(b.createSpan({ cls: "sw-answer-icon" }), other === RIGHT ? "check" : "x");
+				b.createSpan({ text: `Change to ${gradeName(other)}` });
+				b.addEventListener("click", () => this.grade(it, other));
+			}
 			return;
 		}
 		const days = preview(this.plugin.data.cards[it.topic.id], this.plugin.sharedId(it.topic), Date.now());
@@ -1137,6 +1150,7 @@ export class SessionView extends ItemView {
 		if (!it.ai || it.grade || !it.open || !this.simple || !this.plugin.settings.ai.autoGrade) return;
 		const g = it.ai.grade >= RIGHT ? RIGHT : WRONG;
 		it.aiBefore = this.plugin.gradeBefore(it.topic);
+		it.undo = it.aiBefore;
 		it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
 		it.grade = g;
 	}
@@ -1145,22 +1159,26 @@ export class SessionView extends ItemView {
 		if (!it.open) return;
 		this.markUsed(it);
 		if (it.grade) {
-			// Only a grade AI picked can change: it goes back first, then yours is given.
-			const before = it.aiBefore;
+			// A grade can change while it is in the list: the card goes back first, then the new grade is given.
+			const before = it.aiBefore ?? it.undo;
 			if (!before) return;
 			it.aiBefore = undefined;
+			it.undo = before;
 			if (g !== it.grade) {
 				this.plugin.undoGrade(it.topic, before);
 				it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
 				it.grade = g;
 			}
-			it.open = false;
+			// In the list, the topic you are on stays open, so you can still read it. It closes when you go
+			// on to another topic's heading.
+			it.open = this.simple;
 			this.draw();
 			return;
 		}
+		it.undo = this.plugin.gradeBefore(it.topic);
 		it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
 		it.grade = g;
-		it.open = false;
+		it.open = this.simple;
 		this.draw();
 		if (!this.running) this.plugin.sessionDone();
 	}

@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.52 (10 Dec 2026)
+
+- **A topic stays open after you grade it.** You can still read it. It closes when you go on to another topic's heading.
+- **Change a grade any time.** A graded topic has a "Change to Right" (or Wrong) button, also after you press OK, as long as it is in the list.
+
 ## 0.13.51 (10 Dec 2026)
 
 - **Old AI answers come back.** When Obsidian restarts, or the list is made again, the list forgets AI's answers. Now, when your cursor goes back under a heading you checked, and the writing there did not change, the AI answer shows again. AI is not asked again.
