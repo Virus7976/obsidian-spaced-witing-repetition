@@ -1,12 +1,12 @@
 # What's new
 
-## 0.13.39 (9 Dec 2026)
-
-- **No more Start button.** When topics are waiting, the side bar shows the list by itself.
-
 ## 0.13.40 (9 Dec 2026)
 
 - **The topic search box uses the side bar order.** The topics in your side bar list come first, in the same order. Every other topic comes after them.
+
+## 0.13.39 (9 Dec 2026)
+
+- **No more Start button.** When topics are waiting, the side bar shows the list by itself.
 
 ## 0.13.38 (9 Dec 2026)
 
