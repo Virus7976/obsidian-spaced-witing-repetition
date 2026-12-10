@@ -110,11 +110,45 @@ export class SessionView extends ItemView {
 		this.registerDomEvent(root, "keydown", (e) => this.onKey(e));
 		// A card in its 1 or 10 minute learning step comes back into this list when it is due.
 		this.registerInterval(window.setInterval(() => this.bringBack(), 20 * 1000));
+		// When you go on to another heading, the topics you are done with go to the bottom.
+		this.registerInterval(window.setInterval(() => this.watchHeading(), 700));
 		this.draw();
 	}
 
 	async onClose() {
 		this.contentEl.empty();
+	}
+
+	/** The heading the cursor was under, the last time we looked. */
+	private lastHeading: string | null = null;
+	/** The topic you work on now: it stays on top until you go to another heading. */
+	private current: string | null = null;
+
+	/** The cursor went under another heading: the topic you were on goes to the bottom with the other done ones. */
+	private watchHeading() {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (!view) return;
+		const editor = view.editor;
+		let heading = "";
+		for (let n = editor.getCursor().line; n >= 0; n--) {
+			const line = editor.getLine(n);
+			if (/^#{1,6}\s/.test(line)) {
+				heading = `${view.file?.path ?? ""}#${n}:${line}`;
+				break;
+			}
+		}
+		if (heading === this.lastHeading) return;
+		const first = this.lastHeading === null;
+		this.lastHeading = heading;
+		if (first || !this.current) return;
+		this.current = null;
+		if (this.plugin.settings.listSort === "due" && this.simple) this.draw();
+	}
+
+	/** You worked on this topic just now: it is the current one, and later it goes to the bottom. */
+	private markUsed(it: Item) {
+		it.usedAt = Date.now();
+		this.current = it.topic.id;
 	}
 
 	/** A list is up and not every question is graded. */
@@ -429,7 +463,11 @@ export class SessionView extends ItemView {
 		const by: Record<ListSort, (a: Item, b: Item) => number> = {
 			// The list comes due first, so its own order is the due order.
 			// The ones you used go to the top, newest first. The rest stay in due order.
-			due: (a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0),
+			// The one you work on now is on top. The ones you are done with go to the bottom, the last one done last.
+			due: (a, b) => {
+				const place = (i: Item) => (i.topic.id === this.current ? 0 : i.usedAt || i.grade ? 2 : 1);
+				return place(a) - place(b) || (place(a) === 2 ? (a.usedAt ?? 0) - (b.usedAt ?? 0) : 0);
+			},
 			name: (a, b) => name(a).localeCompare(name(b)),
 			kind: (a, b) => this.kindOf(a).localeCompare(this.kindOf(b)),
 			answered: (a, b) => (card(b)?.lastAt ?? 0) - (card(a)?.lastAt ?? 0),
@@ -862,7 +900,7 @@ export class SessionView extends ItemView {
 		const id = topicFor(paragraph, heading, topics);
 		const it = open.find((i) => i.topic.id === id);
 		if (!it) return false;
-		it.usedAt = Date.now();
+		this.markUsed(it);
 		await this.check(it, paragraph);
 		if (it.grade || !this.plugin.ai.usable()) return { id: it.topic.id, ai: it.ai };
 		// check() may have asked AI already: the same question is asked once, and this waits for it.
@@ -908,7 +946,7 @@ export class SessionView extends ItemView {
 
 	/** The topics in the side bar, in the order they show. */
 	listTopics(): Topic[] {
-		return this.items.map((i) => i.topic);
+		return this.simple ? this.shownItems().map((i) => i.topic) : this.items.map((i) => i.topic);
 	}
 
 	listItems(): ObsiItem[] {
@@ -992,7 +1030,7 @@ export class SessionView extends ItemView {
 		it.ai = ai;
 		it.peek = false;
 		it.open = true;
-		it.usedAt = Date.now();
+		this.markUsed(it);
 		this.draw();
 		await this.app.workspace.revealLeaf(this.leaf);
 		this.bodyEl.querySelector(".is-open")?.scrollIntoView({ block: "nearest" });
@@ -1078,7 +1116,7 @@ export class SessionView extends ItemView {
 
 	private grade(it: Item, g: Grade) {
 		if (!it.open) return;
-		it.usedAt = Date.now();
+		this.markUsed(it);
 		if (it.grade) {
 			// Only a grade AI picked can change: it goes back first, then yours is given.
 			const before = it.aiBefore;

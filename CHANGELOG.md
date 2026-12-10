@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.47 (10 Dec 2026)
+
+- **Done topics go to the bottom by themselves.** The topic you write about now stays on top. When the cursor goes to another heading, it moves to the bottom of the list. No new list is needed. (Sort: Due first.)
+- **The topic search box matches the side bar.** Same topics, same order, with your filters.
+
 ## 0.13.46 (10 Dec 2026)
 
 - **A cleaner filter menu.** Three groups, each opens to the side: Show (which kind), Tag, and Sort. Each shows what is picked now, like "Tag: Without #ai-made". Only due and Hide answered stay on top. Clear filters puts everything back.
