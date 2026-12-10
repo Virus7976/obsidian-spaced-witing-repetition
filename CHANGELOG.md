@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.41 (9 Dec 2026)
+
+- **AI grades only on what your note says.** It no longer marks you down for facts that are not in your note, or for things the question already says. Answers are checked again with this rule.
+
 ## 0.13.40 (9 Dec 2026)
 
 - **The topic search box uses the side bar order.** The topics in your side bar list come first, in the same order. Every other topic comes after them.
