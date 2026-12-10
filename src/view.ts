@@ -122,8 +122,12 @@ export class SessionView extends ItemView {
 		return this.items.some((i) => !i.grade);
 	}
 
+	/** The list was built by itself once since the last list. */
+	private autoTried = false;
+
 	/** Shows today's questions. */
 	start(turns: Turn[]) {
+		this.autoTried = false;
 		this.items = turns.map((t) => ({ ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0 }));
 		this.draw();
 	}
@@ -635,6 +639,11 @@ export class SessionView extends ItemView {
 		if (due || fresh) {
 			const b = el.createEl("button", { text: "Start", attr: { type: "button" } });
 			b.addEventListener("click", () => void this.plugin.startSession());
+			// Topics are waiting: the list comes up by itself. Once, so an empty pick cannot loop.
+			if (!this.autoTried) {
+				this.autoTried = true;
+				window.setTimeout(() => void this.plugin.startSession(false, true), 0);
+			}
 		}
 	}
 

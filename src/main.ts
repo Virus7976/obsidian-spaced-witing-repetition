@@ -541,7 +541,8 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** Starts today's list. When a list is up, it puts the next question into your note instead. */
 	/** New: a fresh list now, even when one is up. Words you just used wrong or almost right go first. */
-	async startSession(fresh = false) {
+	/** Quiet: builds the list in the side bar that is already open, with no notice and without showing the side bar. */
+	async startSession(fresh = false, quiet = false) {
 		const open = this.views()[0];
 		// Words you just used wrong, then topics you tapped Fuzzy on, on the phone, since you last wrote about them here.
 		const missed = [...(fresh ? (open?.missedIds() ?? []) : []), ...this.phoneMissed()];
@@ -595,6 +596,10 @@ export default class SpacedWritingPlugin extends Plugin {
 				.filter((t): t is Topic => !!t);
 		};
 		const picks = firstOf(this.settings.show === "few" ? [...pick(notes, this.settings.sessionSize), ...pick(obsi, this.settings.obsiPerSession)] : everything());
+		if (quiet) {
+			if (picks.length) this.views()[0]?.start(picks.map((t) => this.turnFor(t, notes)));
+			return;
+		}
 		if (!notes.length && !obsi.length) new Notice(`No topics yet. Add the tag #${this.tagName()} to a note.`);
 		else if (!picks.length) new Notice(`Nothing to write now.${this.nextDueLabel() ? " Next topic: " + this.nextDueLabel() + "." : ""}`);
 		const v = await this.openView();

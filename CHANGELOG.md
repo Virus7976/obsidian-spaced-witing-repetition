@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.39 (9 Dec 2026)
+
+- **No more Start button.** When topics are waiting, the side bar shows the list by itself.
+
 ## 0.13.38 (9 Dec 2026)
 
 - **Insert a heading that links to a topic.** Point at a topic in the side bar and press your hotkey: its linked heading goes in at the cursor. With the mouse anywhere else, a search box opens: type part of the topic, then press Enter. Set the hotkey in Settings → Hotkeys.
