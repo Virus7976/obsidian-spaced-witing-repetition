@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.43 (10 Dec 2026)
+
+- **Checking many words works.** Before, a paragraph with many saved words could fail with "AI's answer could not be read". Now AI checks at most 5 words a call, all at the same time. If an answer is cut off, the words that came back whole still show.
+
 ## 0.13.42 (9 Dec 2026)
 
 - **Better AI grading.** AI checks your answer against your note first. It can still use what it knows: it always catches a wrong fact, and it asks for a point that is not in your note only when the question clearly needs it. It never marks you down for what the question already says.

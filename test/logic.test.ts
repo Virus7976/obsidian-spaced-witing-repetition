@@ -67,7 +67,7 @@ import {
 	cleanName,
 } from "../src/text";
 import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
-import { parseCheck, parseWordChecks, rankModels, shortWhy, splitEmojis } from "../src/ai";
+import { parseCheck, parseWordChecks, rankModels, shortWhy, splitEmojis, wordItems } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
 import { inFolders, notePath, tagOf } from "../src/vaultParts";
@@ -1123,4 +1123,11 @@ test("word notes: written, then read back as the reference", () => {
 	]);
 	assert.equal(parseWordNote("no json"), null);
 	assert.equal(wordFileName('a/b: "c"?'), "ab c");
+});
+
+test("a cut-off word check keeps the words that are whole", () => {
+	const cut = '{"words": [{"word": "dank", "found": "dank", "result": "right", "why": "Fits: a cold, \\"damp\\" mood."}, {"word": "pallor", "found": "pallor", "result": "wro';
+	assert.deepEqual(wordItems(cut)?.map((x) => x.word), ["dank"]);
+	assert.equal(parseWordChecks(cut, ["dank", "pallor"], ["dank", "pallor"])?.length, 1);
+	assert.equal(wordItems("no json"), null);
 });

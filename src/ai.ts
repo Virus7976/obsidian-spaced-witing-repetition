@@ -170,8 +170,17 @@ export class Ai {
 	}
 
 	/** Check my words: for each word, if the paragraph uses it right, and a right sentence. Null when AI did not answer. */
-	async checkWords(paragraph: string, words: { word: string; meaning: string; found?: string; where?: string; senses?: string[] }[]): Promise<WordCheck[] | null> {
+	async checkWords(paragraph: string, words: WordAsk[]): Promise<WordCheck[] | null> {
 		if (!this.usable()) return null;
+		// Many words in one call: the answer gets long and can be cut off, and then none of it can be read.
+		// So at most WORDS_PER_CALL a call, all at the same time.
+		if (words.length > WORDS_PER_CALL) {
+			const parts: WordAsk[][] = [];
+			for (let i = 0; i < words.length; i += WORDS_PER_CALL) parts.push(words.slice(i, i + WORDS_PER_CALL));
+			const got = await Promise.all(parts.map((p) => this.checkWords(paragraph, p)));
+			const all = got.flatMap((g) => g ?? []);
+			return all.length ? all : null;
+		}
 		// Where each word is: AI can miss a word that is there, or a form of it. Every real meaning from the
 		// dictionary too, so a use in another real meaning ("a cardinal sin") is not marked down.
 		const list = words
@@ -179,7 +188,7 @@ export class Ai {
 			.join("\n");
 		const user = `Words:\n${list}\n\nParagraph:\n${cut(paragraph.trim(), ANSWER_MAX * 2)}`;
 		// Judging a word in a sentence is worth a moment of thinking.
-		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 160 + 170 * words.length, "low");
+		const text = await this.call(this.s, this.key(), WORDS_SYSTEM, user, 200 + 260 * words.length, "low");
 		const out = parseWordChecks(
 			text,
 			words.map((w) => w.word),
@@ -390,19 +399,11 @@ export function shortWhy(text: string, max = 220): string {
 
 /** AI's answer for Check my words, made safe. Null when it cannot be read. */
 export function parseWordChecks(text: string, asked: string[], written: string[] = [], paragraph = ""): WordCheck[] | null {
-	const m = /\{[\s\S]*\}/.exec(text);
-	if (!m) return null;
-	let j: unknown;
-	try {
-		j = JSON.parse(m[0]);
-	} catch {
-		return null;
-	}
-	const list = (j as { words?: unknown }).words;
-	if (!Array.isArray(list)) return null;
+	const list = wordItems(text);
+	if (!list) return null;
 	const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 	const out: WordCheck[] = [];
-	for (const x of list as Record<string, unknown>[]) {
+	for (const x of list) {
 		const word = str(x?.word, 80);
 		const mine = asked.find((a) => a.toLowerCase() === word.toLowerCase());
 		if (!mine || out.some((o) => o.word === mine)) continue;
@@ -450,6 +451,47 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 	return out.length ? out : null;
 }
 
+/**
+ * The items of {"words": [...]}. When the answer was cut off, the items that are whole are still kept:
+ * one cut-off word must not lose the others.
+ */
+export function wordItems(text: string): Record<string, unknown>[] | null {
+	const m = /\{[\s\S]*\}/.exec(text);
+	if (m) {
+		try {
+			const list = (JSON.parse(m[0]) as { words?: unknown }).words;
+			if (Array.isArray(list)) return list as Record<string, unknown>[];
+		} catch {
+			// Cut off or broken: read the whole items one by one, below.
+		}
+	}
+	const at = text.search(/"words"\s*:\s*\[/);
+	if (at < 0) return null;
+	const out: Record<string, unknown>[] = [];
+	let depth = 0;
+	let start = -1;
+	let inStr = false;
+	for (let i = text.indexOf("[", at) + 1; i < text.length; i++) {
+		const c = text[i];
+		if (inStr) {
+			if (c === "\\") i++;
+			else if (c === '"') inStr = false;
+			continue;
+		}
+		if (c === '"') inStr = true;
+		else if (c === "{") {
+			if (depth++ === 0) start = i;
+		} else if (c === "}" && depth > 0 && --depth === 0) {
+			try {
+				out.push(JSON.parse(text.slice(start, i + 1)) as Record<string, unknown>);
+			} catch {
+				// Skip a broken item.
+			}
+		} else if (c === "]" && depth === 0) break;
+	}
+	return out.length ? out : null;
+}
+
 /** True when `fix` is a sentence of `paragraph` with only `found` spelled as `spelling`. */
 export function onlySpelling(paragraph: string, found: string, spelling: string, fix: string): boolean {
 	const flat = (t: string) =>
@@ -493,6 +535,12 @@ function smallDiff(a: string[], b: string[]): string[] | null {
 	}
 	return out;
 }
+
+/** A word to check: its meaning, and where it is in the paragraph. */
+type WordAsk = { word: string; meaning: string; found?: string; where?: string; senses?: string[] };
+
+/** Words in one AI call. */
+const WORDS_PER_CALL = 5;
 
 const WORDS_SYSTEM =
 	"You check how a learner used their vocabulary words in a paragraph they wrote. Talk to the learner as you. For each listed word, find where they used it. " +
