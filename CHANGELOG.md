@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.48 (10 Dec 2026)
+
+- **The side bar follows your cursor.** The topic of the heading your cursor is under is on top, in every paragraph under that heading. Go back to a heading you are done with, and its topic comes back to the top, open, so you see its result again. It goes down only when the cursor is under another heading.
+
 ## 0.13.47 (10 Dec 2026)
 
 - **Done topics go to the bottom by themselves.** The topic you write about now stays on top. When the cursor goes to another heading, it moves to the bottom of the list. No new list is needed. (Sort: Due first.)

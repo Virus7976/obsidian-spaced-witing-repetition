@@ -10,7 +10,7 @@ import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
 import { paragraphAt } from "./wordCheck";
-import { shortName, topicFor } from "./text";
+import { headingFits, shortName, topicFor } from "./text";
 import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
 
@@ -124,25 +124,39 @@ export class SessionView extends ItemView {
 	/** The topic you work on now: it stays on top until you go to another heading. */
 	private current: string | null = null;
 
-	/** The cursor went under another heading: the topic you were on goes to the bottom with the other done ones. */
+	/**
+	 * The topic under the cursor is the current one: it is on top of the list while the cursor is under its
+	 * heading, also when you come back to it. Under another heading, it goes back down with the done ones.
+	 */
 	private watchHeading() {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (!view) return;
 		const editor = view.editor;
 		let heading = "";
+		let at = -1;
 		for (let n = editor.getCursor().line; n >= 0; n--) {
-			const line = editor.getLine(n);
-			if (/^#{1,6}\s/.test(line)) {
-				heading = `${view.file?.path ?? ""}#${n}:${line}`;
+			const m = /^#{1,6}\s+(.*)$/.exec(editor.getLine(n));
+			if (m) {
+				heading = m[1].trim();
+				at = n;
 				break;
 			}
 		}
-		if (heading === this.lastHeading) return;
-		const first = this.lastHeading === null;
-		this.lastHeading = heading;
-		if (first || !this.current) return;
-		this.current = null;
-		if (this.plugin.settings.listSort === "due" && this.simple) this.draw();
+		const key = `${view.file?.path ?? ""}#${at}:${heading}`;
+		if (key === this.lastHeading) return;
+		this.lastHeading = key;
+		const fits = heading ? this.items.filter((i) => headingFits(heading, { title: i.topic.obsi ? i.topic.obsi.word : i.topic.title, part: i.topic.part, file: i.topic.file?.basename })) : [];
+		// A linked heading fits one topic. A plain one can fit a few: the one you used last wins.
+		const it = fits.sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
+		const next = it ? it.topic.id : null;
+		if (next === this.current) return;
+		this.current = next;
+		// Back on a topic that has a result: open it, so you see the result again.
+		if (it && (it.ai || it.usage || it.grade) && !it.open) {
+			for (const o of this.items) o.open = false;
+			it.open = true;
+		}
+		if (this.simple) this.draw();
 	}
 
 	/** You worked on this topic just now: it is the current one, and later it goes to the bottom. */
