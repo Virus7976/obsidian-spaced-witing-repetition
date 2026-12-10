@@ -423,8 +423,7 @@ export class SessionView extends ItemView {
 		const s = this.plugin.settings;
 		const kinds = new Set(this.items.map((i) => this.kindOf(i)));
 		const kind = kinds.has(s.listKind) ? s.listKind : "";
-		const tag = s.listTag && this.plugin.tagCounts().has(s.listTag) ? s.listTag : "";
-		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && (!tag || this.plugin.topicHasTag(i.topic, tag)) && !(s.hideDone && i.grade) && !(s.dueOnly && this.isLater(i)));
+		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && this.plugin.passesTag(i.topic) && !(s.hideDone && i.grade) && !(s.dueOnly && this.isLater(i)));
 		const card = (i: Item) => this.plugin.data.cards[i.topic.id];
 		const name = (i: Item) => (i.topic.obsi ? i.topic.obsi.word : i.topic.title).toLowerCase();
 		const by: Record<ListSort, (a: Item, b: Item) => number> = {
@@ -447,84 +446,94 @@ export class SessionView extends ItemView {
 		const kinds = KIND_ORDER.filter((k) => counts.has(k));
 		const kind = kinds.includes(s.listKind) ? s.listKind : "";
 		const tags = this.plugin.tagCounts();
-		const tag = tags.has(s.listTag) ? s.listTag : "";
+		const { tag, without } = this.plugin.tagFilter();
 		const busy = !!kind || !!tag || s.listSort !== "due" || s.listDesc || s.hideDone || s.dueOnly;
-		const b = top.createDiv({ cls: "clickable-icon nav-action-button", attr: { role: "button", tabindex: "0", "aria-label": `Filter and sort: ${kind ? kind + "s" : "all"}${tag ? " with #" + tag : ""}` } });
+		const tagLabel = tag ? `${without ? "Without" : "Only"} #${tag}` : "Any tag";
+		const b = top.createDiv({ cls: "clickable-icon nav-action-button", attr: { role: "button", tabindex: "0", "aria-label": `Filter and sort: ${kind ? kind + "s" : "all"}${tag ? ", " + tagLabel : ""}` } });
 		b.toggleClass("is-active", busy);
 		setIcon(b, "list-filter");
+		// A pick deep inside closes only its own little menu: close them all.
+		let menu: Menu | null = null;
 		const set = (change: () => void) => {
+			menu?.hide();
 			change();
 			this.plugin.saveSoon();
 			this.draw();
 		};
+		// A menu inside a menu: Obsidian has it, but it is not in its typings.
+		const sub = (m: Menu, title: string, icon: string): Menu => {
+			let out: Menu | null = null;
+			m.addItem((i) => {
+				i.setTitle(title).setIcon(icon);
+				out = (i as unknown as { setSubmenu: () => Menu }).setSubmenu();
+			});
+			return out ?? m;
+		};
 		b.addEventListener("click", (e) => {
 			const m = new Menu();
-			const item = (section: string, title: string, on: boolean, change: () => void) =>
-				m.addItem((i) =>
-					i
-						.setSection(section)
-						.setTitle(title)
-						.setChecked(on)
-						.onClick(() => set(change)),
-				);
+			menu = m;
+			const total = [...counts.values()].reduce((a, b) => a + b, 0);
+			const sortNames: Record<ListSort, string> = { due: "Due first", name: "Name", kind: "Kind", answered: "Last answered" };
+
+			// Show: which kind of topic.
 			const pickKind = (k: string) => {
+				m.hide();
 				if (s.listKind === k) return;
 				s.listKind = k;
 				this.plugin.saveSoon();
 				void this.plugin.rebuildList();
 			};
-			const total = [...counts.values()].reduce((a, b) => a + b, 0);
-			m.addItem((i) =>
-				i
-					.setSection("show")
-					.setTitle(`All (${total})`)
-					.setChecked(!kind)
-					.onClick(() => pickKind("")),
-			);
-			for (const k of kinds)
-				m.addItem((i) =>
-					i
-						.setSection("show")
-						.setTitle(`${k}s (${counts.get(k)})`)
-						.setChecked(kind === k)
-						.onClick(() => pickKind(k)),
-				);
-			// Tags on your topic notes: pick one to write only about those.
+			const show = sub(m, `Show: ${kind ? kind + "s" : "All"}`, "shapes");
+			show.addItem((i) => i.setTitle(`All (${total})`).setChecked(!kind).onClick(() => pickKind("")));
+			for (const k of kinds) show.addItem((i) => i.setTitle(`${k}s (${counts.get(k)})`).setChecked(kind === k).onClick(() => pickKind(k)));
+
+			// Tag: only notes with a tag, or every topic without it (to filter out #ai-made).
 			if (tags.size) {
 				const pickTag = (t: string) => {
+					m.hide();
 					if (s.listTag === t) return;
 					s.listTag = t;
 					this.plugin.saveSoon();
 					void this.plugin.rebuildList();
 				};
-				m.addItem((i) =>
-					i
-						.setSection("tag")
-						.setTitle("Any tag")
-						.setIcon("tags")
-						.setChecked(!tag)
-						.onClick(() => pickTag("")),
-				);
-				for (const [t, n] of tags)
-					m.addItem((i) =>
-						i
-							.setSection("tag")
-							.setTitle(`#${t} (${n})`)
-							.setChecked(tag === t)
-							.onClick(() => pickTag(t)),
-					);
+				const tm = sub(m, `Tag: ${tagLabel}`, "tags");
+				tm.addItem((i) => i.setTitle("Any tag").setChecked(!tag).onClick(() => pickTag("")));
+				for (const [t, n] of tags) {
+					const one = sub(tm, `#${t} (${n})`, "hash");
+					one.addItem((i) => i.setTitle(`Only #${t}`).setChecked(tag === t && !without).onClick(() => pickTag(t)));
+					one.addItem((i) => i.setTitle(`Without #${t}`).setChecked(tag === t && without).onClick(() => pickTag("-" + t)));
+				}
 			}
-			const sorts: [ListSort, string][] = [
-				["due", "Due first"],
-				["name", "Name"],
-				["kind", "Kind"],
-				["answered", "Last answered"],
-			];
-			for (const [k, t] of sorts) item("sort", t, s.listSort === k, () => (s.listSort = k));
-			item("order", s.listSort === "name" || s.listSort === "kind" ? "A to Z" : "Normal order", !s.listDesc, () => (s.listDesc = false));
-			item("order", s.listSort === "name" || s.listSort === "kind" ? "Z to A" : "Reversed", s.listDesc, () => (s.listDesc = true));
-			item("more", "Only due", s.dueOnly, () => (s.dueOnly = !s.dueOnly));
-			item("more", "Hide answered", s.hideDone, () => (s.hideDone = !s.hideDone));
+
+			// Sort: the order, then which way.
+			const sm = sub(m, `Sort: ${sortNames[s.listSort] ?? "Due first"}${s.listDesc ? ", reversed" : ""}`, "arrow-up-down");
+			for (const k of Object.keys(sortNames) as ListSort[])
+				sm.addItem((i) =>
+					i
+						.setSection("sort")
+						.setTitle(sortNames[k])
+						.setChecked(s.listSort === k)
+						.onClick(() => set(() => (s.listSort = k))),
+				);
+			const az = s.listSort === "name" || s.listSort === "kind";
+			sm.addItem((i) => i.setSection("order").setTitle(az ? "A to Z" : "Normal order").setChecked(!s.listDesc).onClick(() => set(() => (s.listDesc = false))));
+			sm.addItem((i) => i.setSection("order").setTitle(az ? "Z to A" : "Reversed").setChecked(s.listDesc).onClick(() => set(() => (s.listDesc = true))));
+
+			// Two quick switches, on the top level.
+			m.addSeparator();
+			m.addItem((i) => i.setTitle("Only due").setIcon("clock").setChecked(s.dueOnly).onClick(() => set(() => (s.dueOnly = !s.dueOnly))));
+			m.addItem((i) => i.setTitle("Hide answered").setIcon("check-check").setChecked(s.hideDone).onClick(() => set(() => (s.hideDone = !s.hideDone))));
+			if (busy) m.addItem((i) => i.setTitle("Clear filters").setIcon("x").onClick(() => {
+				m.hide();
+				s.listKind = "";
+				s.listTag = "";
+				s.listSort = "due";
+				s.listDesc = false;
+				s.dueOnly = false;
+				s.hideDone = false;
+				this.plugin.saveSoon();
+				void this.plugin.rebuildList();
+			}));
 			// Under the button, also when Enter opened it (then there is no mouse place).
 			const r = b.getBoundingClientRect();
 			m.showAtPosition({ x: r.left, y: r.bottom + 4, overlap: true, left: false }, b.doc);
@@ -1132,10 +1141,15 @@ function obsiLabel(o: ObsiItem | null): string {
 
 /** In a menu, j and k move down and up, like the arrow keys. The keys work only while the menu is open. */
 function menuVimKeys(m: Menu, doc: Document) {
-	const keys: Record<string, string> = { j: "ArrowDown", k: "ArrowUp" };
+	// j and k move, h goes back out of a menu inside a menu, l goes in (or picks, on a plain item).
+	const keys: Record<string, string> = { j: "ArrowDown", k: "ArrowUp", h: "ArrowLeft", l: "ArrowRight" };
 	const onKey = (e: KeyboardEvent) => {
-		const to = keys[e.key];
+		let to = keys[e.key];
 		if (!to || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+		if (to === "ArrowRight") {
+			const on = [...doc.querySelectorAll<HTMLElement>(".menu-item.selected")].pop();
+			if (on && !on.hasClass("has-submenu")) to = "Enter";
+		}
 		e.preventDefault();
 		e.stopImmediatePropagation();
 		doc.dispatchEvent(new KeyboardEvent("keydown", { key: to, code: to, bubbles: true, cancelable: true }));

@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.46 (10 Dec 2026)
+
+- **A cleaner filter menu.** Three groups, each opens to the side: Show (which kind), Tag, and Sort. Each shows what is picked now, like "Tag: Without #ai-made". Only due and Hide answered stay on top. Clear filters puts everything back.
+- **Filter out a tag.** Each tag has "Only #tag" and "Without #tag". Pick "Without #ai-made" to hide every AI note.
+- **Vim keys in the menu.** j and k move, l opens a group or picks, h goes back.
+
 ## 0.13.45 (10 Dec 2026)
 
 - **Word notes are tagged ai-made.** Every word note AI writes gets the tag `ai-made`, so you can find or filter out AI notes with `tag:#ai-made`. Word notes you already have get the tag too, once, when Obsidian starts.

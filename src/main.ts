@@ -575,9 +575,9 @@ export default class SpacedWritingPlugin extends Plugin {
 		// One tag only, from the filter menu: only topics from notes with that tag. Words and cards have no tags.
 		const kindOn = !!this.settings.listKind && this.kindCounts().has(this.settings.listKind);
 		const only = kindOn ? this.settings.listKind : "";
-		const tag = this.tagCounts().has(this.settings.listTag) ? this.settings.listTag : "";
+		const { tag, without } = this.tagFilter();
 		if (only || tag) {
-			const all = [...notes, ...(tag ? [] : this.allObsiTopics())].filter((t) => (!only || this.topicKind(t) === only) && (!tag || this.topicHasTag(t, tag)));
+			const all = [...notes, ...(tag && !without ? [] : this.allObsiTopics())].filter((t) => (!only || this.topicKind(t) === only) && this.passesTag(t));
 			const byId = new Map(all.map((t) => [t.id, t]));
 			const order = orderAll(this.queue(all), now, seed, true);
 			const picks = order.map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
@@ -650,6 +650,20 @@ export default class SpacedWritingPlugin extends Plugin {
 			for (const x of tags) if (!own.has(x) && ![...own].some((o) => x.startsWith(o + "/"))) out.set(x, (out.get(x) ?? 0) + 1);
 		}
 		return new Map([...out].sort((a, b) => a[0].localeCompare(b[0])));
+	}
+
+	/** The tag filter from the menu: only notes with the tag, or ("-tag") every topic without it. */
+	tagFilter(): { tag: string; without: boolean } {
+		const raw = this.settings.listTag;
+		const without = raw.startsWith("-");
+		const tag = without ? raw.slice(1) : raw;
+		return this.tagCounts().has(tag) ? { tag, without } : { tag: "", without: false };
+	}
+
+	/** Does the topic pass the menu's tag filter? */
+	passesTag(t: Topic): boolean {
+		const { tag, without } = this.tagFilter();
+		return !tag || this.topicHasTag(t, tag) !== without;
 	}
 
 	/** Is the topic's note tagged [tag] (or a tag inside it, like bio/heart)? */
