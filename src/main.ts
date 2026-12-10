@@ -468,7 +468,10 @@ export default class SpacedWritingPlugin extends Plugin {
 		};
 		const hovered = this.hoverTopic;
 		if (hovered) return put(hovered);
-		new TopicPicker(this.app, this.noteTopics(), put).open();
+		// The side bar list first, in its order. Then every other topic.
+		const list = this.views()[0]?.listTopics() ?? [];
+		const have = new Set(list.map((t) => t.id));
+		new TopicPicker(this.app, [...list, ...this.noteTopics().filter((t) => !have.has(t.id))], put).open();
 	}
 
 	private noteTopics(): Topic[] {

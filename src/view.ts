@@ -897,6 +897,11 @@ export class SessionView extends ItemView {
 		return this.items.filter((i) => i.usage?.found && !i.usage.right).map((i) => i.topic.id);
 	}
 
+	/** The topics in the side bar, in the order they show. */
+	listTopics(): Topic[] {
+		return this.items.map((i) => i.topic);
+	}
+
 	listItems(): ObsiItem[] {
 		return this.items.filter((i) => !i.grade && i.topic.obsi).map((i) => i.topic.obsi as ObsiItem);
 	}
