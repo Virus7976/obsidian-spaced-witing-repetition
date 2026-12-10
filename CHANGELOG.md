@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.50 (10 Dec 2026)
+
+- **A checked topic stays on top.** It no longer jumps down right after a check. It goes down only when you move the cursor under the heading of another topic. A heading with no topic, like Links or Vocab, keeps it on top. Changes to the note, like the colors a check adds, never move it.
+
 ## 0.13.49 (10 Dec 2026)
 
 - **Vim keys in the topic search box.** Ctrl+J and Ctrl+K move at any time. Or press Tab: then j and k move, l picks, and i goes back to typing. The box gets a colored edge while j and k move.

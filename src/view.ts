@@ -123,6 +123,8 @@ export class SessionView extends ItemView {
 	private lastHeading: string | null = null;
 	/** The topic you work on now: it stays on top until you go to another heading. */
 	private current: string | null = null;
+	/** How long the note was, the last time we looked: a change means an edit, not a move. */
+	private lastSize: number | null = null;
 
 	/**
 	 * The topic under the cursor is the current one: it is on top of the list while the cursor is under its
@@ -132,6 +134,7 @@ export class SessionView extends ItemView {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (!view) return;
 		const editor = view.editor;
+		const size = editor.getValue().length;
 		let heading = "";
 		let at = -1;
 		for (let n = editor.getCursor().line; n >= 0; n--) {
@@ -143,16 +146,19 @@ export class SessionView extends ItemView {
 			}
 		}
 		const key = `${view.file?.path ?? ""}#${at}:${heading}`;
-		if (key === this.lastHeading) return;
+		const edited = this.lastSize !== null && this.lastSize !== size;
+		this.lastSize = size;
+		// The note is changing (you type, or a check colors your words): look again once it is still.
+		if (edited || key === this.lastHeading) return;
 		this.lastHeading = key;
 		const fits = heading ? this.items.filter((i) => headingFits(heading, { title: i.topic.obsi ? i.topic.obsi.word : i.topic.title, part: i.topic.part, file: i.topic.file?.basename })) : [];
-		// A linked heading fits one topic. A plain one can fit a few: the one you used last wins.
-		const it = fits.sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
-		const next = it ? it.topic.id : null;
-		if (next === this.current) return;
-		this.current = next;
+		// A linked heading fits one topic. A plain one can fit a few: a note's topic before a word, then the one used last.
+		const it = fits.sort((a, b) => Number(!!a.topic.obsi) - Number(!!b.topic.obsi) || (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
+		// A heading with no topic (Links, Vocab): the topic you were on stays on top.
+		if (!it || it.topic.id === this.current) return;
+		this.current = it.topic.id;
 		// Back on a topic that has a result: open it, so you see the result again.
-		if (it && (it.ai || it.usage || it.grade) && !it.open) {
+		if (it.ai || it.usage || it.grade) {
 			for (const o of this.items) o.open = false;
 			it.open = true;
 		}
