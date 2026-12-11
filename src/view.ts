@@ -232,10 +232,11 @@ export class SessionView extends ItemView {
 	private bringBack() {
 		const now = Date.now();
 		const back = this.items.filter((i) => {
-			const c = i.grade ? this.plugin.data.cards[i.topic.id] : undefined;
+			const c = i.grade && !i.open && !i.peek ? this.plugin.data.cards[i.topic.id] : undefined;
 			return !!c && (cardKind(c) === LEARNING || cardKind(c) === RELEARNING) && c.due <= now;
 		});
-		if (!back.length || this.items.some((i) => i.open)) return;
+		// Not while you answer one: the list would move under you.
+		if (!back.length || this.items.some((i) => i.open && !i.grade)) return;
 		for (const it of back) Object.assign(it, { grade: null, days: 0, open: false, answer: "", ai: null, undo: undefined, aiBefore: undefined });
 		this.items = [...this.items.filter((i) => !back.includes(i)), ...back];
 		this.draw();
@@ -415,7 +416,7 @@ export class SessionView extends ItemView {
 		if (verdict) flair.addClass(`sw-verdict-${verdict}`);
 		{
 			// Answered ones can be done again at once: the time shown is only when it is best to.
-			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : it.grade ? "Do it again" : "Check it" });
+			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : it.grade ? "Show it again" : "Check it" });
 			const toggle = () => {
 				if (it.open || it.peek) {
 					it.open = false;
@@ -430,7 +431,13 @@ export class SessionView extends ItemView {
 					this.draw();
 					return;
 				}
-				if (it.grade) Object.assign(it, { grade: null, days: 0, answer: "", ai: null });
+				// Graded: open it to read again. The grade stays, and "Change to" can change it.
+				if (it.grade) {
+					for (const o of this.items) o.open = false;
+					it.open = true;
+					this.draw();
+					return;
+				}
 				void this.check(it);
 			};
 			head.addEventListener("click", toggle);
@@ -591,6 +598,10 @@ export class SessionView extends ItemView {
 			const az = s.listSort === "name" || s.listSort === "kind";
 			sm.addItem((i) => i.setSection("order").setTitle(az ? "A to Z" : "Normal order").setChecked(!s.listDesc).onClick(() => set(() => (s.listDesc = false))));
 			sm.addItem((i) => i.setSection("order").setTitle(az ? "Z to A" : "Reversed").setChecked(s.listDesc).onClick(() => set(() => (s.listDesc = true))));
+			if (s.listSort === "due") {
+				sm.addItem((i) => i.setSection("move").setTitle("Topic under the cursor on top").setChecked(s.listFollow).onClick(() => set(() => (s.listFollow = !s.listFollow))));
+				sm.addItem((i) => i.setSection("move").setTitle("Done ones at the bottom").setChecked(s.doneLast).onClick(() => set(() => (s.doneLast = !s.doneLast))));
+			}
 
 			// Two quick switches, on the top level.
 			m.addSeparator();
@@ -598,6 +609,7 @@ export class SessionView extends ItemView {
 			m.addItem((i) => i.setTitle("Hide answered").setIcon("check-check").setChecked(s.hideDone).onClick(() => set(() => (s.hideDone = !s.hideDone))));
 			if (busy) m.addItem((i) => i.setTitle("Clear filters").setIcon("x").onClick(() => {
 				m.hide();
+				const again = !!s.listKind || !!s.listTag;
 				s.listKind = "";
 				s.listTag = "";
 				s.listSort = "due";
@@ -605,7 +617,8 @@ export class SessionView extends ItemView {
 				s.dueOnly = false;
 				s.hideDone = false;
 				this.plugin.saveSoon();
-				void this.plugin.rebuildList();
+				if (again) void this.plugin.rebuildList();
+				else this.draw();
 			}));
 			// Under the button, also when Enter opened it (then there is no mouse place).
 			const r = b.getBoundingClientRect();
@@ -682,6 +695,8 @@ export class SessionView extends ItemView {
 			const part = name ? sectionUnder(text, name) : "";
 			if (part) return part;
 		}
+		// A word or card: only its own heading counts. Else every word you review would get a paragraph about something else.
+		if (it.topic.obsi) return "";
 		if (!/^#{1,6}\s/m.test(noteBody(text))) return noteBody(text).trim();
 		return paragraphAt(view.editor);
 	}
@@ -933,7 +948,8 @@ export class SessionView extends ItemView {
 	 * paragraph as your answer, and asks AI. Gives AI's answer (null without AI). False when no topic in the list fits.
 	 */
 	async checkWriting(paragraph: string, heading: string): Promise<{ id: string; ai: AiCheck | null } | false> {
-		const open = this.items.filter((i) => i.topic.file && !i.grade);
+		// Graded ones too: you can make your writing better and check it again.
+		const open = this.items.filter((i) => i.topic.file);
 		const topics = await Promise.all(
 			open.map(async (i) => {
 				const raw = await this.app.vault.cachedRead(i.topic.file!);
@@ -944,6 +960,21 @@ export class SessionView extends ItemView {
 		const it = open.find((i) => i.topic.id === id);
 		if (!it) return false;
 		this.markUsed(it);
+		if (it.grade) {
+			// Checked again after a grade: the new answer and AI's new check show. The grade stays, and can be changed.
+			for (const o of this.items) o.open = false;
+			it.answer = paragraph;
+			it.ai = this.plugin.ai.kept(this.question(it), it.noteText, paragraph);
+			it.open = true;
+			it.peek = false;
+			it.fromNote = true;
+			this.draw();
+			await this.app.workspace.revealLeaf(this.leaf);
+			this.bodyEl.querySelector(".is-open")?.scrollIntoView({ block: "nearest" });
+			if (!this.plugin.ai.usable()) return { id: it.topic.id, ai: it.ai };
+			if (!it.ai) await this.askAi(it);
+			return { id: it.topic.id, ai: it.ai };
+		}
 		await this.check(it, paragraph);
 		it.fromNote = true;
 		if (it.grade || !this.plugin.ai.usable()) return { id: it.topic.id, ai: it.ai };

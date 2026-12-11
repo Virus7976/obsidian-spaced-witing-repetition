@@ -1,5 +1,14 @@
 # What's new
 
+## 0.13.54 (10 Dec 2026)
+
+- **Check a topic again after you grade it.** Make your writing better and press Check my words again. The new AI check shows. The grade stays, and you can change it.
+- **Click a graded row to read it again.** It opens with its grade and a Change button. Before, a click erased the grade.
+- **Words in review get no stray answer.** A word or card no longer takes the paragraph at your cursor as its answer, so no AI check runs on text about something else.
+- **Learning cards come back on time.** A card you got wrong comes back in the list also while a graded topic is open. The topic you are reading is never reset under you.
+- **Clear filters keeps your list** when only the sort changed.
+- **Sort menu:** "Topic under the cursor on top" and "Done ones at the bottom" are there too, for the Due first sort.
+
 ## 0.13.53 (10 Dec 2026)
 
 - **Vocab review works again.** You grade a word, it goes to the bottom, and the next word opens. 0.13.52 kept the graded word open on top.
