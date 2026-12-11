@@ -66,6 +66,8 @@ interface Item extends Turn {
 	aiBefore?: GradeBefore;
 	/** How the card was before this list graded it: so the grade can still be changed, as long as it is in the list. */
 	undo?: GradeBefore;
+	/** Checked from your writing in the note (not opened by a click in the side bar). */
+	fromNote?: boolean;
 	/** When you last used it: answered it, checked writing against it, or used the word. Newest is at the top. */
 	usedAt?: number;
 }
@@ -158,9 +160,9 @@ export class SessionView extends ItemView {
 		const it = fits.sort((a, b) => Number(!!a.topic.obsi) - Number(!!b.topic.obsi) || (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
 		// A heading with no topic (Links, Vocab): the topic you were on stays on top.
 		if (!it || it.topic.id === this.current) return;
-		// The topic you leave closes.
+		// The topic you leave closes, when it came from your writing. A word you review in the side bar stays.
 		const left = this.items.find((i) => i.topic.id === this.current);
-		if (left) left.open = false;
+		if (left?.fromNote) left.open = false;
 		this.current = it.topic.id;
 		// No answer in the list, but this was checked before: that answer comes back, with no new AI call.
 		if (!it.ai && !it.grade) {
@@ -173,6 +175,7 @@ export class SessionView extends ItemView {
 		if (it.ai || it.usage || it.grade) {
 			for (const o of this.items) o.open = false;
 			it.open = true;
+			it.fromNote = true;
 		}
 		if (this.simple) this.draw();
 	}
@@ -497,7 +500,7 @@ export class SessionView extends ItemView {
 			// The ones you used go to the top, newest first. The rest stay in due order.
 			// The one you work on now is on top. The ones you are done with go to the bottom, the last one done last.
 			due: (a, b) => {
-				const place = (i: Item) => (i.topic.id === this.current ? 0 : i.usedAt || i.grade ? 2 : 1);
+				const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : s.doneLast && (i.usedAt || i.grade) ? 2 : 1);
 				return place(a) - place(b) || (place(a) === 2 ? (a.usedAt ?? 0) - (b.usedAt ?? 0) : 0);
 			},
 			name: (a, b) => name(a).localeCompare(name(b)),
@@ -942,6 +945,7 @@ export class SessionView extends ItemView {
 		if (!it) return false;
 		this.markUsed(it);
 		await this.check(it, paragraph);
+		it.fromNote = true;
 		if (it.grade || !this.plugin.ai.usable()) return { id: it.topic.id, ai: it.ai };
 		// check() may have asked AI already: the same question is asked once, and this waits for it.
 		if (!it.ai) await this.askAi(it);
@@ -952,6 +956,7 @@ export class SessionView extends ItemView {
 	private async check(it: Item, answer?: string) {
 		if (it.grade) return;
 		for (const o of this.items) o.open = false;
+		it.fromNote = answer !== undefined;
 		it.answer = answer !== undefined ? answer : this.simple ? this.writingAbout(it) : it.file ? answerRegion(await liveText(this.app, it.file), it.marker) : "";
 		if (it.topic.obsi) await this.plugin.fillMeaning(it.topic.obsi);
 		const raw = it.topic.file ? await this.app.vault.cachedRead(it.topic.file) : "";
@@ -1007,18 +1012,18 @@ export class SessionView extends ItemView {
 			if (markRight && check.found && check.almost && !it.grade) {
 				// Close: it counts as practice, but as hard.
 				it.open = true;
-				this.grade(it, HARD);
+				this.grade(it, HARD, true);
 				marked.almost.push(check.word);
 			} else if (markWrong && check.found && !check.right && !check.almost) {
 				// Used wrong again: it counts again, even when it was answered a moment ago.
 				if (it.grade) Object.assign(it, { grade: null, days: 0 });
 				it.open = true;
-				this.grade(it, WRONG);
+				this.grade(it, WRONG, true);
 				marked.wrong.push(check.word);
 			} else if (markRight && check.found && check.right && !it.grade) {
 				// Writing with the word is the practice: used right counts as right.
 				it.open = true;
-				this.grade(it, RIGHT);
+				this.grade(it, RIGHT, true);
 				marked.right.push(check.word);
 			}
 		}
@@ -1070,6 +1075,7 @@ export class SessionView extends ItemView {
 		it.ai = ai;
 		it.peek = false;
 		it.open = true;
+		it.fromNote = true;
 		this.markUsed(it);
 		this.draw();
 		await this.app.workspace.revealLeaf(this.leaf);
@@ -1155,9 +1161,12 @@ export class SessionView extends ItemView {
 		it.grade = g;
 	}
 
-	private grade(it: Item, g: Grade) {
+	/** `quiet`: graded by Check my words. It closes, and nothing else opens. */
+	private grade(it: Item, g: Grade, quiet = false) {
 		if (!it.open) return;
-		this.markUsed(it);
+		// Only a topic from your writing becomes the one on top. A word you review goes down with the done ones.
+		if (it.fromNote) this.markUsed(it);
+		else it.usedAt = Date.now();
 		if (it.grade) {
 			// A grade can change while it is in the list: the card goes back first, then the new grade is given.
 			const before = it.aiBefore ?? it.undo;
@@ -1169,18 +1178,35 @@ export class SessionView extends ItemView {
 				it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
 				it.grade = g;
 			}
-			// In the list, the topic you are on stays open, so you can still read it. It closes when you go
-			// on to another topic's heading.
-			it.open = this.simple;
-			this.draw();
+			this.afterGrade(it, quiet);
 			return;
 		}
 		it.undo = this.plugin.gradeBefore(it.topic);
 		it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
 		it.grade = g;
-		it.open = this.simple;
-		this.draw();
+		this.afterGrade(it, quiet);
 		if (!this.running) this.plugin.sessionDone();
+	}
+
+	/** Settings → After you grade: it stays open, it closes, or the next one opens. */
+	private afterGrade(it: Item, quiet: boolean) {
+		if (quiet) {
+			it.open = false;
+			return;
+		}
+		const how = this.plugin.settings.afterGrade;
+		// Auto: the next one opens only for words and cards. A topic needs your writing first, so it does not open by itself.
+		const mode = !this.simple ? "close" : how === "auto" ? (it.fromNote ? "open" : it.topic.obsi ? "next" : "close") : how;
+		it.open = mode === "open";
+		if (mode === "next") {
+			// The next one of the same sort: a word after a word, a topic after a topic.
+			const next = this.shownItems().find((i) => i !== it && !i.grade && !this.isLater(i) && !!i.topic.obsi === !!it.topic.obsi);
+			if (next) {
+				void this.check(next);
+				return;
+			}
+		}
+		this.draw();
 	}
 
 	/** Skips a question you put in the note. An empty question is taken out of the note again. */

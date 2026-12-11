@@ -268,7 +268,22 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								visible: () => s.show === "few",
 							},
 						]),
-						group("When you check", [toggle("Show the note after you write", "The note's text shows under your answer, so you can see what you missed. Off: only a link to open it.", "showNote")]),
+						group("When you check", [
+							toggle("Show the note after you write", "The note's text shows under your answer, so you can see what you missed. Off: only a link to open it.", "showNote"),
+							{
+								name: "After you grade",
+								desc: "Auto: a topic you checked from your writing stays open, so you can read the result. A word or card you review in the side bar closes, and the next one opens. Next one: always open the next one. Keep open: it stays open until you open another. Close: it closes.",
+								control: {
+									type: "dropdown",
+									key: "afterGrade",
+									options: { auto: "Auto", next: "Next one", open: "Keep open", close: "Close" },
+								},
+							},
+						]),
+						group("Order", [
+							toggle("Topic under the cursor on top", "For the Due first sort. The topic whose heading the cursor is under goes to the top of the list, and stays there until you go to another topic's heading. Off: the list does not follow the cursor.", "listFollow"),
+							toggle("Done ones go to the bottom", "For the Due first sort. A thing you graded or used goes to the bottom, so the next one is always near the top. Off: everything stays where it is.", "doneLast"),
+						]),
 						group("Look", [
 							{
 								name: "Note name in the list",

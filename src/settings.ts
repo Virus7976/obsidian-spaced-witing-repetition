@@ -64,6 +64,8 @@ export const SHOW_KINDS: ShowKind[] = ["idea", "picture", "word", "card", "quote
 /** How the list is sorted, from the menu at the top of the panel. */
 export type ListSort = "due" | "name" | "kind" | "answered";
 
+export type AfterGrade = "auto" | "next" | "open" | "close";
+
 export interface Settings {
 	style: Style;
 	show: Show;
@@ -106,6 +108,15 @@ export interface Settings {
 	hideDone: boolean;
 	/** The list menu: only the ones due now (and new ones), not the ones that come later. */
 	dueOnly: boolean;
+	/**
+	 * After you grade a thing. Auto: a topic you checked from your writing stays open; a thing you review in
+	 * the side bar closes, and the next one opens. Next: always the next one. Open: it stays open. Close: it closes.
+	 */
+	afterGrade: AfterGrade;
+	/** The topic under the cursor goes to the top of the list (Due first sort). */
+	listFollow: boolean;
+	/** The ones you are done with go to the bottom of the list (Due first sort). Off: they stay where they are. */
+	doneLast: boolean;
 	/** Also words marked Known in the apps. */
 	obsiKnown: boolean;
 	/** Share word reviews with the apps: both ways, only read theirs, or not at all. */
@@ -154,6 +165,9 @@ export const DEFAULT_SETTINGS: Settings = {
 	listDesc: false,
 	hideDone: false,
 	dueOnly: false,
+	afterGrade: "auto",
+	listFollow: true,
+	doneLast: true,
 	obsiKnown: false,
 	obsiSync: "both",
 	suggestWords: true,
@@ -311,6 +325,9 @@ export function mergeData(raw: unknown): PluginData {
 			listDesc: s.listDesc === true,
 			hideDone: s.hideDone === true,
 			dueOnly: s.dueOnly === true,
+			afterGrade: s.afterGrade === "next" || s.afterGrade === "open" || s.afterGrade === "close" ? s.afterGrade : "auto",
+			listFollow: s.listFollow !== false,
+			doneLast: s.doneLast !== false,
 			ai,
 			deep,
 			wordFolder: typeof s.wordFolder === "string" && s.wordFolder.trim() ? s.wordFolder.trim().replace(/^\/+|\/+$/g, "") : "Words",

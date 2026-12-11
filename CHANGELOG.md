@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.53 (10 Dec 2026)
+
+- **Vocab review works again.** You grade a word, it goes to the bottom, and the next word opens. 0.13.52 kept the graded word open on top.
+- **Check my words closes the words it grades again.** In 0.13.52 they all stayed open.
+- **New settings** in Writing: **After you grade** (Auto, Next one, Keep open, Close), **Topic under the cursor on top**, and **Done ones go to the bottom**. Auto keeps a topic you checked from your writing open, and opens the next word or card when you review in the side bar.
+
 ## 0.13.52 (10 Dec 2026)
 
 - **A topic stays open after you grade it.** You can still read it. It closes when you go on to another topic's heading.
