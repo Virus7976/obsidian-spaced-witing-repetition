@@ -417,7 +417,7 @@ test("share: highlights picked in the apps, with their schedules", () => {
 		device: "p1",
 		at: 1,
 		items: [
-			{ id: "h1", text: "  The map is not\nthe territory. ", note: "Korzybski", title: "Science and Sanity", place: "ch. 4", created: 1 },
+			{ id: "h1", text: "  The map is not\nthe territory. ", note: "Korzybski", title: "Science and Sanity", place: "ch. 4", about: " Korzybski  speaks.\nIt matters. ", created: 1 },
 			{ id: "", text: "no id" },
 			{ id: "h2", text: "" },
 		],
@@ -431,6 +431,14 @@ test("share: highlights picked in the apps, with their schedules", () => {
 		["hl:ObsiRead:h1", "highlight", "The map is not the territory.", "Korzybski", "Science and Sanity", "ch. 4", "h1", "ObsiRead"],
 	);
 	assert.ok(itemText(h).includes("Science and Sanity"));
+	// The apps' AI context shows with the quote, in the check and when you open it.
+	assert.equal(h.about, "Korzybski speaks. It matters.");
+	assert.ok(itemText(h).includes("**Context:** Korzybski speaks. It matters."));
+	assert.equal(answerText(h), "Korzybski\n\n**Context:** Korzybski speaks. It matters.\n\n— Science and Sanity, ch. 4");
+	// No about: nothing extra.
+	const bare = parsePicked([JSON.stringify({ items: [{ id: "h9", text: "x y z", about: "" }] })], "ObsiTube")[0];
+	assert.equal(bare.about, undefined);
+	assert.ok(!itemText(bare).includes("Context"));
 	// Its review card goes out keyed by the highlight id.
 	const card = sharedCard(answer(undefined, "h1", 3, T0), "h1");
 	const out = JSON.parse(putInSyncFile(null, "sw1", { h1: { at: T0, data: card } }, T0)) as { items: Record<string, { at: number; data: { id: string; state: number } }> };

@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.58 (12 Dec 2026)
+
+- **A highlight shows its context.** ObsiRead and ObsiTube can now save a few sentences with each highlight: who speaks, what happens, and why it matters. When you open or review the highlight in the side bar, this shows under it as Context.
+
 ## 0.13.57 (12 Dec 2026)
 
 - **Enter opens the filter menu.** The filter button at the top of the side bar works with Enter and Space, like the other buttons.

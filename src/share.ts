@@ -136,6 +136,7 @@ export function parsePicked(texts: string[], app: string): ObsiItem[] {
 			const hid = str(raw?.id);
 			const text = str(raw?.text).replace(/\s+/g, " ").trim();
 			if (!hid || !text || byId.has(hid)) continue;
+			const about = str(raw.about).replace(/\s+/g, " ").trim();
 			byId.set(hid, {
 				id: `hl:${app}:${hid}`,
 				kind: "highlight",
@@ -147,6 +148,7 @@ export function parsePicked(texts: string[], app: string): ObsiItem[] {
 				app: name,
 				folder: app,
 				hid,
+				...(about ? { about } : {}),
 			});
 		}
 	}

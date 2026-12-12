@@ -34,6 +34,8 @@ export interface ObsiItem {
 	app?: string;
 	folder?: string;
 	hid?: string;
+	/** Highlights: what led to it, who speaks, why it matters. The apps' AI wrote it once, from the text before the quote. */
+	about?: string;
 	/** A card from a card note (categories: [[Cards]]): that note's path. Not set for Cards.md. */
 	file?: string;
 }
@@ -237,6 +239,7 @@ export function itemText(o: ObsiItem): string {
 	if (o.kind === "highlight") {
 		lines.push(`> ${o.word}`);
 		if (o.meaning) lines.push("", o.shown ?? o.meaning);
+		if (o.about) lines.push("", `**Context:** ${o.about}`);
 		const from = [o.source, o.context].filter(Boolean).join(", ");
 		if (from) lines.push("", `— ${from}`);
 		return lines.join("\n");
@@ -265,6 +268,7 @@ export function answerText(o: ObsiItem, info?: WordInfo): string {
 	if (o.kind === "word" && info?.example) lines.push("", `Example: *${info.example}*`);
 	if (o.kind === "word" && info?.synonyms?.length) lines.push("", `Like: ${info.synonyms.slice(0, 5).join(", ")}`);
 	if (o.kind !== "highlight" && o.context) lines.push("", `> ${o.context}`);
+	if (o.kind === "highlight" && o.about) lines.push("", `**Context:** ${o.about}`);
 	const from = o.kind === "highlight" ? [o.source, o.context].filter(Boolean).join(", ") : o.source;
 	if (from) lines.push("", `— ${from}`);
 	return lines.join("\n").trim() || "_(Nothing more.)_";
