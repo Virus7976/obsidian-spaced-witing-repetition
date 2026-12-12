@@ -476,7 +476,11 @@ export class SessionView extends ItemView {
 		// One quiet box under the row, like the matches under a file in Search: a part for each thing.
 		const box = row.createDiv({ cls: "sw-box" });
 		this.drawUsage(box, it);
-		if (!it.open) return;
+		if (!it.open) {
+			// Graded by Check my words: its grade, and a button to change it, under what AI said.
+			if (it.grade && it.undo && !this.saved?.items.includes(it)) this.drawGrades(box, it);
+			return;
+		}
 		this.drawNote(box, it);
 		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(box.createDiv({ cls: "sw-ai" }), it);
 		// A saved check is to read again: nothing is graded twice.
@@ -1194,7 +1198,7 @@ export class SessionView extends ItemView {
 
 	/** `quiet`: graded by Check my words. It closes, and nothing else opens. */
 	private grade(it: Item, g: Grade, quiet = false) {
-		if (!it.open) return;
+		if (!it.open && !(it.peek && it.grade)) return;
 		// Only a topic from your writing becomes the one on top. A word you review goes down with the done ones.
 		if (it.fromNote) this.markUsed(it);
 		else it.usedAt = Date.now();
@@ -1208,6 +1212,11 @@ export class SessionView extends ItemView {
 				this.plugin.undoGrade(it.topic, before);
 				it.days = this.plugin.grade(it.topic, it.prompt.kind, g);
 				it.grade = g;
+			}
+			// Changed from what Check my words showed: it stays as it is, and nothing else opens.
+			if (!it.open) {
+				this.draw();
+				return;
 			}
 			this.afterGrade(it, quiet);
 			return;

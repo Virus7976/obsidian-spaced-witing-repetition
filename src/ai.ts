@@ -428,12 +428,14 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 		// right. That is right (a cardinal sin, for cardinal saved as a number).
 		const fullWhy = str(x.why, 600);
 		const otherSense = /\b(another|different|other|second) (real |common |valid )?(meaning|sense)\b|\bnot the (one|sense|meaning) you are learning\b|\bsense that is not the one\b/i.test(fullWhy);
-		const namesMistake = /\b(wrong|incorrect|misused|doesn'?t fit|does not fit|do not fit|don'?t fit|should be|should use|instead of|not used|awkward|odd|a stretch|unclear|grammar|preposition)\b/i.test(fullWhy);
+		const namesMistake = /\b(wrong|incorrect|misused|doesn'?t fit|does not fit|do not fit|don'?t fit|should be|should use|instead of|not used|awkward|odd|a stretch|unclear|grammar|preposition|no sense|make sense|makes sense|nonsense|must be|needs to be|read literally|literally)\b/i.test(fullWhy);
+		// A why that turns ("fits X, but ..."): it names a problem, even in words the list above does not have.
+		const turns = /\b(but|however|though|although|yet|not|never|cannot|can't|isn't|wasn't|doesn't|don't)\b/i.test(fullWhy);
 		if (!right && result !== "wrong" && otherSense && !namesMistake) {
 			right = true;
 		}
 		// "Almost", but the why only says the meaning fits and names no mistake: it is right.
-		if (!right && result === "almost" && !namesMistake && /\b(fits|is right|is correct|works|used (it )?(well|right|correctly))\b/i.test(fullWhy)) {
+		if (!right && result === "almost" && !namesMistake && !turns && /\b(fits|is right|is correct|works|used (it )?(well|right|correctly))\b/i.test(fullWhy)) {
 			right = true;
 			if (spelt) why = `You used it right. Only the spelling was off: ${spelt}.`;
 		}

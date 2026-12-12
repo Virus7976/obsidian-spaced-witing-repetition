@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.55 (11 Dec 2026)
+
+- **A word AI found off is no longer marked Right.** When AI said "almost" and its reason said the meaning fits, but then named a problem ("fits himself, but ... not clothing"), the word was turned into Right. Now it stays Almost.
+- **Change a grade from Check my words.** Open a word that Check my words graded: under what AI said, a Change to Right (or Wrong) button shows.
+
 ## 0.13.54 (10 Dec 2026)
 
 - **Check a topic again after you grade it.** Make your writing better and press Check my words again. The new AI check shows. The grade stays, and you can change it.

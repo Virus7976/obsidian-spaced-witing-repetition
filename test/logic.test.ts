@@ -815,6 +815,18 @@ test("a fix must use the word, and macerate counts for macerated", () => {
 	assert.equal(c?.example, "Macerate the berries in sugar.");
 });
 
+test("an almost whose why says it fits, but then names a problem, stays almost", () => {
+	const why =
+		'You wrote that he macerated himself with a raiment of money. Read literally, that says he wasted himself with clothing made of money, which makes no sense. Macerate can mean to make lean or waste away, and that fits \\"himself,\\" but the thing used to do it must be a diet or fasting, not clothing.';
+	const text = `{"words":[{"word":"macerated","found":"macerated","result":"almost","why":"${why}","fix":"","instead":"","example":"The monk macerated his body with fasting and prayer."}]}`;
+	const c = parseWordChecks(text, ["macerated"])?.[0];
+	assert.equal(c?.right, false);
+	assert.equal(c?.almost, true);
+	// An almost that only says it fits is still right.
+	const fine = '{"words":[{"word":"macerated","found":"macerated","result":"almost","why":"It fits: macerate means to soften by soaking.","fix":"","instead":"","example":""}]}';
+	assert.equal(parseWordChecks(fine, ["macerated"])?.[0].right, true);
+});
+
 test("a fix that only corrects the spelling makes the use right", () => {
 	const para = "Feed the boy.\nThat man looks tired, mascerate him in a bath for a quarter hour and then we will talk.";
 	const text =
