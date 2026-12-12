@@ -5,6 +5,7 @@ import type SpacedWritingPlugin from "./main";
 import type { ObsiItem } from "./obsi";
 import { plural } from "./text";
 import { wordStats, wordStatus, type WordStatus } from "./words";
+import { WordPrompt } from "./wordPrompt";
 
 type Filter = "all" | WordStatus;
 
@@ -14,6 +15,8 @@ const MAX_ROWS = 200;
 
 export class WordsModal extends Modal {
 	private query = "";
+	/** The search as you typed it, for Add. */
+	private typed = "";
 	private filter: Filter = "all";
 	private openId = "";
 	private statsEl!: HTMLElement;
@@ -30,8 +33,15 @@ export class WordsModal extends Modal {
 		this.statsEl = contentEl.createDiv({ cls: "sw-words-stats" });
 		const bar = contentEl.createDiv({ cls: "sw-words-bar" });
 		const search = new SearchComponent(bar).setPlaceholder("Search words and meanings…").onChange((q) => {
-			this.query = q.trim().toLowerCase();
+			this.typed = q.trim();
+			this.query = this.typed.toLowerCase();
 			this.drawList();
+		});
+		// Enter with no word found: add what you typed.
+		search.inputEl.addEventListener("keydown", (e) => {
+			if (e.key !== "Enter" || !this.typed || this.listEl.querySelector(".sw-words-row")) return;
+			e.preventDefault();
+			this.add(this.typed);
 		});
 		new DropdownComponent(bar)
 			.addOptions({ all: "All", new: "New", learning: "Learning", known: "Known" })
@@ -40,6 +50,10 @@ export class WordsModal extends Modal {
 				this.filter = v as Filter;
 				this.drawList();
 			});
+		new ButtonComponent(bar)
+			.setIcon("plus")
+			.setTooltip("Add a word")
+			.onClick(() => this.add(this.typed));
 		this.listEl = contentEl.createDiv({ cls: "sw-words-list" });
 		this.draw();
 		window.setTimeout(() => search.inputEl.focus(), 0);
@@ -47,6 +61,12 @@ export class WordsModal extends Modal {
 
 	onClose() {
 		this.contentEl.empty();
+	}
+
+	/** Opens Add a word with [word] typed in, so you can pick the right spelling and meaning. */
+	private add(word: string) {
+		this.close();
+		new WordPrompt(this.plugin, word).open();
 	}
 
 	private status(o: ObsiItem): WordStatus {
@@ -88,7 +108,14 @@ export class WordsModal extends Modal {
 			.filter((o) => !q || o.word.toLowerCase().includes(q) || (o.shown ?? o.meaning).toLowerCase().includes(q))
 			.sort((a, b) => a.word.localeCompare(b.word, undefined, { sensitivity: "base" }));
 		if (!all.length) {
-			this.listEl.createDiv({ cls: "sw-words-empty", text: this.plugin.myWords().length ? "No word found." : "No words yet. Add one with Add a word." });
+			const empty = this.listEl.createDiv({ cls: "sw-words-empty", text: this.plugin.myWords().length ? "No word found." : "No words yet." });
+			// Not saved yet: one click (or Enter) adds it, with its meaning from the dictionary.
+			if (this.typed) {
+				new ButtonComponent(empty.createDiv())
+					.setCta()
+					.setButtonText(`Add "${this.typed}"`)
+					.onClick(() => this.add(this.typed));
+			}
 			return;
 		}
 		for (const o of all.slice(0, MAX_ROWS)) this.drawRow(o);

@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.56 (12 Dec 2026)
+
+- **Add a word from My words.** Search finds no word: press Enter, or click Add, and Add a word opens with what you typed. It finds the right spelling too. A + button beside the search does the same.
+
 ## 0.13.55 (11 Dec 2026)
 
 - **A word AI found off is no longer marked Right.** When AI said "almost" and its reason said the meaning fits, but then named a problem ("fits himself, but ... not clothing"), the word was turned into Right. Now it stays Almost.
