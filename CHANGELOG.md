@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.57 (12 Dec 2026)
+
+- **Enter opens the filter menu.** The filter button at the top of the side bar works with Enter and Space, like the other buttons.
+- **The keyboard stays on a top button** when the side bar draws again.
+
 ## 0.13.56 (12 Dec 2026)
 
 - **Add a word from My words.** Search finds no word: press Enter, or click Add, and Add a word opens with what you typed. It finds the right spelling too. A + button beside the search does the same.

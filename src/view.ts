@@ -288,11 +288,14 @@ export class SessionView extends ItemView {
 		const top = this.bodyEl.scrollTop;
 		// The row you were on (with the keyboard), to put the keyboard back on it.
 		const onRow = ae && this.bodyEl.contains(ae) ? ae.closest<HTMLElement>(".sw-thing")?.dataset.swId : undefined;
+		// A button at the top you were on: the keyboard goes back to it.
+		const onButton = ae && this.headEl.contains(ae) ? ae.getAttribute("aria-label")?.split(":")[0] : undefined;
 		this.headEl.empty();
 		this.bodyEl.empty();
 		this.drawRest();
 		this.bodyEl.scrollTop = top;
 		if (onRow) this.bodyEl.querySelector<HTMLElement>(`.sw-thing[data-sw-id="${CSS.escape(onRow)}"] > .sw-thing-head`)?.focus({ preventScroll: true });
+		if (onButton) [...this.headEl.querySelectorAll<HTMLElement>(".nav-action-button")].find((b) => b.getAttribute("aria-label")?.split(":")[0] === onButton)?.focus({ preventScroll: true });
 	}
 
 	private drawRest() {
@@ -553,6 +556,12 @@ export class SessionView extends ItemView {
 			});
 			return out ?? m;
 		};
+		// Enter or Space opens the menu too, like the other buttons.
+		b.addEventListener("keydown", (e) => {
+			if (e.key !== "Enter" && e.key !== " ") return;
+			e.preventDefault();
+			b.click();
+		});
 		b.addEventListener("click", (e) => {
 			const m = new Menu();
 			menu = m;
