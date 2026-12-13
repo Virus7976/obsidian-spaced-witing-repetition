@@ -9,7 +9,7 @@ import { WordsModal } from "./wordsModal";
 import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
-import { paragraphAt } from "./wordCheck";
+import { paragraphAt, sectionAt, usesIn } from "./wordCheck";
 import { headingFits, shortName, topicFor } from "./text";
 import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
@@ -114,6 +114,7 @@ export class SessionView extends ItemView {
 		this.registerDomEvent(root, "keydown", (e) => this.onKey(e));
 		// While you use the list, its rows stay where they are. When you leave it, they move into order.
 		this.registerDomEvent(root, "pointerleave", () => this.letGo());
+		this.registerDomEvent(root, "pointermove", () => (this.movedAt = Date.now()));
 		this.registerDomEvent(root, "focusout", () => window.setTimeout(() => this.letGo(), 0));
 		// A card in its 1 or 10 minute learning step comes back into this list when it is due.
 		this.registerInterval(window.setInterval(() => this.bringBack(), 20 * 1000));
@@ -134,11 +135,37 @@ export class SessionView extends ItemView {
 	private currentFile: string | null = null;
 	/** The order of the rows as last drawn. While you use the list, it stays. */
 	private held: string[] | null = null;
+	/** When the mouse last moved over the side bar. */
+	private movedAt = 0;
+	/** The words used in the section under your cursor, in the order you used them. They are on top. */
+	private sectionIds: string[] = [];
+	/** The section text those words came from, so they are found again only when it changes. */
+	private sectionText: string | null = null;
 
-	/** Your mouse is over the side bar, or the keyboard is in it. */
+	/** The keyboard is in the side bar, or the mouse moves over it now. A mouse left resting there does not count. */
 	private inUse(): boolean {
 		const root = this.contentEl;
-		return root.matches(":hover") || root.contains(root.doc.activeElement);
+		return root.contains(root.doc.activeElement) || (root.matches(":hover") && Date.now() - this.movedAt < 2500);
+	}
+
+	/** The words of the section under the cursor go on top, in the order they are in your text. */
+	private followSection(editor: MarkdownView["editor"]): boolean {
+		const sec = sectionAt(editor);
+		const text = sec.line >= 0 ? sec.text : paragraphAt(editor);
+		if (text === this.sectionText) return false;
+		this.sectionText = text;
+		const byWord = new Map<string, Item>();
+		for (const i of this.items) if (i.topic.obsi?.kind === "word" && !i.topic.obsi.full) byWord.set(i.topic.obsi.word, i);
+		const ids: string[] = [];
+		if (text && byWord.size) {
+			for (const u of usesIn(text, [...byWord.keys()], 200)) {
+				const id = byWord.get(u.word)?.topic.id;
+				if (id && !ids.includes(id)) ids.push(id);
+			}
+		}
+		if (ids.join("\n") === this.sectionIds.join("\n")) return false;
+		this.sectionIds = ids;
+		return true;
 	}
 
 	/** You left the list: the rows move into their order now, if it changed. */
@@ -165,6 +192,8 @@ export class SessionView extends ItemView {
 			if (this.simple && this.plugin.settings.listFollow) this.draw();
 		}
 		const editor = view.editor;
+		// A mouse left resting on the side bar: the rows move into order now.
+		if (this.held && !this.inUse()) this.letGo();
 		const size = editor.getValue().length;
 		let heading = "";
 		let at = -1;
@@ -179,6 +208,8 @@ export class SessionView extends ItemView {
 		const key = `${view.file?.path ?? ""}#${at}:${heading}`;
 		const edited = this.lastSize !== null && this.lastSize !== size;
 		this.lastSize = size;
+		// Not while you type: once the note is still, the words of this section go on top.
+		if (!edited && this.simple && this.plugin.settings.listFollow && this.plugin.settings.listSort === "due" && this.followSection(editor)) this.draw();
 		// The note is changing (you type, or a check colors your words): look again once it is still.
 		if (edited || key === this.lastHeading) return;
 		this.lastHeading = key;
@@ -545,8 +576,11 @@ export class SessionView extends ItemView {
 			// The ones you used go to the top, newest first. The rest stay in due order.
 			// The one you work on now is on top. The ones you are done with go to the bottom, the last one done last.
 			due: (a, b) => {
-				const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : s.doneLast && (i.usedAt || i.grade) ? 2 : 1);
-				return place(a) - place(b) || (place(a) === 2 ? (a.usedAt ?? 0) - (b.usedAt ?? 0) : 0);
+				// The topic you work on, then the words of the section under your cursor (in your order), then the
+				// rest, then the ones you are done with.
+				const sec = (i: Item) => (s.listFollow ? this.sectionIds.indexOf(i.topic.id) : -1);
+				const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : sec(i) >= 0 ? 1 : s.doneLast && (i.usedAt || i.grade) ? 3 : 2);
+				return place(a) - place(b) || (place(a) === 1 ? sec(a) - sec(b) : place(a) === 3 ? (a.usedAt ?? 0) - (b.usedAt ?? 0) : 0);
 			},
 			name: (a, b) => name(a).localeCompare(name(b)),
 			kind: (a, b) => this.kindOf(a).localeCompare(this.kindOf(b)),

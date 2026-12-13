@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.62 (13 Dec 2026)
+
+- **The words of your section go on top.** Put your cursor under a heading such as "#6 Vocab". The saved words you used there move to the top of the list, in the order they are in your text, with their results. Under another heading, the list follows. This is part of "Topic under the cursor on top" in the Sort menu.
+- **The list no longer stays frozen.** Since 0.13.60 the rows stayed still while the mouse was over the side bar, also when it only rested there. Now they stay still only while you click or type in the side bar, or move the mouse over it.
+
 ## 0.13.61 (13 Dec 2026)
 
 - **Skip no longer moves your cursor to the top.** When Skip took an empty question out of your note, it wrote the whole note again. Now it changes only that part.
