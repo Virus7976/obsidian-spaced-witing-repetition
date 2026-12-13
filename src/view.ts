@@ -603,7 +603,6 @@ export class SessionView extends ItemView {
 		const counts = this.plugin.kindCounts();
 		const kinds = KIND_ORDER.filter((k) => counts.has(k));
 		const kind = kinds.includes(s.listKind) ? s.listKind : "";
-		const tags = this.plugin.tagCounts();
 		const { tag, without } = this.plugin.tagFilter();
 		const busy = !!kind || !!tag || s.listSort !== "due" || s.listDesc || s.hideDone || s.dueOnly;
 		const tagLabel = tag ? `${without ? "Without" : "Only"} #${tag}` : "Any tag";
@@ -642,6 +641,13 @@ export class SessionView extends ItemView {
 			menu = m;
 			shown = true;
 			m.onHide(() => (shown = false));
+			// Counted again now: words from the apps can load after the side bar was drawn.
+			const counts = this.plugin.kindCounts();
+			const kinds = KIND_ORDER.filter((k) => counts.has(k));
+			const kind = kinds.includes(s.listKind) ? s.listKind : "";
+			const tags = this.plugin.tagCounts();
+			const { tag, without } = this.plugin.tagFilter();
+			const tagLabel = tag ? `${without ? "Without" : "Only"} #${tag}` : "Any tag";
 			const total = [...counts.values()].reduce((a, b) => a + b, 0);
 			const sortNames: Record<ListSort, string> = { due: "Due first", name: "Name", kind: "Kind", answered: "Last answered" };
 

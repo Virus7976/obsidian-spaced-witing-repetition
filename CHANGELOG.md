@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.65 (13 Dec 2026)
+
+- **The filter menu shows Words again.** It counted the kinds only when the side bar was drawn. If your words loaded after that, Words was missing from Show. Now it counts each time you open it.
+
 ## 0.13.64 (13 Dec 2026)
 
 - **A logger for notes that jump to the top.** When the cursor or the view of a note goes to its top by itself, Spaced Writing saves what happened just before: the last commands, keys, focus moves and leaf changes, and the code that moved the cursor. It is in `.obsidian/plugins/spaced-writing/jump-log.json`. No note text is saved.
