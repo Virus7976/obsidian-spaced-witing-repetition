@@ -554,17 +554,22 @@ export class SessionView extends ItemView {
 				i.setTitle(title).setIcon(icon);
 				out = (i as unknown as { setSubmenu: () => Menu }).setSubmenu();
 			});
+			if (out) enterOpensSub(out);
 			return out ?? m;
 		};
-		// Enter or Space opens the menu too, like the other buttons.
+		// Enter or Space opens the menu too, like the other buttons. While the menu is open, the keys are the
+		// menu's: Enter picks or opens the row you are on, and must not open the menu again.
+		let shown = false;
 		b.addEventListener("keydown", (e) => {
-			if (e.key !== "Enter" && e.key !== " ") return;
+			if ((e.key !== "Enter" && e.key !== " ") || shown) return;
 			e.preventDefault();
 			b.click();
 		});
 		b.addEventListener("click", (e) => {
 			const m = new Menu();
 			menu = m;
+			shown = true;
+			m.onHide(() => (shown = false));
 			const total = [...counts.values()].reduce((a, b) => a + b, 0);
 			const sortNames: Record<ListSort, string> = { due: "Due first", name: "Name", kind: "Kind", answered: "Last answered" };
 
@@ -1303,7 +1308,8 @@ function menuVimKeys(m: Menu, doc: Document) {
 	const keys: Record<string, string> = { j: "ArrowDown", k: "ArrowUp", h: "ArrowLeft", l: "ArrowRight" };
 	const onKey = (e: KeyboardEvent) => {
 		let to = keys[e.key];
-		if (!to || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+		// Another plugin (Sidebar Jump) may have moved the menu for this key already: then one key moved two rows.
+		if (!to || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
 		if (to === "ArrowRight") {
 			const on = [...doc.querySelectorAll<HTMLElement>(".menu-item.selected")].pop();
 			if (on && !on.hasClass("has-submenu")) to = "Enter";
@@ -1314,4 +1320,22 @@ function menuVimKeys(m: Menu, doc: Document) {
 	};
 	doc.addEventListener("keydown", onKey, true);
 	m.onHide(() => doc.removeEventListener("keydown", onKey, true));
+	enterOpensSub(m);
+}
+
+type MenuKey = { key: string | null; func: (e: KeyboardEvent, ctx: unknown) => unknown };
+/**
+ * Enter on a row with a menu inside opens that menu, as the right arrow does. Obsidian's own Enter closes
+ * every menu there. Obsidian takes the key before any page listener, so this changes the menu's own Enter.
+ * The parts used are not in Obsidian's typings: when they are missing, Enter stays as it is.
+ */
+function enterOpensSub(m: Menu) {
+	const inner = m as unknown as { scope?: { keys?: MenuKey[] }; dom?: HTMLElement };
+	const keys = inner.scope?.keys;
+	const enter = keys?.find((k) => k.key === "Enter");
+	const right = keys?.find((k) => k.key === "ArrowRight");
+	if (!enter || !right || (enter as { swDone?: boolean }).swDone) return;
+	const own = enter.func;
+	enter.func = (e, ctx) => (inner.dom?.querySelector(".menu-item.selected")?.hasClass("has-submenu") ? right.func(e, ctx) : own(e, ctx));
+	(enter as { swDone?: boolean }).swDone = true;
 }

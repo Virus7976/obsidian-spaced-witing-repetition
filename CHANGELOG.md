@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.59 (13 Dec 2026)
+
+- **Menus work with the keyboard again.** With Sidebar Jump on, `j` and `k` moved two rows in the filter menu. Now they move one.
+- **Enter opens a menu inside a menu**, such as Show, Tag or Sort, as `l` and the right arrow do. Before, Enter closed every menu, or opened the filter menu again.
+
 ## 0.13.58 (12 Dec 2026)
 
 - **A highlight shows its context.** ObsiRead and ObsiTube can now save a few sentences with each highlight: who speaks, what happens, and why it matters. When you open or review the highlight in the side bar, this shows under it as Context.
