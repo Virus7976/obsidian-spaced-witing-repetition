@@ -1,5 +1,10 @@
 # What's new
 
+## 0.13.61 (13 Dec 2026)
+
+- **Skip no longer moves your cursor to the top.** When Skip took an empty question out of your note, it wrote the whole note again. Now it changes only that part.
+- With Sidebar Jump 1.7.3, a note keeps its place after Alt+Tab or a click in the side bar.
+
 ## 0.13.60 (13 Dec 2026)
 
 - **Rows stay still while you use the list.** A row you grade or open no longer jumps away under your mouse. While your mouse or keyboard is in the side bar, every row stays where it is. When you go back to your note, the done ones move to the bottom.

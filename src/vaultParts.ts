@@ -198,6 +198,13 @@ export async function changeText(app: App, file: TFile, fn: (text: string) => st
 	if (open) {
 		const before = open.editor.getValue();
 		const after = fn(before);
-		if (after !== before) open.editor.setValue(after);
+		if (after === before) return;
+		// Only the part that changed: the whole text set again would move your cursor to the top.
+		let start = 0;
+		while (start < before.length && start < after.length && before[start] === after[start]) start++;
+		let end = 0;
+		while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+		const ed = open.editor;
+		ed.replaceRange(after.slice(start, after.length - end), ed.offsetToPos(start), ed.offsetToPos(before.length - end));
 	} else await app.vault.process(file, fn);
 }
