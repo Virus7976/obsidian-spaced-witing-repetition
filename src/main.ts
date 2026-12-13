@@ -22,6 +22,7 @@ import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
 import { TopicPicker, topicHeading } from "./topicPicker";
 import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
+import { JumpLog } from "./jumpLog";
 import type { WordCheck } from "./ai";
 import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
 import { suggestExtension } from "./suggest";
@@ -137,6 +138,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({ id: "open-words", name: "Open my words", callback: () => new WordsModal(this).open() });
 		// While you write: your saved words that could go where the word you typed is. Tab puts one in.
 		this.registerEditorExtension(suggestExtension(this));
+		// Records what happened when a note jumps to its top by itself: .obsidian/plugins/spaced-writing/jump-log.json.
+		new JumpLog(this).start();
 		// Check my words by itself: when you leave a paragraph with a saved word in it.
 		this.registerEvent(
 			this.app.workspace.on("editor-change", (editor, info) => {
