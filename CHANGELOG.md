@@ -1,5 +1,9 @@
 # What's new
 
+## 0.13.63 (13 Dec 2026)
+
+- **Start a new list keeps your place.** If the note jumps to its top while the list is made, your cursor and scroll go back to where they were.
+
 ## 0.13.62 (13 Dec 2026)
 
 - **The words of your section go on top.** Put your cursor under a heading such as "#6 Vocab". The saved words you used there move to the top of the list, in the order they are in your text, with their results. Under another heading, the list follows. This is part of "Topic under the cursor on top" in the Sort menu.

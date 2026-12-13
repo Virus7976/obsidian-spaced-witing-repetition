@@ -564,6 +564,42 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** New: a fresh list now, even when one is up. Words you just used wrong or almost right go first. */
 	/** Quiet: builds the list in the side bar that is already open, with no notice and without showing the side bar. */
 	async startSession(fresh = false, quiet = false) {
+		const back = this.notePlace();
+		try {
+			await this.buildSession(fresh, quiet);
+		} finally {
+			back();
+		}
+	}
+
+	/**
+	 * Your place in the note you write in. The function it gives back puts it back, if the note jumped to its
+	 * top meanwhile (some setups do, when a list is made). Only a jump to the top is undone, and only when
+	 * the text did not change.
+	 */
+	private notePlace(): () => void {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView) ?? this.app.workspace.getMostRecentLeaf()?.view;
+		if (!(view instanceof MarkdownView) || view.getMode() !== "source") return () => {};
+		const editor = view.editor;
+		const text = editor.getValue();
+		const sels = editor.listSelections();
+		const head = editor.posToOffset(editor.getCursor("head"));
+		const scroll = editor.getScrollInfo().top;
+		const fm = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/.exec(text);
+		const top = fm ? fm[0].length : 0;
+		const fix = () => {
+			if (view.editor !== editor || editor.getValue() !== text) return;
+			const now = editor.posToOffset(editor.getCursor("head"));
+			if (now <= top && head > top) editor.setSelections(sels);
+			if (scroll > 50 && editor.getScrollInfo().top < 5) editor.scrollTo(null, scroll);
+		};
+		return () => {
+			fix();
+			for (const ms of [100, 400, 1000]) window.setTimeout(fix, ms);
+		};
+	}
+
+	private async buildSession(fresh: boolean, quiet: boolean) {
 		const open = this.views()[0];
 		// Words you just used wrong, then topics you tapped Fuzzy on, on the phone, since you last wrote about them here.
 		const missed = [...(fresh ? (open?.missedIds() ?? []) : []), ...this.phoneMissed()];
