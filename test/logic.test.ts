@@ -1,7 +1,7 @@
 import { parseWordNote, wordFileName, wordNoteReference, wordNoteText } from "../src/wordNotes";
 import { parseDictEntry, wordAt } from "../src/explainWord";
 import { BUILT_IN, datamuseWords, nameWords, parseEmojibase, suggestEmojis } from "../src/emoji";
-import { checkKey, colorByParagraph, colorWords, markQuotes, usesIn, worstPerWord } from "../src/wordCheck";
+import { colorRemovals, checkKey, colorByParagraph, colorWords, markQuotes, usesIn, worstPerWord } from "../src/wordCheck";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -1171,4 +1171,14 @@ test("an almost that names its mistake keeps a longer why", () => {
 test("a word note made by AI has the ai-made tag", () => {
 	const text = wordNoteText("pallor", "", { pos: "", say: "", meanings: [{ pos: "noun", def: "Paleness.", example: "", from: 1 }], use: [], mistakes: [], like: [], roots: "", rootsFromDict: false, examples: [] }, "2026-12-10", "m");
 	assert.match(text, /^---\ntags:\n {2}- vocab\n {2}- ai-made\n/);
+});
+
+test("remove check colors: the colored words go back to plain, your own highlights stay", () => {
+	const text = 'A ==🟢laconic== reply, ==🔴two words== here, my ==own== mark, and <mark style="background: #FFB8EBA6;">old</mark>.';
+	const edits = colorRemovals(text);
+	assert.deepEqual(edits.map((e) => e.text), ["laconic", "two words", "old"]);
+	let out = text;
+	for (const e of [...edits].reverse()) out = out.slice(0, e.from) + e.text + out.slice(e.to);
+	assert.equal(out, "A laconic reply, two words here, my ==own== mark, and old.");
+	assert.deepEqual(colorRemovals("nothing ==here=="), []);
 });

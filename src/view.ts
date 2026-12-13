@@ -112,6 +112,9 @@ export class SessionView extends ItemView {
 		this.headEl = root.createDiv({ cls: "sw-panel-head" });
 		this.bodyEl = root.createDiv({ cls: "sw-panel-body" });
 		this.registerDomEvent(root, "keydown", (e) => this.onKey(e));
+		// While you use the list, its rows stay where they are. When you leave it, they move into order.
+		this.registerDomEvent(root, "pointerleave", () => this.letGo());
+		this.registerDomEvent(root, "focusout", () => window.setTimeout(() => this.letGo(), 0));
 		// A card in its 1 or 10 minute learning step comes back into this list when it is due.
 		this.registerInterval(window.setInterval(() => this.bringBack(), 20 * 1000));
 		// When you go on to another heading, the topics you are done with go to the bottom.
@@ -125,8 +128,26 @@ export class SessionView extends ItemView {
 
 	/** The heading the cursor was under, the last time we looked. */
 	private lastHeading: string | null = null;
-	/** The topic you work on now: it stays on top until you go to another heading. */
+	/** The topic you work on now: it stays on top until you go to another heading, or another note. */
 	private current: string | null = null;
+	/** The note the current topic is from: in another note, nothing is on top. */
+	private currentFile: string | null = null;
+	/** The order of the rows as last drawn. While you use the list, it stays. */
+	private held: string[] | null = null;
+
+	/** Your mouse is over the side bar, or the keyboard is in it. */
+	private inUse(): boolean {
+		const root = this.contentEl;
+		return root.matches(":hover") || root.contains(root.doc.activeElement);
+	}
+
+	/** You left the list: the rows move into their order now, if it changed. */
+	private letGo() {
+		if (!this.held || this.inUse() || !this.simple) return;
+		const was = this.held.join("\n");
+		this.held = null;
+		if (this.shownItems().map((i) => i.topic.id).join("\n") !== was) this.draw();
+	}
 	/** How long the note was, the last time we looked: a change means an edit, not a move. */
 	private lastSize: number | null = null;
 
@@ -137,6 +158,12 @@ export class SessionView extends ItemView {
 	private watchHeading() {
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (!view) return;
+		// In another note, the topic of the last one is not on top any more.
+		if (this.current && view.file?.path !== this.currentFile) {
+			this.current = null;
+			this.currentFile = null;
+			if (this.simple && this.plugin.settings.listFollow) this.draw();
+		}
 		const editor = view.editor;
 		const size = editor.getValue().length;
 		let heading = "";
@@ -164,6 +191,7 @@ export class SessionView extends ItemView {
 		const left = this.items.find((i) => i.topic.id === this.current);
 		if (left?.fromNote) left.open = false;
 		this.current = it.topic.id;
+		this.currentFile = view.file?.path ?? null;
 		// No answer in the list, but this was checked before: that answer comes back, with no new AI call.
 		if (!it.ai && !it.grade) {
 			void this.plugin.restoreCheck(editor, it.topic.id).then((shown) => {
@@ -184,6 +212,7 @@ export class SessionView extends ItemView {
 	private markUsed(it: Item) {
 		it.usedAt = Date.now();
 		this.current = it.topic.id;
+		this.currentFile = this.app.workspace.getActiveViewOfType(MarkdownView)?.file?.path ?? null;
 	}
 
 	/** A list is up and not every question is graded. */
@@ -197,6 +226,7 @@ export class SessionView extends ItemView {
 	/** Shows today's questions. */
 	start(turns: Turn[]) {
 		this.autoTried = false;
+		this.held = null;
 		this.items = turns.map((t) => ({ ...t, file: null, marker: "", open: false, answer: "", noteText: "", ai: null, aiBusy: false, grade: null, days: 0 }));
 		this.draw();
 	}
@@ -307,6 +337,7 @@ export class SessionView extends ItemView {
 			this.drawListMenu(top);
 			const list = this.bodyEl.createDiv({ cls: "sw-list" });
 			const shown = this.shownItems();
+			this.held = shown.map((i) => i.topic.id);
 			for (const it of shown) this.drawThing(list, it);
 			if (!shown.length && left) list.createDiv({ cls: "pane-empty", text: "Nothing here with this filter." });
 		} else {
@@ -521,8 +552,14 @@ export class SessionView extends ItemView {
 			kind: (a, b) => this.kindOf(a).localeCompare(this.kindOf(b)),
 			answered: (a, b) => (card(b)?.lastAt ?? 0) - (card(a)?.lastAt ?? 0),
 		};
-		const out = list.slice().sort(by[s.listSort] ?? by.due);
-		return s.listDesc ? out.reverse() : out;
+		let out = list.slice().sort(by[s.listSort] ?? by.due);
+		if (s.listDesc) out.reverse();
+		// While you use the list, a row you grade or open does not move away under your mouse. New rows go last.
+		if (this.held && this.inUse()) {
+			const pos = new Map(this.held.map((id, n) => [id, n]));
+			out = out.sort((a, b) => (pos.get(a.topic.id) ?? 1e9) - (pos.get(b.topic.id) ?? 1e9));
+		}
+		return out;
 	}
 
 	/** One small button at the top. It opens a menu: which kind, the sort, its direction, and hide answered. */
@@ -543,6 +580,7 @@ export class SessionView extends ItemView {
 		let menu: Menu | null = null;
 		const set = (change: () => void) => {
 			menu?.hide();
+			this.held = null;
 			change();
 			this.plugin.saveSoon();
 			this.draw();
@@ -634,6 +672,7 @@ export class SessionView extends ItemView {
 				s.listDesc = false;
 				s.dueOnly = false;
 				s.hideDone = false;
+				this.held = null;
 				this.plugin.saveSoon();
 				if (again) void this.plugin.rebuildList();
 				else this.draw();

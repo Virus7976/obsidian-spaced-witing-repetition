@@ -81,6 +81,17 @@ export const MARK_COLOR = { right: "🟢", almost: "🟡", wrong: "🔴" } as co
  * earlier check colored: those lose their own color and go inside the quote's, so no highlight is cut in two.
  * Case and spaces do not have to match. A quote that is not in the text is left out.
  */
+/**
+ * The colors Check my words put in, as edits that take them off: ==🟢word== and the <mark> tags of 0.10.2
+ * become the plain word. Your own ==highlights== with no color stay. Offsets are in `text`.
+ */
+export function colorRemovals(text: string): { from: number; to: number; text: string }[] {
+	const out: { from: number; to: number; text: string }[] = [];
+	for (const m of text.matchAll(/==(?:🟢|🟡|🔴)([^=\n]+?)==|<mark style="background: #[0-9A-Fa-f]{6,8};">([^<\n]*)<\/mark>/gu))
+		out.push({ from: m.index, to: m.index + m[0].length, text: m[1] ?? m[2] ?? "" });
+	return out;
+}
+
 export function markQuotes(text: string, marks: { quote: string; color: keyof typeof MARK_COLOR }[]): string {
 	let out = text;
 	for (const m of marks) {

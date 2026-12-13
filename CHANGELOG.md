@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.60 (13 Dec 2026)
+
+- **Rows stay still while you use the list.** A row you grade or open no longer jumps away under your mouse. While your mouse or keyboard is in the side bar, every row stays where it is. When you go back to your note, the done ones move to the bottom.
+- **The topic under your cursor is on top only in its own note.** In another note, it goes back into its place in the list.
+- **New: remove check colors.** Right-click in a note, then **Remove check colors in this note**. Select some text first to take them off only there. There is a command for it too. Your own highlights stay, and one Undo brings the colors back.
+
 ## 0.13.59 (13 Dec 2026)
 
 - **Menus work with the keyboard again.** With Sidebar Jump on, `j` and `k` moved two rows in the filter menu. Now they move one.

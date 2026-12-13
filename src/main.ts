@@ -1,4 +1,4 @@
-import { type Editor, getAllTags, MarkdownView, moment, normalizePath, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { type Editor, type EditorChange, getAllTags, MarkdownView, moment, normalizePath, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
 import { NewTopicModal } from "./newTopicModal";
 import { BUILT_IN, EMOJI_URL, parseEmojibase, type Emoji } from "./emoji";
 import { EmojiModal } from "./emojiModal";
@@ -20,7 +20,7 @@ import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
 import { AI_TAG, wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
 import { TopicPicker, topicHeading } from "./topicPicker";
-import { checkKey, colorByParagraph, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
+import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import type { WordCheck } from "./ai";
 import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
@@ -165,8 +165,16 @@ export default class SpacedWritingPlugin extends Plugin {
 		// Right-click a few selected words: add them as a word, filled in.
 		this.registerEvent(
 			this.app.workspace.on("editor-menu", (menu, editor) => {
+				// Take off the colors of Check my words: in the text you selected, else in the whole note.
+				if (this.colorEdits(editor).length)
+					menu.addItem((i) =>
+						i
+							.setTitle(editor.somethingSelected() ? "Remove check colors here" : "Remove check colors in this note")
+							.setIcon("eraser")
+							.onClick(() => this.removeColors(editor)),
+					);
 				const text = editor.getSelection().trim();
-				if (!text || text.split(/s+/).length > 3) return;
+				if (!text || text.split(/\s+/).length > 3) return;
 				menu.addItem((i) =>
 					i
 						.setTitle("Add as a word")
@@ -175,6 +183,15 @@ export default class SpacedWritingPlugin extends Plugin {
 				);
 			}),
 		);
+		this.addCommand({
+			id: "remove-check-colors",
+			name: "Remove check colors (in the selection, or the whole note)",
+			editorCheckCallback: (checking, editor) => {
+				if (!this.colorEdits(editor).length) return false;
+				if (!checking) this.removeColors(editor);
+				return true;
+			},
+		});
 		this.addCommand({
 			id: "write-about-note",
 			name: "Write about this note",
@@ -609,6 +626,27 @@ export default class SpacedWritingPlugin extends Plugin {
 		const v = await this.openView();
 		if (picks.length) v.start(picks.map((t) => this.turnFor(t, notes)));
 		else v.refresh();
+	}
+
+	/** The edits that take the check colors off: in the selected text, else in the whole note. */
+	private colorEdits(editor: Editor): EditorChange[] {
+		const text = editor.getValue();
+		const sel = editor.listSelections().map((r) => {
+			const a = editor.posToOffset(r.anchor);
+			const b = editor.posToOffset(r.head);
+			return [Math.min(a, b), Math.max(a, b)];
+		}).filter(([a, b]) => b > a);
+		return colorRemovals(text)
+			.filter((c) => !sel.length || sel.some(([a, b]) => c.to > a && c.from < b))
+			.map((c) => ({ from: editor.offsetToPos(c.from), to: editor.offsetToPos(c.to), text: c.text }));
+	}
+
+	/** Takes the check colors off, as one edit (one undo). Your cursor and scroll stay where they are. */
+	removeColors(editor: Editor) {
+		const changes = this.colorEdits(editor);
+		if (!changes.length) return;
+		editor.transaction({ changes });
+		new Notice(changes.length === 1 ? "Removed 1 check color." : `Removed ${changes.length} check colors.`);
 	}
 
 	/** Topics you tapped Fuzzy on in an app after you last wrote about them here, the newest first. */
