@@ -519,6 +519,19 @@ export function trimQuote(text: string, word: string, max = 300, forms: (token: 
 	return (front ? "…" : "") + out + (back ? "…" : "");
 }
 
+/**
+ * A meaning that an app saved cut off in the middle ("…and the left atr"): back to its last whole
+ * sentence, or else its last whole word with "…". A meaning that ends well stays as it is.
+ */
+export function wholeMeaning(text: string): string {
+	const t = text.trim();
+	if (!t || /[.!?)"'”’]$/.test(t) || t.length < 120) return t;
+	const end = Math.max(t.lastIndexOf(". "), t.lastIndexOf("! "), t.lastIndexOf("? "));
+	if (end > 40) return t.slice(0, end + 1);
+	const sp = t.lastIndexOf(" ");
+	return sp > 40 ? `${t.slice(0, sp).replace(/[,;:]$/, "")}…` : t;
+}
+
 /** A note's name made short for a row: "Circulatory System" is "CS". One short word stays as it is. */
 export function shortName(name: string): string {
 	const words = name.split(/[\s_-]+/).filter((w) => /\p{L}|\d/u.test(w));

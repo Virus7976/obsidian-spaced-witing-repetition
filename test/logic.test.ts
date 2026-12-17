@@ -1,5 +1,5 @@
 import { parseWordNote, pickMeaning, readWordNote, wordFileName, wordNoteReference, wordNoteText } from "../src/wordNotes";
-import { trimQuote } from "../src/text";
+import { trimQuote, wholeMeaning } from "../src/text";
 import { parseDictEntry, wordAt } from "../src/explainWord";
 import { BUILT_IN, datamuseWords, nameWords, parseEmojibase, suggestEmojis } from "../src/emoji";
 import { colorRemovals, checkKey, colorByParagraph, colorWords, markQuotes, usesIn, worstPerWord } from "../src/wordCheck";
@@ -1276,4 +1276,13 @@ test("word card: a word note gives the meaning that fits, its close words and a 
 	assert.ok(plain.startsWith("*noun · /ˈviːteɪ/*\n\nA curriculum vitae."), plain);
 	// No note: the dictionary, as before.
 	assert.ok(answerText(o, junk).includes("Like: lectus, purus"));
+});
+
+test("a meaning saved cut off goes back to its last whole sentence", () => {
+	const cutOff = "An upper chamber of the heart that receives blood from the veins and forces it into a ventricle. In higher vertebrates, the right atrium receives blood from the superior vena cava and inferior vena cava, and the left atr";
+	assert.equal(wholeMeaning(cutOff), "An upper chamber of the heart that receives blood from the veins and forces it into a ventricle.");
+	assert.equal(wholeMeaning("A curriculum vitae."), "A curriculum vitae.");
+	assert.equal(wholeMeaning("short and fine"), "short and fine");
+	const one = "A very long single sentence about a thing that goes on and on without any full stop at all because the app cut it off right here in the midd";
+	assert.ok(wholeMeaning(one).endsWith("right here in the…"));
 });

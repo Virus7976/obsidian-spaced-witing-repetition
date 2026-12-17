@@ -4,7 +4,7 @@
 // No Obsidian parts, so it can be tested on its own.
 import { clozeFull, clozeParts, isCloze } from "./cards";
 import { sharedCard, type CardState } from "./fsrs";
-import { cut, trimQuote } from "./text";
+import { cut, trimQuote, wholeMeaning } from "./text";
 import { pickMeaning, type WordCard } from "./wordNotes";
 import { shownSynonyms, usesWord, type WordInfo } from "./words";
 
@@ -325,7 +325,7 @@ export function answerText(o: ObsiItem, info?: WordInfo, note?: WordCard | null,
 	const say = fromNote ? note?.say || info?.phonetic : info?.phonetic;
 	const head = word ? [pos, say].filter(Boolean).join(" · ") : "";
 	if (head) lines.push(`*${oneLine(head)}*`, "");
-	const meaning = fromNote?.def || (o.shown ?? (o.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? "")));
+	const meaning = fromNote?.def || (o.shown ?? (o.meaning && o.meaning !== "?" ? wholeMeaning(o.meaning) : (info?.meaning ?? "")));
 	if (o.kind !== "quote" && meaning) lines.push(meaning);
 	const example = fromNote ? fromNote.example : word ? info?.example : "";
 	if (example) lines.push("", `Example: *${oneLine(example)}*`);

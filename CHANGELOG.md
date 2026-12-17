@@ -1,5 +1,26 @@
 # What's new
 
+## 0.14.0 (17 Dec 2026)
+
+**Word cards**
+
+- **A word card uses its word note.** The meaning that fits the sentence where you met the word, how to say it, and the close words come from your note in Words. The card links to the note: click to open, Ctrl-click for a new tab, Ctrl + hover for a preview.
+- **No junk "Like:" words.** They came from a lookup that returns any word used near yours. Now only real synonyms show.
+- **Quotes and meanings end at whole words.** A quote keeps the sentences around your word, with … where it is cut. A meaning an app saved cut off goes back to its last whole sentence.
+
+**Native look**
+
+- **The side bar works like the File explorer.** Rows, keys (arrows, Home, End, Enter, Space, Escape), a right-click menu on every row, and Obsidian’s own buttons and tooltips.
+- **Windows and commands are native.** New topic note, Pick an emoji, Make word notes and the welcome window use Obsidian’s own rows and buttons. Every command has an icon. The right-click menu in a note has Explain this word, which also works on a phone.
+
+**Fixes**
+
+- Words were missing from the first list after Obsidian starts.
+- Words went away for a moment while a phone synced.
+- AI no longer makes a note for an old word that came back after a sync.
+- A word note is never written over just after you edit it. Failed saves now show a notice.
+- The Explain pop-up no longer cuts text on the right.
+
 ## 0.13.65 (13 Dec 2026)
 
 - **The filter menu shows Words again.** It counted the kinds only when the side bar was drawn. If your words loaded after that, Words was missing from Show. Now it counts each time you open it.
