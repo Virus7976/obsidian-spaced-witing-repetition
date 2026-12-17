@@ -85,6 +85,8 @@ export interface ExplainParts {
 	sentence?: string;
 	dict: Promise<DictEntry | null>;
 	ai: Promise<AiExplain | null> | null;
+	/** The word note's close words, when it has a note: they show in place of the dictionary's synonyms. */
+	like?: Promise<string[] | null>;
 	/** The word note: open it, or make it. */
 	note?: { exists: boolean; open: () => void; make: (() => Promise<boolean>) | null };
 }
@@ -141,10 +143,12 @@ export class ExplainPopup {
 			aiBox.createDiv({ cls: "sw-explain-wait", text: "Asking AI…" });
 		}
 		this.place(x, y);
-		void p.dict.then((d) => {
+		void Promise.all([p.dict, p.like ?? null]).then(([d, like]) => {
 			dictBox.empty();
 			if (!d) {
 				dictBox.createDiv({ cls: "sw-explain-wait", text: navigator.onLine ? "Not in the dictionary." : "Offline." });
+				if (like?.length) dictBox.createDiv({ cls: "sw-explain-like", text: `Close words (word note): ${like.slice(0, 8).join(", ")}` });
+				this.place(x, y);
 				return;
 			}
 			if (d.phonetic) say.setText(d.phonetic);
@@ -156,7 +160,8 @@ export class ExplainPopup {
 					if (x.example) li.createDiv({ cls: "sw-explain-ex", text: `"${x.example}"` });
 				}
 			}
-			if (d.synonyms.length) dictBox.createDiv({ cls: "sw-explain-like", text: `Like: ${d.synonyms.slice(0, 8).join(", ")}` });
+			if (like?.length) dictBox.createDiv({ cls: "sw-explain-like", text: `Close words (word note): ${like.slice(0, 8).join(", ")}` });
+			else if (d.synonyms.length) dictBox.createDiv({ cls: "sw-explain-like", text: `Like: ${d.synonyms.slice(0, 8).join(", ")}` });
 			if (d.origin) dictBox.createDiv({ cls: "sw-explain-like", text: `From: ${d.origin}` });
 			this.place(x, y);
 		});

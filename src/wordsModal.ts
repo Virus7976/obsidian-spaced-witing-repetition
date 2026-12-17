@@ -1,10 +1,11 @@
 // My words: every saved word in one place, with your progress at the top. Search, open one to see more,
 // change its meaning, say you know it, or delete it.
-import { ButtonComponent, DropdownComponent, Modal, Notice, SearchComponent, setIcon, TextAreaComponent } from "obsidian";
+import { ButtonComponent, Component, DropdownComponent, type HoverParent, type HoverPopover, MarkdownRenderer, Modal, Notice, SearchComponent, setIcon, TextAreaComponent } from "obsidian";
 import type SpacedWritingPlugin from "./main";
-import type { ObsiItem } from "./obsi";
+import { wireLinks } from "./links";
+import { noteMeaning, quoteOf, type ObsiItem } from "./obsi";
 import { plural } from "./text";
-import { wordStats, wordStatus, type WordStatus } from "./words";
+import { shownSynonyms, wordStats, wordStatus, type WordStatus } from "./words";
 import { WordPrompt } from "./wordPrompt";
 
 type Filter = "all" | WordStatus;
@@ -13,7 +14,11 @@ const STATUS_NAME: Record<WordStatus, string> = { new: "New", learning: "Learnin
 /** Only this many rows are drawn at once. Search finds the rest. */
 const MAX_ROWS = 200;
 
-export class WordsModal extends Modal {
+export class WordsModal extends Modal implements HoverParent {
+	/** Page preview of the word note link. */
+	hoverPopover: HoverPopover | null = null;
+	/** Owns what MarkdownRenderer draws here. */
+	private comp = new Component();
 	private query = "";
 	/** The search as you typed it, for Add. */
 	private typed = "";
@@ -29,6 +34,7 @@ export class WordsModal extends Modal {
 
 	onOpen() {
 		this.setTitle("My words");
+		this.comp.load();
 		const { contentEl } = this;
 		this.statsEl = contentEl.createDiv({ cls: "sw-words-stats" });
 		const bar = contentEl.createDiv({ cls: "sw-words-bar" });
@@ -60,6 +66,7 @@ export class WordsModal extends Modal {
 	}
 
 	onClose() {
+		this.comp.unload();
 		this.contentEl.empty();
 	}
 
@@ -138,7 +145,7 @@ export class WordsModal extends Modal {
 			this.openId = open ? "" : o.id;
 			this.drawList();
 			// Look it up when it has no details yet, then show them.
-			if (!open && !info?.synonyms) void this.plugin.lookUpWord(o.word).then((got) => got && this.openId === o.id && this.drawList());
+			if (!open && !info?.v) void this.plugin.lookUpWord(o.word).then((got) => got && this.openId === o.id && this.drawList());
 		};
 		head.addEventListener("click", toggle);
 		head.addEventListener("keydown", (e) => {
@@ -159,12 +166,34 @@ export class WordsModal extends Modal {
 			ex.createSpan({ cls: "sw-words-muted", text: "Example: " });
 			ex.createEl("em", { text: info.example });
 		}
-		if (info?.synonyms?.length) {
-			const syn = body.createDiv();
+		const syns = shownSynonyms(info);
+		const syn = syns.length ? body.createDiv() : null;
+		if (syn) {
 			syn.createSpan({ cls: "sw-words-muted", text: "Like: " });
-			syn.appendText(info.synonyms.slice(0, 8).join(", "));
+			syn.appendText(syns.slice(0, 8).join(", "));
 		}
-		if (o.context) body.createDiv({ cls: "sw-words-context", text: o.context });
+		// The word note, when there is one: the meaning that fits where you met the word, and its close
+		// words in place of the dictionary's synonyms.
+		const fromNote = body.createDiv();
+		void this.plugin.wordCard(o).then(async (n) => {
+			if (!n) return;
+			syn?.remove();
+			const m = noteMeaning(o, n.card);
+			if (m.def && m.def !== o.meaning) {
+				const d = fromNote.createDiv();
+				d.createSpan({ cls: "sw-words-muted", text: "Here it means: " });
+				d.appendText(m.def);
+			}
+			if (n.card.like.length) {
+				const d = fromNote.createDiv();
+				d.createSpan({ cls: "sw-words-muted", text: "Close words: " });
+				d.appendText(n.card.like.map((l) => l.word).join(", "));
+			}
+			const link = fromNote.createDiv();
+			await MarkdownRenderer.render(this.app, n.link, link, this.plugin.cardsPath(), this.comp);
+			wireLinks(this.app, link, this.plugin.cardsPath(), this, () => this.close());
+		});
+		if (o.context) body.createDiv({ cls: "sw-words-context", text: quoteOf(o) });
 		const card = this.plugin.data.cards[o.id];
 		if (card?.lastAt) body.createDiv({ cls: "sw-words-muted", text: `Next: ${new Date(card.due).toLocaleDateString()}` });
 

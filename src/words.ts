@@ -15,6 +15,22 @@ export interface WordInfo {
 	meaning?: string;
 	/** When it was looked up. */
 	at: number;
+	/** How it was looked up. Older ones took Datamuse's "means like" words as synonyms: those are not shown. */
+	v?: number;
+}
+
+/** The look-up as it is now: synonyms only from the dictionary entry and Datamuse's real synonyms. */
+export const WORD_INFO_V = 2;
+
+/** The synonyms to show: none from an older look-up, which mixed in loose "means like" words. */
+export function shownSynonyms(info: WordInfo | undefined): string[] {
+	return info?.v === WORD_INFO_V ? (info.synonyms ?? []) : [];
+}
+
+/** A real English synonym: plain letters, not the word itself. "lectus" for "vitae" is caught by the source, not here. */
+function okSynonym(s: string, word: string): boolean {
+	const t = s.trim();
+	return /^[A-Za-z][A-Za-z' -]*$/.test(t) && t.length <= 30 && t.toLowerCase() !== word.trim().toLowerCase();
 }
 
 const lower = (s: string) => s.toLowerCase().replace(/[’]/g, "'");
@@ -156,9 +172,12 @@ export function likeCase(typed: string, word: string): string {
 	return /^[A-Z]/.test(typed) ? word.charAt(0).toUpperCase() + word.slice(1) : word;
 }
 
-/** Word details from a dictionaryapi.dev answer, and synonyms from a Datamuse "ml=" answer. */
-export function parseWordInfo(dict: unknown, like: unknown, now: number): WordInfo {
-	const info: WordInfo = { at: now };
+/**
+ * Word details from a dictionaryapi.dev answer, and synonyms from a Datamuse "rel_syn=" answer (WordNet
+ * synonyms). Not "ml=": that gives any word used near it, so a Latin word got lorem ipsum words.
+ */
+export function parseWordInfo(dict: unknown, like: unknown, now: number, word = ""): WordInfo {
+	const info: WordInfo = { at: now, v: WORD_INFO_V };
 	const entries = Array.isArray(dict) ? (dict as { phonetic?: unknown; phonetics?: { text?: unknown }[]; meanings?: { partOfSpeech?: unknown; definitions?: { definition?: unknown; example?: unknown }[]; synonyms?: unknown[] }[] }[]) : [];
 	const syn: string[] = [];
 	for (const e of entries) {
@@ -177,7 +196,7 @@ export function parseWordInfo(dict: unknown, like: unknown, now: number): WordIn
 	}
 	for (const w of Array.isArray(like) ? (like as { word?: unknown; score?: unknown }[]) : []) if (typeof w?.word === "string") syn.push(w.word);
 	const seen = new Set<string>();
-	info.synonyms = syn.filter((s) => s.trim() && !seen.has(s.toLowerCase()) && !!seen.add(s.toLowerCase())).slice(0, 12);
+	info.synonyms = syn.filter((s) => okSynonym(s, word) && !seen.has(s.toLowerCase()) && !!seen.add(s.toLowerCase())).slice(0, 12);
 	return info;
 }
 

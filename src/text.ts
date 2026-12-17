@@ -386,6 +386,139 @@ export function cleanName(basename: string): string {
 	return out || basename;
 }
 
+type Span = { a: number; b: number };
+
+/** Ends of sentences: . ! ? and closing quotes, then a space and a capital, a number or a quote. */
+const SENTENCE_END = /[.!?…]+["”’)\]]*\s+(?=["“‘'([]?[\p{Lu}\p{N}])/gu;
+/** Ends of clauses inside a long sentence: ; : and dashes. */
+const CLAUSE_END = /(?:[;:]|\s[—–]|—)\s*/g;
+
+/** "Mr. Gray", "St. John", "J. Smith": that dot does not end the sentence. */
+function isAbbr(t: string, dot: number): boolean {
+	const before = t.slice(Math.max(0, dot - 5), dot);
+	return /(?:^|[\s(])(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|etc|e\.g|i\.e)$/i.test(before) || /(?:^|\s)\p{Lu}$/u.test(before);
+}
+
+/** The text from `from` to `to` in parts, each ending where `re` matches. */
+function spansOf(t: string, from: number, to: number, re: RegExp): Span[] {
+	const out: Span[] = [];
+	let a = from;
+	re.lastIndex = from;
+	for (let m = re.exec(t); m; m = re.exec(t)) {
+		const b = m.index + m[0].length;
+		if (b >= to) break;
+		if (b <= a || (re === SENTENCE_END && t[m.index] === "." && isAbbr(t, m.index))) continue;
+		out.push({ a, b });
+		a = b;
+	}
+	out.push({ a, b: to });
+	return out;
+}
+
+/** Parts around part k, as many as fit in max, never going past lo..hi. */
+function around(parts: Span[], k: number, max: number, min: number, top: number): { lo: number; hi: number } {
+	let lo = k;
+	let hi = k;
+	for (let grew = true; grew; ) {
+		grew = false;
+		if (lo > min && parts[hi].b - parts[lo - 1].a <= max) {
+			lo--;
+			grew = true;
+		}
+		if (hi < top && parts[hi + 1].b - parts[lo].a <= max) {
+			hi++;
+			grew = true;
+		}
+	}
+	return { lo, hi };
+}
+
+/** Where `word` is in the text, in any form ("supped" for "sup"). -1 when it is not there. */
+function wordIndex(t: string, word: string, forms: (token: string) => boolean): number {
+	const w = word.trim().toLowerCase();
+	if (!w) return -1;
+	const lt = t.toLowerCase();
+	for (let i = lt.indexOf(w); i >= 0; i = lt.indexOf(w, i + 1)) {
+		const edge = (c: string | undefined) => !c || !/[\p{L}\p{N}]/u.test(c);
+		if (edge(lt[i - 1]) && edge(lt[i + w.length])) return i;
+	}
+	if (/\s/.test(w)) return lt.indexOf(w);
+	for (const m of t.matchAll(/\p{L}[\p{L}'’-]*/gu)) if (forms(m[0])) return m.index;
+	return -1;
+}
+
+/**
+ * A quote cut down to whole words around `word`: the sentence it is in, and whole sentences around it while
+ * they fit in `max`. A sentence too long on its own is cut at ; : or a dash, then at words. A text that was
+ * cut mid-word (the apps keep 400 letters) loses the broken word. "…" marks every cut. `forms` says if a
+ * word in the text is `word` in another form.
+ */
+export function trimQuote(text: string, word: string, max = 300, forms: (token: string) => boolean = () => false): string {
+	let t = text.replace(/\s+/g, " ").trim();
+	if (!t) return "";
+	let head = false;
+	let tail = false;
+	const at0 = wordIndex(t, word, forms);
+	// The apps keep 400 letters: only a text that long can have a broken word at its ends.
+	// A space at an end says the word there is whole.
+	const broken = t.length >= 380;
+	const brokenStart = broken && !/^\s/.test(text);
+	const brokenEnd = broken && !/\s$/.test(text);
+	// Starts inside a sentence: the first word may be broken, so it goes (never the word itself).
+	if (/^\p{Ll}/u.test(t)) {
+		const sp = t.indexOf(" ");
+		if (brokenStart && sp > 0 && (at0 < 0 || at0 > sp)) t = t.slice(sp + 1);
+		head = true;
+	} else if (/^[,;:.)\]—–-]/.test(t)) {
+		t = t.replace(/^[,;:.)\]—–\s-]+/, "");
+		head = true;
+	}
+	// Ends inside a sentence: the last word may be broken.
+	if (!/[.!?…]["”’)\]]*$/.test(t)) {
+		const sp = t.lastIndexOf(" ");
+		const at = wordIndex(t, word, forms);
+		if (brokenEnd && /[\p{L}\p{N}]$/u.test(t) && sp > 0 && (at < 0 || at + word.trim().length <= sp)) t = t.slice(0, sp);
+		t = t.replace(/[\s,;:—–-]+$/, "");
+		tail = true;
+	}
+	const at = Math.max(0, wordIndex(t, word, forms));
+	const sents = spansOf(t, 0, t.length, SENTENCE_END);
+	const n = sents.length;
+	const k = Math.max(0, sents.findIndex((s) => at >= s.a && at < s.b));
+	// A broken first or last sentence only shows when the word is in it.
+	const s = around(sents, k, max, head && k > 0 ? 1 : 0, tail && k < n - 1 ? n - 2 : n - 1);
+	let a = sents[s.lo].a;
+	let b = sents[s.hi].b;
+	let front = s.lo === 0 && head;
+	let back = s.hi === n - 1 && tail;
+	// A whole sentence shows whole, unless it is very long.
+	const whole = !front && !back;
+	if (b - a > (whole ? max * 1.6 : max)) {
+		// One long sentence: its clauses around the word.
+		const cl = spansOf(t, a, b, CLAUSE_END);
+		const c = Math.max(0, cl.findIndex((x) => at >= x.a && at < x.b));
+		const r = around(cl, c, max, 0, cl.length - 1);
+		front = r.lo > 0 || front;
+		back = r.hi < cl.length - 1 || back;
+		a = cl[r.lo].a;
+		b = cl[r.hi].b;
+		if (b - a > max) {
+			// Still too long: whole words around it.
+			const words = [...t.slice(a, b).matchAll(/\S+/g)].map((m) => ({ a: a + m.index, b: a + m.index + m[0].length }));
+			const w = Math.max(0, words.findIndex((x) => at < x.b));
+			const r2 = around(words, w, max, 0, words.length - 1);
+			front = r2.lo > 0 || front;
+			back = r2.hi < words.length - 1 || back;
+			a = words[r2.lo].a;
+			b = words[r2.hi].b;
+		}
+	}
+	let out = t.slice(a, b).trim();
+	if (front) out = out.replace(/^[,;:—–\s-]+/, "");
+	if (back) out = out.replace(/[,;:—–\s-]+$/, "");
+	return (front ? "…" : "") + out + (back ? "…" : "");
+}
+
 /** A note's name made short for a row: "Circulatory System" is "CS". One short word stays as it is. */
 export function shortName(name: string): string {
 	const words = name.split(/[\s_-]+/).filter((w) => /\p{L}|\d/u.test(w));

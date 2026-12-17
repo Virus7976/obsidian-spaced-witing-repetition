@@ -10,14 +10,15 @@ import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PI
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, PROVIDERS, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
-import { EXAMPLE_NOTE, EXAMPLE_TOPIC, headingFits, topicName, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
+import { cut, EXAMPLE_NOTE, EXAMPLE_TOPIC, headingFits, topicName, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasTag, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
 import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
 import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
-import { AI_TAG, wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText } from "./wordNotes";
+import { AI_TAG, readWordNote, wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText, type WordCard } from "./wordNotes";
+import { HOVER_SOURCE } from "./links";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
 import { TopicPicker, topicHeading } from "./topicPicker";
 import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
@@ -25,7 +26,7 @@ import { EditorView } from "@codemirror/view";
 import { JumpLog } from "./jumpLog";
 import { oneAtATime } from "./serial";
 import type { WordCheck } from "./ai";
-import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
+import { addDay, dayKey, parseWordInfo, shownSynonyms, suggestIndex, WORD_INFO_V, type WordInfo } from "./words";
 import { suggestExtension } from "./suggest";
 import { WordsModal } from "./wordsModal";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
@@ -102,6 +103,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		);
 
 		this.registerView(VIEW_TYPE, (leaf) => new SessionView(leaf, this));
+		// Links on word cards show Obsidian's page preview, with Ctrl or Cmd held, as links in a note do.
+		this.registerHoverLinkSource(HOVER_SOURCE, { display: "Spaced Writing", defaultMod: true });
 		this.registerView(WHATS_NEW_VIEW, (leaf) => new WhatsNewView(leaf, this));
 		this.settingTab = new SpacedWritingSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
@@ -994,6 +997,21 @@ export default class SpacedWritingPlugin extends Plugin {
 		return normalizePath(`${this.settings.wordFolder}/${wordFileName(word)}.md`);
 	}
 
+	/**
+	 * A saved word's word note, read back for its card, and a link to it. Null when it has none. pos and
+	 * say come from the properties as Obsidian reads them.
+	 */
+	async wordCard(o: ObsiItem): Promise<{ card: WordCard; link: string } | null> {
+		if (o.kind !== "word") return null;
+		const f = this.app.vault.getFileByPath(this.wordNotePath(o.word));
+		if (!f) return null;
+		const card = readWordNote(await this.app.vault.cachedRead(f));
+		const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+		if (typeof fm?.pos === "string") card.pos = fm.pos;
+		if (typeof fm?.say === "string") card.say = fm.say;
+		return { card, link: `Word note: [[${f.path.replace(/\.md$/, "")}|${f.basename}]]` };
+	}
+
 	/** The word note's meanings and use, short, for AI. Empty when there is no word note. */
 	async wordReference(word: string): Promise<string[]> {
 		const f = this.app.vault.getFileByPath(this.wordNotePath(word));
@@ -1222,6 +1240,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			mine: meaning,
 			dict: fetchDictEntry(base).then((d) => d ?? (base.toLowerCase() !== word.toLowerCase() ? fetchDictEntry(word) : null)),
 			ai: this.ai.usable() ? this.ai.explainWord(base, meaning, sentence) : null,
+			like: mine ? this.wordCard(mine).then((n) => (n ? n.card.like.map((l) => l.word) : null)) : undefined,
 			note: mine
 				? {
 						exists: !!this.app.vault.getFileByPath(this.wordNotePath(mine.word)),
@@ -1591,13 +1610,14 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	/**
-	 * Word details: the type, how to say it, an example (dictionaryapi.dev) and synonyms (Datamuse). Asked
-	 * once a word, then kept in data.json. Nothing when Word details is off or you are offline.
+	 * Word details: the type, how to say it, an example (dictionaryapi.dev) and synonyms (the dictionary, and
+	 * Datamuse's real synonyms). Asked once a word, then kept in data.json; asked again after an older look-up.
+	 * Nothing when Word details is off or you are offline.
 	 */
 	async lookUpWord(word: string): Promise<boolean> {
 		const k = word.trim().toLowerCase();
 		const had = this.data.dict[k];
-		if (!this.settings.wordDetails || !k || /\s/.test(k) || (had && had.synonyms) || !navigator.onLine) return false;
+		if (!this.settings.wordDetails || !k || /\s/.test(k) || had?.v === WORD_INFO_V || !navigator.onLine) return false;
 		const get = async (url: string): Promise<unknown> => {
 			const r = await Promise.race([requestUrl({ url, throw: false }), sleep(5000).then(() => null)]);
 			return r && r.status === 200 ? (r.json as unknown) : null;
@@ -1605,10 +1625,10 @@ export default class SpacedWritingPlugin extends Plugin {
 		try {
 			const [dict, like] = await Promise.all([
 				get(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(k)}`),
-				get(`https://api.datamuse.com/words?ml=${encodeURIComponent(k)}&max=10`),
+				get(`https://api.datamuse.com/words?rel_syn=${encodeURIComponent(k)}&max=10`),
 			]);
 			if (dict === null && like === null) return false;
-			this.data.dict[k] = { ...parseWordInfo(dict, like, Date.now()), ...(had?.meaning ? { meaning: had.meaning } : {}) };
+			this.data.dict[k] = { ...parseWordInfo(dict, like, Date.now(), k), ...(had?.meaning ? { meaning: had.meaning } : {}) };
 			this.saveSoon();
 			return true;
 		} catch {
@@ -1623,7 +1643,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (this.fetching || !this.settings.wordDetails) return;
 		this.fetching = true;
 		try {
-			const todo = this.obsiAll.filter((o) => o.kind === "word" && !/\s/.test(o.word.trim()) && !this.data.dict[o.word.toLowerCase()]?.synonyms);
+			const todo = this.obsiAll.filter((o) => o.kind === "word" && !/\s/.test(o.word.trim()) && this.data.dict[o.word.toLowerCase()]?.v !== WORD_INFO_V);
 			let n = 0;
 			for (const o of todo) {
 				if (this.unloaded || !this.settings.wordDetails || !navigator.onLine) break;
@@ -1643,7 +1663,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.wordIndex = suggestIndex(
 			words.map((o) => {
 				const info = this.data.dict[o.word.toLowerCase()];
-				return { word: o.word, meaning: o.shown ?? (o.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? "")), synonyms: info?.synonyms };
+				return { word: o.word, meaning: o.shown ?? (o.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? "")), synonyms: shownSynonyms(info) };
 			}),
 		);
 	}
@@ -1653,7 +1673,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const o = this.obsiAll.find((x) => x.kind === "word" && x.word === word);
 		const info = this.data.dict[word.toLowerCase()];
 		const m = o?.shown ?? (o?.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? ""));
-		return m.length > 70 ? m.slice(0, 67).trimEnd() + "…" : m;
+		return cut(m, 70);
 	}
 
 	/** Your saved words, for the word list: words, and short cards when no Obsi app is in the vault. */
@@ -1712,7 +1732,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * card, cloze or quote from Cards.md. The notice has Undo.
 	 */
 	async deleteItem(o: ObsiItem) {
-		const name = o.word.length > 40 ? o.word.slice(0, 37) + "…" : o.word;
+		const name = cut(o.word, 40);
 		let undo: () => Promise<unknown>;
 		if (o.data) {
 			const device = this.syncDevice();

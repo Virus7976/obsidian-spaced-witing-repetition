@@ -1,4 +1,5 @@
-import { parseWordNote, wordFileName, wordNoteReference, wordNoteText } from "../src/wordNotes";
+import { parseWordNote, pickMeaning, readWordNote, wordFileName, wordNoteReference, wordNoteText } from "../src/wordNotes";
+import { trimQuote } from "../src/text";
 import { parseDictEntry, wordAt } from "../src/explainWord";
 import { BUILT_IN, datamuseWords, nameWords, parseEmojibase, suggestEmojis } from "../src/emoji";
 import { colorRemovals, checkKey, colorByParagraph, colorWords, markQuotes, usesIn, worstPerWord } from "../src/wordCheck";
@@ -66,7 +67,7 @@ import {
 	shortName,
 	cleanName,
 } from "../src/text";
-import { answerText, fromAppCard, itemText, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
+import { answerText, fromAppCard, itemText, itemTitle, quoteOf, mergeItems, obsiRoot, parseCards, removeFromCards, parseSync, reviewedWord, SYNC_FILE } from "../src/obsi";
 import { parseCheck, parseWordChecks, rankModels, shortWhy, splitEmojis, wordItems } from "../src/ai";
 import { addressProblem } from "../src/safety";
 import { mergeData, DEFAULT_SETTINGS, type Settings } from "../src/settings";
@@ -643,7 +644,7 @@ test("no waiting: a card due later today is due now; tomorrow's is not", () => {
 	assert.equal(dayEnd(now), new Date(2026, 11, 7, 23, 59, 59, 999).getTime());
 });
 
-import { usesWord, wordForms, stemOf, meaningKeys, suggestIndex, suggestFor, likeCase, parseWordInfo, streak, addDay, dayKey, wordStatus, wordStats } from "../src/words";
+import { usesWord, wordForms, stemOf, meaningKeys, suggestIndex, suggestFor, likeCase, parseWordInfo, shownSynonyms, streak, addDay, dayKey, wordStatus, wordStats } from "../src/words";
 import { editCardBack } from "../src/obsi";
 
 test("word forms and stems", () => {
@@ -680,8 +681,13 @@ test("suggest my words", () => {
 test("word details from the dictionaries", () => {
 	const dict = [{ phonetic: "/dɪˈdæktɪk/", meanings: [{ partOfSpeech: "adjective", definitions: [{ definition: "Instructive.", example: "a didactic novel" }], synonyms: ["instructive"] }] }];
 	const info = parseWordInfo(dict, [{ word: "instructive" }, { word: "preachy" }], 5);
-	assert.deepEqual(info, { at: 5, phonetic: "/dɪˈdæktɪk/", pos: "adjective", meaning: "Instructive.", example: "a didactic novel", synonyms: ["instructive", "preachy"] });
-	assert.deepEqual(parseWordInfo(null, null, 1), { at: 1, synonyms: [] });
+	assert.deepEqual(info, { at: 5, v: 2, phonetic: "/dɪˈdæktɪk/", pos: "adjective", meaning: "Instructive.", example: "a didactic novel", synonyms: ["instructive", "preachy"] });
+	assert.deepEqual(parseWordInfo(null, null, 1), { at: 1, v: 2, synonyms: [] });
+	// Only plain English words, never the word itself.
+	assert.deepEqual(parseWordInfo(null, [{ word: "vitae" }, { word: "joie de vivre" }, { word: "ça va" }, { word: "1984" }], 1, "vitae").synonyms, ["joie de vivre"]);
+	// An older look-up mixed in Datamuse's "means like" words (lorem ipsum for "vitae"): not shown.
+	assert.deepEqual(shownSynonyms({ at: 1, synonyms: ["lectus", "purus"] }), []);
+	assert.deepEqual(shownSynonyms(info), ["instructive", "preachy"]);
 	const o = { id: "obsi:didactic", kind: "word" as const, word: "didactic", meaning: "?", context: "", source: "", known: false };
 	assert.equal(answerText(o, info), "*adjective · /dɪˈdæktɪk/*\n\nInstructive.\n\nExample: *a didactic novel*\n\nLike: instructive, preachy");
 });
@@ -1181,4 +1187,93 @@ test("remove check colors: the colored words go back to plain, your own highligh
 	for (const e of [...edits].reverse()) out = out.slice(0, e.from) + e.text + out.slice(e.to);
 	assert.equal(out, "A laconic reply, two words here, my ==own== mark, and old.");
 	assert.deepEqual(colorRemovals("nothing ==here=="), []);
+});
+
+const VITAE_CONTEXT =
+	"ckeys in their stables and supped in an ivory manger with a jewel-frontleted horse; and, as Domitian, had wandered through a corridor lined with marble mirrors, looking round with haggard eyes for the reflection of the dagger that was to end his days, and sick with that ennui, that terrible taedium vitae, that comes on those to whom life denies nothing; and had peered through a clear emerald at th";
+
+test("quote: cut to whole words around the word, whole sentences when they fit", () => {
+	// The apps keep 400 letters, cut mid-word: the broken words go, the clause with the word stays.
+	const q = trimQuote(VITAE_CONTEXT, "vitae");
+	assert.ok(q.startsWith("…and, as Domitian, had wandered"), q);
+	assert.ok(q.endsWith("to whom life denies nothing…"), q);
+	assert.ok(q.includes("taedium vitae") && q.length <= 301);
+	// A whole short quote stays as it is.
+	assert.equal(trimQuote("This is the face of a satyr.", "satyr"), "This is the face of a satyr.");
+	// A short quote that starts small: its first word is whole, so it stays.
+	assert.equal(trimQuote("here is the duchess, looking like Artemis.", "Artemis"), "…here is the duchess, looking like Artemis.");
+	// Many sentences: the one with the word and whole ones around it, while they fit.
+	const many = "One sentence here. Two is short. The tonic was strong. Mr. Gray left early. " + "Filler words go on and on. ".repeat(20);
+	const t = trimQuote(many, "tonic", 80);
+	assert.ok(t.includes("The tonic was strong.") && t.length <= 81, t);
+	assert.ok(!/^…/.test(t) && t.endsWith("…") === false, t);
+	// "Mr." does not end a sentence.
+	assert.equal(trimQuote("He left. Mr. Gray was late. She came.", "Gray", 20), "Mr. Gray was late.");
+	// Another form of the word: still found.
+	assert.ok(trimQuote(VITAE_CONTEXT, "sup", 120, (w) => w === "supped").includes("supped"));
+	// A long sentence with no marks at all: whole words around the word.
+	const long = "word ".repeat(60) + "target " + "word ".repeat(60);
+	const w = trimQuote(long.trim(), "target", 60);
+	assert.ok(w.startsWith("…") && w.endsWith("…") && w.includes("target") && !/\bwor\b|\bwo\b/.test(w), w);
+	// An item: a word's quote is cut, a cloze's sentence is not.
+	const o = { id: "obsi:vitae", kind: "word" as const, word: "vitae", meaning: "A curriculum vitae.", context: VITAE_CONTEXT, source: "The Picture of Dorian Gray", known: false };
+	assert.equal(quoteOf(o), q);
+	assert.ok(itemText(o).includes("> " + q));
+	// A long title is cut at a word.
+	assert.equal(itemTitle({ ...o, word: "A long quote that goes on and on, well past what a row in the side bar can show at all." }), "A long quote that goes on and on, well past what a row in the side bar can show…");
+});
+
+const VITAE_NOTE = [
+	"---",
+	"tags:",
+	"  - ai-made",
+	"word: vitae",
+	"pos: noun",
+	"say: /ˈviːteɪ/",
+	"madeBy: some-model",
+	"---",
+	"",
+	"> [!abstract] The meaning you are learning",
+	"> A curriculum vitae.",
+	"",
+	"## Meanings",
+	"",
+	"1. *noun*: A document that lists your education, work experience, and skills, used when applying for jobs. [^ai]",
+	'    - "She sent her vitae to the company along with her application."',
+	"2. *noun*: The course or conduct of a life. [^ai]",
+	'    - "He wrote a detailed account of his vitae in his autobiography."',
+	"",
+	"## Close words",
+	"",
+	"- **resume**: A resume is usually shorter.",
+	"- **biography**: A written account of a life.",
+	"- CV",
+	"",
+	"## Roots",
+	"",
+	"From Latin vita, life. [^ai]",
+].join("\r\n");
+
+test("word card: a word note gives the meaning that fits, its close words and a link", () => {
+	const n = readWordNote(VITAE_NOTE);
+	assert.equal(n.pos, "noun");
+	assert.equal(n.say, "/ˈviːteɪ/");
+	assert.equal(n.mine, "A curriculum vitae.");
+	assert.deepEqual(n.meanings[1], { pos: "noun", def: "The course or conduct of a life.", example: "He wrote a detailed account of his vitae in his autobiography." });
+	assert.deepEqual(n.like.map((l) => l.word), ["resume", "biography", "CV"]);
+	// "taedium vitae, that comes on those to whom life denies nothing": the meaning about a life.
+	assert.equal(pickMeaning(n.meanings, trimQuote(VITAE_CONTEXT, "vitae"), "vitae"), 1);
+	assert.equal(pickMeaning(n.meanings, "Nothing in common here.", "vitae"), -1);
+	const o = { id: "obsi:vitae", kind: "word" as const, word: "vitae", meaning: "A curriculum vitae.", context: VITAE_CONTEXT, source: "The Picture of Dorian Gray", known: false };
+	const junk = { at: 1, v: 2, pos: "noun", synonyms: ["lectus", "purus"], example: "x" };
+	const text = answerText(o, junk, n, "Word note: [[Words/vitae|vitae]]");
+	assert.ok(text.startsWith("*noun · /ˈviːteɪ/*\n\nThe course or conduct of a life."), text);
+	assert.ok(text.includes("Close words: resume, biography, CV"), text);
+	assert.ok(!text.includes("lectus") && !text.includes("Like:"), text);
+	assert.ok(text.includes("> …and, as Domitian") && text.endsWith("— The Picture of Dorian Gray\n\nWord note: [[Words/vitae|vitae]]"), text);
+	// No meaning fits the sentence: your own meaning from the note.
+	const plain = answerText({ ...o, context: "Her vitae was two pages." }, undefined, n);
+	assert.ok(plain.startsWith("*noun · /ˈviːteɪ/*\n\nA curriculum vitae."), plain);
+	// No note: the dictionary, as before.
+	assert.ok(answerText(o, junk).includes("Like: lectus, purus"));
 });
