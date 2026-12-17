@@ -1,6 +1,6 @@
 // The side bar. It lists today's questions. You write them in your own note, with your own headings.
 // Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
-import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, setTooltip, TFile, type WorkspaceLeaf } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import type { GradeBefore } from "./main";
 import { DAY, dayEnd, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
@@ -137,6 +137,8 @@ export class SessionView extends ItemView {
 	private held: string[] | null = null;
 	/** When the mouse last moved over the side bar. */
 	private movedAt = 0;
+	/** When a menu of this panel last closed: the Escape that closed it does nothing more. */
+	private menuHidAt = 0;
 	/** The words used in the section under your cursor, in the order you used them. They are on top. */
 	private sectionIds: string[] = [];
 	/** The section text those words came from, so they are found again only when it changes. */
@@ -427,24 +429,26 @@ export class SessionView extends ItemView {
 
 	/** Simple: one line a thing. Click it to see what it really says, then say right or wrong. */
 	private drawThing(list: HTMLElement, it: Item) {
-		const row = list.createDiv({ cls: "sw-thing tree-item nav-file" });
+		// A row of Obsidian's own tree, like a file in Search: an arrow, the name, a flair on the right.
+		const row = list.createDiv({ cls: "sw-thing tree-item" });
 		row.dataset.swId = it.topic.id;
 		// Insert topic heading uses the one the mouse is on.
 		row.addEventListener("mouseenter", () => (this.plugin.hoverTopic = it.topic));
 		row.addEventListener("mouseleave", () => {
 			if (this.plugin.hoverTopic === it.topic) this.plugin.hoverTopic = null;
 		});
+		const shownOpen = it.open || (!!it.peek && !!it.usage);
 		row.toggleClass("is-open", it.open);
 		row.toggleClass("is-graded", !!it.grade);
-		const head = row.createDiv({ cls: "sw-thing-head tree-item-self nav-file-title" });
-		head.toggleClass("is-clickable", true);
+		row.toggleClass("is-collapsed", !shownOpen);
+		const head = row.createDiv({ cls: "sw-thing-head tree-item-self is-clickable mod-collapsible" });
 		head.toggleClass("is-active", it.open);
 		const img = this.cueImage(it.topic);
 		// The arrow, like a file in Search: it opens to show what is under it.
 		const arrow = head.createDiv({ cls: "tree-item-icon collapse-icon" });
 		setIcon(arrow, "right-triangle");
-		arrow.toggleClass("is-collapsed", !it.open && !(it.peek && it.usage));
-		const cue = head.createDiv({ cls: "sw-thing-cue tree-item-inner nav-file-title-content" });
+		arrow.toggleClass("is-collapsed", !shownOpen);
+		const cue = head.createDiv({ cls: "sw-thing-cue tree-item-inner" });
 		// A picture note shows only its picture until you check it: the name would give it away.
 		if (img && !it.open && !it.grade) cue.createEl("img", { attr: { src: img, alt: "A picture to write about" } });
 		else {
@@ -456,11 +460,19 @@ export class SessionView extends ItemView {
 				if (pic.rest) cue.createSpan({ text: " " + pic.rest });
 			} else {
 				const pics = this.pictureCount(it.topic);
-				if (pics) setIcon(cue.createSpan({ cls: "sw-pic-mark", attr: { "aria-label": pics === 1 ? "Has a picture" : `Has ${pics} pictures`, "data-tooltip-position": "top" } }), "image");
-				if (it.topic.example) setIcon(cue.createSpan({ cls: "sw-example-mark", attr: { "aria-label": "Example note", "data-tooltip-position": "top" } }), "graduation-cap");
+				if (pics) {
+					const mark = cue.createSpan({ cls: "sw-pic-mark" });
+					setIcon(mark, "image");
+					setTooltip(mark, pics === 1 ? "Has a picture" : `Has ${pics} pictures`, { placement: "top" });
+				}
+				if (it.topic.example) {
+					const mark = cue.createSpan({ cls: "sw-example-mark" });
+					setIcon(mark, "graduation-cap");
+					setTooltip(mark, "Example note", { placement: "top" });
+				}
 				cue.appendText(text);
-				// A long name is cut, or made short: point at it to read all of it.
-				cue.setAttr("title", it.topic.obsi ? text : it.topic.title);
+				// A name made short ("CS: Chambers"): point at it to read all of it.
+				if (!it.topic.obsi && text !== it.topic.title) setTooltip(cue, it.topic.title, { placement: "top" });
 			}
 		}
 		// Not due yet (only in "Everything"): when it is due, instead of its kind.
@@ -479,67 +491,38 @@ export class SessionView extends ItemView {
 					: kindLabel(it.topic, !!img);
 		const flair = head.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "sw-thing-kind tree-item-flair", text: label });
 		if (verdict) flair.addClass(`sw-verdict-${verdict}`);
-		{
-			// Answered ones can be done again at once: the time shown is only when it is best to.
-			head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(it.open), "aria-label": it.open ? "Hide" : it.grade ? "Show it again" : "Check it" });
-			const toggle = () => {
-				if (it.open || it.peek) {
-					it.open = false;
-					it.peek = false;
-					it.aiBefore = undefined;
-					this.draw();
-					return;
-				}
-				// Answered already, with an AI result: show the result, and keep the answer.
-				if ((it.grade || this.saved?.items.includes(it) || it.usage?.found) && it.usage) {
-					it.peek = true;
-					this.draw();
-					return;
-				}
-				// Graded: open it to read again. The grade stays, and "Change to" can change it.
-				if (it.grade) {
-					for (const o of this.items) o.open = false;
-					it.open = true;
-					this.draw();
-					return;
-				}
-				void this.check(it);
-			};
-			head.addEventListener("click", toggle);
-			head.addEventListener("keydown", (e) => {
-				if (e.key !== "Enter" && e.key !== " ") return;
-				e.preventDefault();
-				toggle();
-			});
-		}
-		// Right-click (or long-press on a phone): Delete, for words, cards, clozes and quotes.
-		const o = it.topic.obsi;
-		if (o && this.plugin.canDelete(o)) {
-			head.addEventListener("contextmenu", (e) => {
-				e.preventDefault();
-				const m = new Menu();
-				// "I know it": it stops coming up. In My words, you can learn it again.
-				const known = this.plugin.isKnown(o);
-				m.addItem((i) =>
-					i
-						.setTitle(known ? "Learn it again" : "I know it")
-						.setIcon(known ? "rotate-ccw" : "check-check")
-						.onClick(() => void this.plugin.setKnown(o, !known).then(() => new Notice(known ? `"${itemTitle(o)}" comes up again.` : `"${itemTitle(o)}" will not come up now. Find it in My words.`))),
-				);
-				m.addItem((i) =>
-					i
-						.setTitle("Delete")
-						.setIcon("trash-2")
-						.setWarning(true)
-						.onClick(() => void this.plugin.deleteItem(o)),
-				);
-				m.showAtMouseEvent(e);
-				menuVimKeys(m, activeDocument);
-			});
-		}
-		if (!it.open && !(it.peek && it.usage)) return;
+		// Answered ones can be done again at once: the time shown is only when it is best to.
+		head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(shownOpen) });
+		const toggle = () => this.toggleThing(it);
+		head.addEventListener("click", toggle);
+		// The keys of the file list: up and down move, right opens (or goes into it), left closes.
+		head.addEventListener("keydown", (e) => {
+			if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+			if (e.key === "Enter" || e.key === " ") toggle();
+			else if (e.key === "ArrowDown" || e.key === "ArrowUp") this.stepRow(head, e.key === "ArrowDown" ? 1 : -1);
+			else if (e.key === "Home" || e.key === "End") this.stepRow(head, e.key === "Home" ? -Infinity : Infinity);
+			else if (e.key === "ArrowRight" && !shownOpen) toggle();
+			else if (e.key === "ArrowRight") row.querySelector<HTMLElement>(".sw-box button, .sw-box a[href]")?.focus();
+			else if (e.key === "ArrowLeft" && shownOpen) toggle();
+			else return;
+			e.preventDefault();
+		});
+		// Right-click (or long-press on a phone, or the menu key): what you can do with this row.
+		head.addEventListener("contextmenu", (e) => {
+			e.preventDefault();
+			this.thingMenu(it, e, head);
+		});
+		if (!shownOpen) return;
 		// One quiet box under the row, like the matches under a file in Search: a part for each thing.
 		const box = row.createDiv({ cls: "sw-box" });
+		// Left in the box: back to the row. (Escape closes the row: see onEscape.)
+		box.addEventListener("keydown", (e) => {
+			if (e.key !== "ArrowLeft" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+			const tag = (e.target as HTMLElement).tagName;
+			if (tag === "INPUT" || tag === "TEXTAREA") return;
+			e.preventDefault();
+			head.focus();
+		});
 		this.drawUsage(box, it);
 		if (!it.open) {
 			// Graded by Check my words: its grade, and a button to change it, under what AI said.
@@ -550,6 +533,113 @@ export class SessionView extends ItemView {
 		if (it.answer.trim() && (this.plugin.ai.usable() || it.ai)) this.drawAi(box.createDiv({ cls: "sw-ai" }), it);
 		// A saved check is to read again: nothing is graded twice.
 		if (!this.saved?.items.includes(it)) this.drawGrades(box, it);
+	}
+
+	/** A click on a row: open it to check it, or close it. */
+	private toggleThing(it: Item) {
+		if (it.open || it.peek) {
+			it.open = false;
+			it.peek = false;
+			it.aiBefore = undefined;
+			this.draw();
+			return;
+		}
+		// Answered already, with an AI result: show the result, and keep the answer.
+		if ((it.grade || this.saved?.items.includes(it) || it.usage?.found) && it.usage) {
+			it.peek = true;
+			this.draw();
+			return;
+		}
+		// Graded: open it to read again. The grade stays, and "Change to" can change it.
+		if (it.grade) {
+			for (const o of this.items) o.open = false;
+			it.open = true;
+			this.draw();
+			return;
+		}
+		void this.check(it);
+	}
+
+	/** Moves the keyboard to another row: by one, or to the first or last (by -Infinity or Infinity). */
+	private stepRow(from: HTMLElement, by: number) {
+		const heads = [...this.bodyEl.querySelectorAll<HTMLElement>(".sw-thing > .sw-thing-head")];
+		const at = heads.indexOf(from);
+		const to = heads[Math.max(0, Math.min(heads.length - 1, Number.isFinite(by) ? at + by : by < 0 ? 0 : heads.length - 1))];
+		if (!to || to === from) return;
+		to.focus({ preventScroll: true });
+		to.scrollIntoView({ block: "nearest" });
+	}
+
+	/** The row's menu, as Obsidian's own rows have: open or close, grade, the note, and for words Delete. */
+	private thingMenu(it: Item, e: MouseEvent, head: HTMLElement) {
+		const m = new Menu();
+		const open = it.open || (!!it.peek && !!it.usage);
+		// Sections show in the order they are first used.
+		m.addItem((i) =>
+			i
+				.setSection("toggle")
+				.setTitle(open ? "Close" : it.grade ? "Show it again" : "Check it")
+				.setIcon(open ? "chevrons-down-up" : "chevrons-up-down")
+				.onClick(() => this.toggleThing(it)),
+		);
+		const saved = !!this.saved?.items.includes(it);
+		if (it.open && !it.grade && !saved) {
+			m.addItem((i) => i.setSection("grade").setTitle("Right").setIcon("check").onClick(() => this.grade(it, RIGHT)));
+			m.addItem((i) => i.setSection("grade").setTitle("Wrong").setIcon("x").onClick(() => this.grade(it, WRONG)));
+		} else if (it.grade && (it.undo || it.aiBefore) && !saved && (it.open || it.peek)) {
+			const other = it.grade === RIGHT ? WRONG : RIGHT;
+			m.addItem((i) => i.setSection("grade").setTitle(`Change to ${gradeName(other)}`).setIcon(other === RIGHT ? "check" : "x").onClick(() => this.grade(it, other)));
+		}
+		const file = it.topic.file;
+		if (file) {
+			m.addItem((i) =>
+				i
+					.setSection("open")
+					.setTitle("Open note in new tab")
+					.setIcon("file-plus")
+					.onClick(() => void this.app.workspace.getLeaf("tab").openFile(file)),
+			);
+		}
+		m.addItem((i) =>
+			i
+				.setSection("open")
+				.setTitle("Insert a heading that links to it")
+				.setIcon("heading")
+				.onClick(() => {
+					// It puts the heading for the topic the mouse is on: this one, for this one click.
+					const was = this.plugin.hoverTopic;
+					this.plugin.hoverTopic = it.topic;
+					this.plugin.insertTopicHeading();
+					this.plugin.hoverTopic = was;
+				}),
+		);
+		const o = it.topic.obsi;
+		if (o && this.plugin.canDelete(o)) {
+			// "I know it": it stops coming up. In My words, you can learn it again.
+			const known = this.plugin.isKnown(o);
+			m.addItem((i) =>
+				i
+					.setSection("danger")
+					.setTitle(known ? "Learn it again" : "I know it")
+					.setIcon(known ? "rotate-ccw" : "check-check")
+					.onClick(() => void this.plugin.setKnown(o, !known).then(() => new Notice(known ? `"${itemTitle(o)}" comes up again.` : `"${itemTitle(o)}" will not come up now. Find it in My words.`))),
+			);
+			m.addItem((i) =>
+				i
+					.setSection("danger")
+					.setTitle("Delete")
+					.setIcon("trash-2")
+					.setWarning(true)
+					.onClick(() => void this.plugin.deleteItem(o)),
+			);
+		}
+		// From the menu key there is no mouse place: the menu goes under the row.
+		if (e.clientX || e.clientY) m.showAtMouseEvent(e);
+		else {
+			const r = head.getBoundingClientRect();
+			m.showAtPosition({ x: r.left + 24, y: r.bottom }, head.doc);
+		}
+		menuVimKeys(m, head.doc, () => (this.menuHidAt = Date.now()));
 	}
 
 	/** "Idea", "Picture", "Word", "Card" or "Quote". */
@@ -640,7 +730,6 @@ export class SessionView extends ItemView {
 			const m = new Menu();
 			menu = m;
 			shown = true;
-			m.onHide(() => (shown = false));
 			// Counted again now: words from the apps can load after the side bar was drawn.
 			const counts = this.plugin.kindCounts();
 			const kinds = KIND_ORDER.filter((k) => counts.has(k));
@@ -720,7 +809,10 @@ export class SessionView extends ItemView {
 			// Under the button, also when Enter opened it (then there is no mouse place).
 			const r = b.getBoundingClientRect();
 			m.showAtPosition({ x: r.left, y: r.bottom + 4, overlap: true, left: false }, b.doc);
-			menuVimKeys(m, b.doc);
+			menuVimKeys(m, b.doc, () => {
+				shown = false;
+				this.menuHidAt = Date.now();
+			});
 			void e;
 		});
 	}
@@ -857,7 +949,7 @@ export class SessionView extends ItemView {
 			more.addEventListener("click", () => void this.plugin.startSession());
 		} else {
 			const next = this.plugin.nextDueLabel();
-			if (next) el.createEl("p", { cls: "sw-muted", text: `Next topic: ${next}.` });
+			if (next) el.createDiv({ text: `Next topic: ${next}.` });
 		}
 	}
 
@@ -974,7 +1066,9 @@ export class SessionView extends ItemView {
 			el.createDiv({ cls: "sw-muted", text: "Checking…" });
 			return;
 		}
-		const b = el.createEl("button", { cls: "sw-link-btn", text: "Check with AI", attr: { type: "button" } });
+		const b = el.createEl("button", { cls: "sw-answer-btn", attr: { type: "button" } });
+		setIcon(b.createSpan({ cls: "sw-answer-icon" }), "sparkles");
+		b.createSpan({ text: "Check with AI" });
 		b.addEventListener("click", () => void this.askAi(it));
 		if (this.plugin.ai.lastError) el.createDiv({ cls: "sw-error", text: this.plugin.ai.lastError });
 	}
@@ -997,10 +1091,12 @@ export class SessionView extends ItemView {
 		const days = preview(this.plugin.data.cards[it.topic.id], this.plugin.sharedId(it.topic), Date.now());
 		const row = wrap.createDiv({ cls: "sw-answer", attr: { role: "group", "aria-label": "Did you have it right?" } });
 		const btn = (g: Grade, icon: string) => {
-			const b = row.createEl("button", { cls: "sw-answer-btn", attr: { type: "button", title: `Back in ${daysLabel(days[g])}`, "aria-label": `${gradeName(g)}, back in ${daysLabel(days[g])}` } });
+			const b = row.createEl("button", { cls: "sw-answer-btn", attr: { type: "button" } });
 			setIcon(b.createSpan({ cls: "sw-answer-icon" }), icon);
 			b.createSpan({ text: gradeName(g) });
-			if (it.ai && it.ai.grade >= RIGHT === (g === RIGHT)) b.addClass("is-suggested");
+			setTooltip(b, `${gradeName(g)}, back in ${daysLabel(days[g])}`, { placement: "top" });
+			// What AI suggests is the main button, as in Obsidian's own dialogs.
+			if (it.ai && it.ai.grade >= RIGHT === (g === RIGHT)) b.addClass("mod-cta");
 			if (g === RIGHT) b.addClass("sw-default");
 			b.addEventListener("click", () => this.grade(it, g));
 		};
@@ -1012,7 +1108,7 @@ export class SessionView extends ItemView {
 			setIcon(b.createSpan({ cls: "sw-answer-icon" }), other === RIGHT ? "check" : "x");
 			b.createSpan({ text: `Change to ${gradeName(other)}` });
 			b.addEventListener("click", () => this.grade(it, other));
-			const ok = row.createEl("button", { cls: "sw-answer-btn sw-default", text: "OK", attr: { type: "button" } });
+			const ok = row.createEl("button", { cls: "sw-answer-btn sw-default mod-cta", text: "OK", attr: { type: "button" } });
 			ok.addEventListener("click", () => this.grade(it, it.grade!));
 		} else {
 			btn(RIGHT, "check");
@@ -1095,7 +1191,8 @@ export class SessionView extends ItemView {
 		this.draw();
 		// Keys 1 (wrong) and 2 (right) work in the side bar. Focus moves here, so they do not type in the note.
 		await this.app.workspace.revealLeaf(this.leaf);
-		this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
+		// Not on a phone: there are no keys, and a ring would stay on the button.
+		if (!Platform.isMobile) this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
 		this.bodyEl.querySelector(".is-open")?.scrollIntoView({ block: "nearest" });
 		if (!it.ai && it.answer && this.plugin.settings.ai.auto && this.plugin.ai.usable()) void this.askAi(it);
 	}
@@ -1108,7 +1205,8 @@ export class SessionView extends ItemView {
 		it.aiBusy = false;
 		this.aiPick(it);
 		this.draw();
-		this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
+		// Not on a phone: there are no keys, and a ring would stay on the button.
+		if (!Platform.isMobile) this.bodyEl.querySelector<HTMLButtonElement>(".is-open .sw-default")?.focus({ preventScroll: true });
 	}
 
 	/** The words and cards in the list that are not answered yet, for Check my words. */
@@ -1353,12 +1451,37 @@ export class SessionView extends ItemView {
 	}
 
 	private onKey(e: KeyboardEvent) {
+		if (e.key === "Escape" && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) return this.onEscape(e);
 		const it = this.items.find((i) => i.open);
 		if (!it || e.ctrlKey || e.metaKey || e.altKey || !/^[12]$/.test(e.key)) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
 		if (tag === "INPUT" || tag === "TEXTAREA") return;
 		e.preventDefault();
 		this.grade(it, e.key === "1" ? WRONG : RIGHT);
+	}
+
+	/**
+	 * Escape: the row the keyboard is on closes, if it is open. Else back to your note, as from the file list.
+	 * Another plugin (Sidebar Jump) may take you back itself: then the keyboard has left, and this does nothing.
+	 */
+	private onEscape(e: KeyboardEvent) {
+		const target = e.target as HTMLElement | null;
+		const tag = target?.tagName;
+		if (tag === "INPUT" || tag === "TEXTAREA") return;
+		// This Escape closed a menu (Obsidian closes it first): that is all it does.
+		if (Date.now() - this.menuHidAt < 300 || this.contentEl.doc.querySelector(".menu")) return;
+		const id = target?.closest<HTMLElement>(".sw-thing")?.dataset.swId;
+		const it = id ? [...(this.saved?.items ?? []), ...this.items].find((i) => i.topic.id === id) : undefined;
+		if (it && (it.open || (it.peek && it.usage))) {
+			e.preventDefault();
+			this.toggleThing(it);
+			return;
+		}
+		window.setTimeout(() => {
+			if (!this.contentEl.contains(this.contentEl.doc.activeElement)) return;
+			const view = this.lastNote(null);
+			if (view) this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
+		}, 0);
 	}
 }
 
@@ -1381,8 +1504,11 @@ function obsiLabel(o: ObsiItem | null): string {
 	return o.source ? `${what} · ${o.source}` : what;
 }
 
-/** In a menu, j and k move down and up, like the arrow keys. The keys work only while the menu is open. */
-function menuVimKeys(m: Menu, doc: Document) {
+/**
+ * In a menu, j and k move down and up, like the arrow keys. The keys work only while the menu is open.
+ * A menu keeps one hide callback only: give yours here as `onHide`, not to m.onHide.
+ */
+function menuVimKeys(m: Menu, doc: Document, onHide?: () => void) {
 	// j and k move, h goes back out of a menu inside a menu, l goes in (or picks, on a plain item).
 	const keys: Record<string, string> = { j: "ArrowDown", k: "ArrowUp", h: "ArrowLeft", l: "ArrowRight" };
 	const onKey = (e: KeyboardEvent) => {
@@ -1398,7 +1524,10 @@ function menuVimKeys(m: Menu, doc: Document) {
 		doc.dispatchEvent(new KeyboardEvent("keydown", { key: to, code: to, bubbles: true, cancelable: true }));
 	};
 	doc.addEventListener("keydown", onKey, true);
-	m.onHide(() => doc.removeEventListener("keydown", onKey, true));
+	m.onHide(() => {
+		doc.removeEventListener("keydown", onKey, true);
+		onHide?.();
+	});
 	enterOpensSub(m);
 }
 
