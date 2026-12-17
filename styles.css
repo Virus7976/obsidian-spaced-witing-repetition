@@ -4,12 +4,10 @@
 
 /* The side bar panel, built like the Clips side bar */
 .sw-panel.view-content { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
-button.sw-list-menu-icon { display: inline-flex; }
-.sw-list-menu-icon svg { width: 14px; height: 14px; }
-.sw-panel-body { flex: 1; overflow-y: auto; padding: var(--size-4-2) var(--size-4-3) var(--size-4-8); display: flex; flex-direction: column; gap: var(--size-4-2); }
+/* The same padding as the file list (.nav-files-container) */
+.sw-panel-body { flex: 1; overflow-y: auto; padding: var(--size-4-1) var(--size-4-3) var(--size-4-6); display: flex; flex-direction: column; gap: var(--size-4-2); }
 .sw-panel-body > p { margin: 0; }
 .sw-panel-body > button { align-self: flex-start; }
-.sw-lead { margin: 0; font-weight: var(--font-semibold); }
 .sw-muted { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
 .sw-row { display: flex; gap: var(--size-4-2); flex-wrap: wrap; align-items: center; }
 .sw-done { display: flex; flex-direction: column; gap: var(--size-4-2); align-items: flex-start; margin-top: var(--size-4-2); }
@@ -24,7 +22,7 @@ button.sw-list-menu-icon { display: inline-flex; }
 	border-radius: var(--radius-m);
 	background: var(--background-primary);
 }
-.sw-item.is-open { border-color: var(--interactive-accent); }
+.sw-item.is-open { border-color: var(--background-modifier-border-hover); }
 .sw-item.is-graded { background: none; padding-block: var(--size-4-2); }
 .sw-item-top { display: flex; gap: var(--size-4-2); align-items: baseline; }
 .sw-item-num { flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; min-width: 1ch; }
@@ -33,7 +31,7 @@ button.sw-list-menu-icon { display: inline-flex; }
 .sw-item-where { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .sw-item-graded { display: flex; gap: var(--size-4-1); align-items: center; color: var(--text-muted); font-size: var(--font-ui-smaller); padding-left: calc(1ch + var(--size-4-2)); }
 .sw-item-icon { display: inline-flex; color: var(--text-success); }
-.sw-item-icon svg { width: 14px; height: 14px; }
+.sw-item-icon svg { width: var(--icon-xs); height: var(--icon-xs); }
 .sw-key { margin-inline-start: var(--size-4-2); opacity: 0.7; font-size: var(--font-ui-smaller); }
 
 /* The note, after you write */
@@ -49,10 +47,10 @@ button.sw-list-menu-icon { display: inline-flex; }
 .sw-ai { font-size: var(--font-ui-small); }
 .sw-ai-head-line { color: var(--text-muted); margin-bottom: var(--size-4-1); }
 .sw-ai-grade { color: var(--text-normal); font-weight: var(--font-semibold); }
-.sw-ai-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sw-ai-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--size-2-1); }
 .sw-ai-list li { display: flex; gap: var(--size-4-2); align-items: flex-start; }
-.sw-ai-icon { flex: none; display: inline-flex; margin-top: 2px; }
-.sw-ai-icon svg { width: 14px; height: 14px; }
+.sw-ai-icon { flex: none; display: inline-flex; margin-top: var(--size-2-1); }
+.sw-ai-icon svg { width: var(--icon-xs); height: var(--icon-xs); }
 .sw-ai-list.is-right .sw-ai-icon { color: var(--text-success); }
 .sw-ai-list.is-missed .sw-ai-icon { color: var(--text-error); }
 .sw-error { color: var(--text-error); margin-top: var(--size-4-1); }
@@ -67,29 +65,25 @@ button.sw-link-btn {
 	cursor: var(--cursor-link);
 }
 button.sw-link-btn:hover { text-decoration: underline; background: none; }
-button.sw-add { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--size-4-1); color: var(--text-muted); font-size: var(--font-ui-small); margin-top: var(--size-4-3); }
-button.sw-add:hover { color: var(--text-normal); }
-.sw-add-icon { display: inline-flex; }
-.sw-add-icon svg { width: 14px; height: 14px; }
 
-/* Right or wrong: two quiet buttons on one line */
+/* Right or wrong: two quiet buttons on one line. What AI suggests is mod-cta. */
 .sw-answer { display: flex; align-items: center; gap: var(--size-4-2); flex-wrap: wrap; }
 .sw-answer .sw-open { margin-inline-start: auto; }
 button.sw-answer-btn { display: inline-flex; align-items: center; gap: var(--size-4-1); font-size: var(--font-ui-small); }
 .sw-answer-icon { display: inline-flex; }
-.sw-answer-icon svg { width: 14px; height: 14px; }
-button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.sw-answer-icon svg { width: var(--icon-xs); height: var(--icon-xs); }
 
 /* Simple: a plain list, like Obsidian's own side bar lists */
 .sw-list { display: flex; flex-direction: column; }
-.sw-thing-head:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
-.sw-thing-cue img { display: block; max-width: 100%; max-height: 180px; border-radius: var(--radius-s); }
-.sw-thing-kind { flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; }
+/* The keyboard row: the ring Obsidian puts on the file list's keyboard row (.has-focus) */
+.sw-thing-head:focus { outline: none; }
+.sw-thing-head:focus-visible { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
+.sw-thing-kind { flex: none; font-variant-numeric: tabular-nums; }
 .sw-thing.is-graded .sw-thing-cue { color: var(--text-faint); }
 .sw-thing-head:has(img) { align-items: flex-start; }
 
-.is-mobile .sw-answer-btn, .is-mobile .sw-row button { min-height: 44px; }
-.is-mobile .sw-thing-head { padding-block: var(--size-4-3); }
+/* Phones: buttons as big as a finger. The rows are Obsidian's own, so they are sized by Obsidian. */
+.is-mobile .sw-answer-btn, .is-mobile .sw-row button { min-height: var(--touch-size-m); }
 
 /* Welcome */
 .sw-welcome { padding-left: 1.4em; margin-top: 0; line-height: 1.5; }
@@ -133,7 +127,7 @@ button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-acce
 @media (hover: none) { .sw-usage-why { padding-inline-end: var(--size-4-4); } }
 .sw-usage-label { color: var(--text-faint); }
 .sw-usage-value { color: var(--text-normal); min-width: 0; overflow-wrap: anywhere; }
-button.sw-usage-close { position: absolute; top: var(--size-2-1); inset-inline-end: var(--size-2-1); padding: 2px; height: auto; opacity: 0; }
+button.sw-usage-close { position: absolute; top: var(--size-2-1); inset-inline-end: var(--size-2-1); padding: var(--size-2-1); height: auto; opacity: 0; }
 .sw-usage-close svg { width: var(--icon-xs); height: var(--icon-xs); }
 .sw-thing:hover .sw-usage-close, .sw-usage-close:focus-visible { opacity: 1; }
 @media (hover: none) { button.sw-usage-close { opacity: 1; } }
@@ -147,7 +141,6 @@ button.sw-usage-close { position: absolute; top: var(--size-2-1); inset-inline-e
 /* The panel uses the file list's own parts: nav-header buttons, tree-item rows, flairs, pane-empty */
 .sw-panel-body { padding-top: var(--size-4-1); }
 .sw-thing-cue { min-width: 0; overflow-wrap: anywhere; }
-.sw-thing.is-graded .tree-item-self { cursor: default; }
 /* Under a row: one box, like the matches under a file in Search. Each part is a section in it. */
 .sw-box { margin: var(--size-2-2) 0 var(--size-4-2); background: var(--search-result-background, var(--background-primary)); border: var(--border-width) solid var(--background-modifier-border); border-radius: var(--radius-s); font-size: var(--font-ui-smaller); line-height: var(--line-height-tight); color: var(--text-muted); overflow: hidden; overflow: clip; }
 .sw-box > *, .sw-panel .sw-box > .sw-usage { margin: 0; padding: var(--size-4-2) var(--size-4-3); text-align: start; }
@@ -211,19 +204,19 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .is-mobile .sw-words-head { padding: var(--size-4-3); }
 
 /* Text size (Settings). Small is Obsidian's own side bar size. */
-.sw-panel { --sw-row-size: var(--font-ui-small); --sw-box-size: var(--font-ui-small); }
-.sw-panel.sw-size-small { --sw-row-size: var(--font-ui-small); --sw-box-size: var(--font-ui-smaller); }
+.sw-panel { --sw-row-size: var(--nav-item-size); --sw-box-size: var(--font-ui-small); }
+.sw-panel.sw-size-small { --sw-row-size: var(--nav-item-size); --sw-box-size: var(--font-ui-smaller); }
 .sw-panel.sw-size-large { --sw-row-size: var(--font-ui-medium); --sw-box-size: var(--font-ui-medium); }
 .sw-panel .sw-thing > .tree-item-self { font-size: var(--sw-row-size); }
 .sw-panel .sw-box, .sw-panel .sw-box button.sw-answer-btn { font-size: var(--sw-box-size); }
 
 .sw-example-mark, .sw-pic-mark { display: inline-flex; vertical-align: -2px; margin-inline-end: var(--size-2-2); color: var(--text-accent); }
-.sw-example-mark svg, .sw-pic-mark svg { width: 14px; height: 14px; }
+.sw-example-mark svg, .sw-pic-mark svg { width: var(--icon-xs); height: var(--icon-xs); }
 
 /* Pictures in a note: as wide as the side bar at most, centered. Click one to open it big. */
 .sw-note-body .sw-note-pic { display: block; cursor: zoom-in; margin-block: var(--size-4-2); }
-.sw-note-body .sw-note-pic img { display: block; margin-inline: auto; max-width: 100%; max-height: 320px; object-fit: contain; border-radius: var(--radius-m); border: 1px solid var(--background-modifier-border); background: var(--background-primary); }
-.sw-note-body .sw-note-pic:hover img { border-color: var(--interactive-accent); }
+.sw-note-body .sw-note-pic img { display: block; margin-inline: auto; max-width: 100%; max-height: 320px; object-fit: contain; border-radius: var(--radius-m); border: var(--border-width) solid var(--background-modifier-border); background: var(--background-primary); }
+.sw-note-body .sw-note-pic:hover img { border-color: var(--background-modifier-border-hover); }
 .sw-pic-mark { color: var(--text-muted); }
 /* With AI's answer, the pictures show under it, not in the note text too. */
 .sw-pics-below > .sw-note .sw-note-pic { display: none; }
