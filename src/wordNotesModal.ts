@@ -1,5 +1,6 @@
 // Before any word note is written: which words, what happens to each, and with which AI. You pick, then start.
-import { Modal } from "obsidian";
+import { ButtonComponent, Modal, Setting, type ToggleComponent } from "obsidian";
+import { plural } from "./text";
 import type SpacedWritingPlugin from "./main";
 import type { ObsiItem } from "./obsi";
 
@@ -30,11 +31,20 @@ export class WordNotesModal extends Modal {
 		const h = this.plugin.ai.heavy();
 		const s = this.plugin.settings;
 		const how = contentEl.createDiv({ cls: "sw-wordnotes-how" });
-		how.createEl("p", {
-			text: h
-				? `${h.t.model} writes one note for each word you pick, in "${s.wordFolder}". Each word is one AI call.`
-				: "Set up AI first: Settings → AI check.",
-		});
+		if (h) how.createEl("p", { text: `${h.t.model} writes one note for each word you pick, in "${s.wordFolder}". Each word is one AI call.` });
+		else
+			new Setting(how)
+				.setName("Set up AI first")
+				.setDesc("Word notes are written by AI.")
+				.addButton((b) =>
+					b
+						.setButtonText("Set up AI")
+						.setCta()
+						.onClick(() => {
+							this.close();
+							this.plugin.openAiSetup();
+						}),
+				);
 		how.createEl("p", {
 			cls: "sw-muted",
 			text: `Nothing outside "${s.wordFolder}" changes, and no note you wrote or changed.${this.kept ? ` ${this.kept} ${this.kept === 1 ? "note is" : "notes are"} yours or changed by you, and ${this.kept === 1 ? "is" : "are"} left as ${this.kept === 1 ? "it is" : "they are"}.` : ""}`,
@@ -44,63 +54,62 @@ export class WordNotesModal extends Modal {
 			return;
 		}
 		const picked = new Set(this.plan.map((p) => p.path));
-		const bar = contentEl.createDiv({ cls: "sw-wordnotes-bar" });
-		const all = bar.createEl("button", { text: "Pick none", attr: { type: "button" } });
-		const list = contentEl.createDiv({ cls: "sw-wordnotes-list" });
-		const boxes: HTMLInputElement[] = [];
-		for (const p of this.plan) {
-			const row = list.createEl("label", { cls: "sw-wordnotes-row" });
-			const box = row.createEl("input", { type: "checkbox" });
-			box.checked = true;
-			boxes.push(box);
-			row.createSpan({ cls: "sw-wordnotes-word", text: p.o.word });
-			row.createSpan({ cls: "sw-wordnotes-what", text: p.what === "new" ? "New note" : `Make again (made by ${p.by})` });
-			box.addEventListener("change", () => {
-				if (box.checked) picked.add(p.path);
-				else picked.delete(p.path);
-				update();
+		const toggles: ToggleComponent[] = [];
+		let all!: ButtonComponent;
+		const bar = new Setting(contentEl).setName(plural(this.plan.length, "word")).addButton((b) => {
+			all = b.onClick(() => {
+				const on = !picked.size;
+				toggles.forEach((t) => t.setValue(on));
 			});
+		});
+		bar.settingEl.addClass("sw-wordnotes-bar");
+		const list = contentEl.createDiv({ cls: "sw-wordnotes-list" });
+		for (const p of this.plan) {
+			new Setting(list)
+				.setName(p.o.word)
+				.setDesc(p.what === "new" ? "New note" : `Make again (made by ${p.by})`)
+				.addToggle((t) => {
+					toggles.push(t);
+					t.setValue(true).onChange((on) => {
+						if (on) picked.add(p.path);
+						else picked.delete(p.path);
+						update();
+					});
+				});
 		}
 		const foot = contentEl.createDiv({ cls: "modal-button-container" });
 		const status = foot.createSpan({ cls: "sw-wordnotes-status" });
-		const go = foot.createEl("button", { cls: "mod-cta", attr: { type: "button" } });
+		const go = new ButtonComponent(foot).setCta();
 		const update = () => {
-			go.setText(`Make ${picked.size} ${picked.size === 1 ? "note" : "notes"}`);
-			go.disabled = !picked.size || !h;
-			all.setText(picked.size ? "Pick none" : "Pick all");
+			go.setButtonText(`Make ${plural(picked.size, "note")}`);
+			go.setDisabled(!picked.size || !h);
+			all.setButtonText(picked.size ? "Pick none" : "Pick all");
 		};
-		all.addEventListener("click", () => {
-			const on = !picked.size;
-			this.plan.forEach((p, i) => {
-				boxes[i].checked = on;
-				if (on) picked.add(p.path);
-				else picked.delete(p.path);
-			});
-			update();
-		});
 		update();
-		go.addEventListener("click", () => {
+		let finished = false;
+		go.onClick(() => {
+			if (finished) return this.close();
 			if (this.running) {
 				this.stop = true;
-				go.disabled = true;
-				go.setText("Stopping…");
+				go.setDisabled(true);
+				go.setButtonText("Stopping…");
 				return;
 			}
 			this.running = true;
-			for (const b of boxes) b.disabled = true;
-			all.disabled = true;
-			go.setText("Stop");
-			go.removeClass("mod-cta");
+			for (const t of toggles) t.setDisabled(true);
+			all.setDisabled(true);
+			go.setButtonText("Stop");
+			go.removeCta();
 			const todo = this.plan.filter((p) => picked.has(p.path)).map((p) => p.o);
 			void this.plugin
 				.makeWordNotes(todo, (done, made) => status.setText(`${done} of ${todo.length} done, ${made} made…`), () => this.stop)
 				.then((made) => {
 					this.running = false;
-					status.setText(made ? `Made ${made} ${made === 1 ? "note" : "notes"} in ${s.wordFolder}.` : `No note was made. ${this.plugin.ai.lastError}`);
-					go.setText("Done");
-					go.disabled = false;
-					go.addClass("mod-cta");
-					go.onclick = () => this.close();
+					finished = true;
+					status.setText(made ? `Made ${plural(made, "note")} in ${s.wordFolder}.` : `No note was made. ${this.plugin.ai.lastError}`);
+					go.setButtonText("Done");
+					go.setDisabled(false);
+					go.setCta();
 				});
 		});
 	}

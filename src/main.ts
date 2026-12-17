@@ -12,7 +12,7 @@ import { mergeData, PROVIDERS, type PluginData, type Settings } from "./settings
 import { SpacedWritingSettingTab } from "./settingsTab";
 import { cut, EXAMPLE_NOTE, EXAMPLE_TOPIC, headingFits, topicName, exampleNote, fillTemplate, safeName, templateNote, hashId, imageEmbeds, plainText, plural, sectionUnder, splitHeadings } from "./text";
 import { cueImage, ensureFolder, hasTag, hasTemplater, templateFolders, hasAnyTag, inFolders, isTopic, tagOf, toggleTopic, topicFiles } from "./vaultParts";
-import { applySuggested, keysFor, keyText, SUGGESTED, WelcomeModal } from "./keys";
+import { keysFor, keyText, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
 import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
@@ -110,10 +110,11 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addSettingTab(this.settingTab);
 		this.addRibbonIcon("pen-line", "Open writing in the side bar", () => void this.openView());
 
-		this.addCommand({ id: "start-session", name: "Start writing", callback: () => void this.startSession() });
+		this.addCommand({ id: "start-session", name: "Start writing", icon: "pen-line", callback: () => void this.startSession() });
 		this.addCommand({
 			id: "check-answer",
 			name: "Check what I wrote",
+			icon: "check-check",
 			checkCallback: (checking) => {
 				const v = this.views()[0];
 				if (!v?.running) return false;
@@ -124,6 +125,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({
 			id: "heading-for-next",
 			name: "Add a heading for the next one",
+			icon: "heading",
 			editorCheckCallback: (checking, _editor, ctx) => {
 				const v = this.views()[0];
 				if (!v?.running || !(ctx instanceof MarkdownView)) return false;
@@ -134,17 +136,18 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({
 			id: "insert-topic-heading",
 			name: "Insert a heading that links to a topic",
+			icon: "link",
 			callback: () => this.insertTopicHeading(),
 		});
-		this.addCommand({ id: "add-word", name: "Add a word", callback: () => new WordPrompt(this).open() });
+		this.addCommand({ id: "add-word", name: "Add a word", icon: "book-plus", callback: () => new WordPrompt(this).open() });
+		this.addCommand({ id: "new-list", name: "Start a new list", icon: "list-restart", callback: () => void this.startSession(true) });
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
-		this.addCommand({ id: "new-list", name: "Start a new list", callback: () => void this.startSession(true) });
-		this.addCommand({ id: "check-words", name: "Check my words with AI", editorCallback: (editor) => void this.checkWords(editor) });
-		this.addCommand({ id: "explain-word", name: "Explain the word under the mouse", callback: () => this.explainWord() });
-		this.addCommand({ id: "make-word-notes", name: "Make word notes for my words", callback: () => void this.openWordNotes() });
+		this.addCommand({ id: "check-words", name: "Check my words with AI", icon: "spell-check", editorCallback: (editor) => void this.checkWords(editor) });
+		this.addCommand({ id: "explain-word", name: "Explain the word under the mouse", icon: "book-open-text", callback: () => this.explainWord() });
+		this.addCommand({ id: "make-word-notes", name: "Make word notes for my words", icon: "notebook-pen", callback: () => void this.openWordNotes() });
 		// Where the mouse is, for Explain the word.
 		this.registerDomEvent(activeDocument, "mousemove", (e) => (this.mouse = { x: e.clientX, y: e.clientY }), { passive: true });
-		this.addCommand({ id: "open-words", name: "Open my words", callback: () => new WordsModal(this).open() });
+		this.addCommand({ id: "open-words", name: "Open my words", icon: "book-a", callback: () => new WordsModal(this).open() });
 		// While you write: your saved words that could go where the word you typed is. Tab puts one in.
 		this.registerEditorExtension(suggestExtension(this));
 		// Records what happened when a note jumps to its top by itself: .obsidian/plugins/spaced-writing/jump-log.json.
@@ -186,18 +189,27 @@ export default class SpacedWritingPlugin extends Plugin {
 							.onClick(() => this.removeColors(editor)),
 					);
 				const text = editor.getSelection().trim();
+				// The word at the cursor: the dictionary and AI note, also on a phone, where there is no mouse.
+				if (!text.includes(" ") && wordAt(editor.getLine(editor.getCursor().line), editor.getCursor().ch))
+					menu.addItem((i) =>
+						i
+							.setTitle("Explain this word")
+							.setIcon("book-open-text")
+							.onClick(() => this.explainWord(true)),
+					);
 				if (!text || text.split(/\s+/).length > 3) return;
 				menu.addItem((i) =>
 					i
 						.setTitle("Add as a word")
-						.setIcon("book-a")
+						.setIcon("book-plus")
 						.onClick(() => new WordPrompt(this, text).open()),
 				);
 			}),
 		);
 		this.addCommand({
 			id: "remove-check-colors",
-			name: "Remove check colors (in the selection, or the whole note)",
+			name: "Remove check colors",
+			icon: "eraser",
 			editorCheckCallback: (checking, editor) => {
 				if (!this.colorEdits(editor).length) return false;
 				if (!checking) this.removeColors(editor);
@@ -207,6 +219,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({
 			id: "write-about-note",
 			name: "Write about this note",
+			icon: "pen-line",
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
 				if (!file || file.extension !== "md") return false;
@@ -217,6 +230,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({
 			id: "pick-emoji",
 			name: "Pick an emoji for this note",
+			icon: "smile-plus",
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
 				if (!file || file.extension !== "md") return false;
@@ -227,6 +241,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({
 			id: "toggle-topic",
 			name: "Add or remove this note as a topic",
+			icon: "tag",
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
 				if (!file || file.extension !== "md") return false;
@@ -1192,9 +1207,9 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * A word you point at with the mouse, in a note or in the side bar, or else the word at the cursor:
 	 * the whole dictionary entry and, with AI on, a deeper note. Pressed again, the pop-up closes.
 	 */
-	explainWord() {
+	explainWord(atCursor = false) {
 		if (ExplainPopup.closeOpen()) return;
-		const at = this.mouse;
+		const at = atCursor ? null : this.mouse;
 		const over = at ? activeDocument.elementFromPoint(at.x, at.y) : null;
 		let word = "";
 		let sentence = "";
@@ -1225,7 +1240,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			sentence = sentence.replace(/==(\u{1F7E2}|\u{1F7E1}|\u{1F534})?/gu, "");
 		}
 		if (!word) {
-			new Notice("Point at a word with the mouse, then press the hotkey.");
+			new Notice(Platform.isMobile ? "Put the cursor on a word first." : "Point at a word, or put the cursor on one, then try again.");
 			return;
 		}
 		// Your saved word, when it is one, also in another form ("didactically" for "didactic").
@@ -2077,18 +2092,6 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.data.seenVersion = now;
 		this.saveSoon();
 		if (!fresh && was && was !== now && this.settings.showWhatsNew && compareVersions(now, was) > 0) void this.openWhatsNew(was);
-		// 0.8: two new commands. Offer their keys once, when some command has no key yet.
-		if (!fresh && was && compareVersions(was, "0.9.3") < 0 && SUGGESTED.some((a) => !this.keyLabel(a.id))) {
-			const frag = createFragment((f) => {
-				f.appendText("Spaced Writing has keys for adding cards: Alt+N for a card, Alt+D for a word. ");
-				const a = f.createEl("a", { text: "Set keys", href: "#" });
-				a.addEventListener("click", (e) => {
-					e.preventDefault();
-					void applySuggested(this).then((n) => new Notice(n ? `Set ${plural(n, "key")}.` : "Those keys are in use by other commands. Set your own in Settings, Hotkeys."));
-				});
-			});
-			new Notice(frag, 15000);
-		}
 	}
 
 	private views(): SessionView[] {
@@ -2144,7 +2147,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (this.statusEl) return;
 		this.statusEl = this.addStatusBarItem();
 		this.statusEl.addClass("mod-clickable", "sw-status");
-		this.statusEl.addEventListener("click", () => void this.startSession());
+		this.statusEl.setAttrs({ "aria-label": "Start writing", "data-tooltip-position": "top" });
+		this.registerDomEvent(this.statusEl, "click", () => void this.startSession());
 		this.updateStatus();
 	}
 
@@ -2158,6 +2162,5 @@ export default class SpacedWritingPlugin extends Plugin {
 		const { due } = this.counts();
 		this.statusEl.setText(due ? `${due} to write` : "");
 		this.statusEl.toggle(due > 0);
-		this.statusEl.setAttr("aria-label", "Start a writing session");
 	}
 }

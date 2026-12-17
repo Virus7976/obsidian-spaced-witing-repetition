@@ -9,6 +9,8 @@ export class TFile extends TAbstractFile {
 	get extension() { return path.posix.extname(this.path).slice(1); }
 }
 export class TFolder extends TAbstractFile {}
+/** Only for imports: tests draw no buttons. */
+export class ButtonComponent {}
 
 export function normalizePath(p: string) {
 	return p.split("\\").join("/").replace(/\/+/g, "/").replace(/^\/|\/$/g, "");

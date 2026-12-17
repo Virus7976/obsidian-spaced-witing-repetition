@@ -1,6 +1,6 @@
 // One window to set up AI. It looks for models on this device first, then offers a service with a
 // key. A choice is saved only after a test call answers, so a broken setup is never kept.
-import { FuzzySuggestModal, Modal, Platform, Setting, type App, type FuzzyMatch } from "obsidian";
+import { ButtonComponent, FuzzySuggestModal, Modal, Platform, Setting, type App, type FuzzyMatch } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import type { AiTarget } from "./ai";
 import { findLocalModels, findNetworkModels, sizeLabel, type FoundModel } from "./local";
@@ -251,8 +251,8 @@ export class AiSetupModal extends Modal {
 		el.removeClass("is-bad");
 		el.addClass("is-good");
 		el.createSpan({ text });
-		const b = el.createEl("button", { cls: "mod-cta", text: "Done", attr: { type: "button" } });
-		b.addEventListener("click", () => this.close());
+		const b = new ButtonComponent(el).setButtonText("Done").setCta().onClick(() => this.close());
+		b.buttonEl.focus();
 	}
 }
 
@@ -283,9 +283,11 @@ class ModelPicker extends FuzzySuggestModal<{ id: string; hint: string }> {
 	}
 
 	renderSuggestion(m: FuzzyMatch<{ id: string; hint: string }>, el: HTMLElement) {
-		el.addClass("sw-pick-row");
-		el.createSpan({ text: m.item.id });
-		if (m.item.hint) el.createSpan({ cls: "sw-pick-hint", text: m.item.hint });
+		// Obsidian's own two-line row, with the typed letters marked.
+		el.addClass("mod-complex");
+		const content = el.createDiv({ cls: "suggestion-content" });
+		super.renderSuggestion(m, content.createDiv({ cls: "suggestion-title" }));
+		if (m.item.hint) content.createDiv({ cls: "suggestion-note", text: m.item.hint });
 	}
 
 	onChooseItem(i: { id: string }) {

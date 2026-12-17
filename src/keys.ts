@@ -1,6 +1,6 @@
 // Suggested keys, the way Excalidraw Hotkeys does it: no default hotkeys (the store asks for none),
 // but one button that gives each command its suggested key. A key another command uses is skipped.
-import { Modal, Notice, Platform, type App, type Hotkey, type Modifier } from "obsidian";
+import { ButtonComponent, Modal, Notice, Platform, type App, type Hotkey, type Modifier } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import { plural } from "./text";
 
@@ -17,10 +17,9 @@ type AppInternals = App & { hotkeyManager?: HotkeyManager };
 export const SUGGESTED: { id: string; keys: Hotkey[]; what: string }[] = [
 	{ id: "start-session", keys: [{ modifiers: ["Alt"], key: "W" }], what: "Start writing" },
 	{ id: "heading-for-next", keys: [{ modifiers: ["Alt"], key: "H" }], what: "Add a heading for the next one" },
-	{ id: "check-answer", keys: [{ modifiers: ["Alt"], key: "C" }], what: "Check the next one" },
+	{ id: "check-answer", keys: [{ modifiers: ["Alt"], key: "C" }], what: "Check what I wrote" },
 	{ id: "add-word", keys: [{ modifiers: ["Alt"], key: "D" }], what: "Add a word" },
 	{ id: "check-words", keys: [{ modifiers: ["Alt"], key: "K" }], what: "Check my words with AI" },
-	{ id: "hide-as-cloze", keys: [{ modifiers: ["Mod", "Shift"], key: "C" }], what: "Hide as cloze" },
 ];
 
 function manager(app: App): HotkeyManager | undefined {
@@ -95,12 +94,17 @@ export class WelcomeModal extends Modal {
 		}
 		const bar = contentEl.createDiv({ cls: "modal-button-container" });
 		if (!Platform.isMobile) {
-			bar.createEl("button", { text: "Use suggested keys", cls: "mod-cta" }).addEventListener("click", () => {
-				void applySuggested(this.plugin).then((n) => new Notice(n ? `Set ${plural(n, "key")}` : "Those keys are already in use. Pick your own in Settings, Hotkeys."));
-				this.close();
-			});
+			const use = new ButtonComponent(bar)
+				.setButtonText("Use suggested keys")
+				.setCta()
+				.onClick(() => {
+					void applySuggested(this.plugin).then((n) => new Notice(n ? `Set ${plural(n, "key")}.` : "Those keys are already in use. Pick your own in Settings, Hotkeys."));
+					this.close();
+				});
+			// Enter takes the suggested keys.
+			window.setTimeout(() => use.buttonEl.focus(), 0);
 		}
-		bar.createEl("button", { text: Platform.isMobile ? "Got it" : "Not now" }).addEventListener("click", () => this.close());
+		new ButtonComponent(bar).setButtonText(Platform.isMobile ? "Got it" : "Not now").onClick(() => this.close());
 	}
 
 	onClose() {

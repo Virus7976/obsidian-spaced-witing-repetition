@@ -1,5 +1,5 @@
 // What's new: the CHANGELOG, in a tab. It opens once after an update (it can be turned off).
-import { ItemView, MarkdownRenderer, Notice, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ButtonComponent, ItemView, MarkdownRenderer, Notice, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import CHANGELOG from "../CHANGELOG.md";
 import type SpacedWritingPlugin from "./main";
 
@@ -74,12 +74,12 @@ export class WhatsNewView extends ItemView {
 			if (isNew) box.querySelector("h2")?.createSpan({ cls: "sw-wn-badge", text: "New" });
 		}
 		if (this.plugin.settings.showWhatsNew) {
-			const off = page.createDiv({ cls: "sw-wn-foot" }).createEl("button", { text: "Do not open this after updates" });
-			off.addEventListener("click", () => {
+			const foot = page.createDiv({ cls: "sw-wn-foot" });
+			new ButtonComponent(foot).setButtonText("Do not open this after updates").onClick(() => {
 				this.plugin.settings.showWhatsNew = false;
 				this.plugin.saveSoon();
-				off.remove();
-				new Notice("Turn it on again in Settings, Spaced Writing");
+				foot.remove();
+				new Notice("Turn it on again in Settings, Spaced Writing.");
 			});
 		}
 	}

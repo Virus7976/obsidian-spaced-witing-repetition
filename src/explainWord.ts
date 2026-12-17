@@ -1,5 +1,5 @@
 // Explain a word: the full dictionary entry and a deeper AI note, in a pop-up at the mouse.
-import { requestUrl } from "obsidian";
+import { ButtonComponent, requestUrl } from "obsidian";
 
 export interface DictSense {
 	pos: string;
@@ -113,26 +113,25 @@ export class ExplainPopup {
 		if (p.written && p.written.toLowerCase() !== p.word.toLowerCase()) el.createDiv({ cls: "sw-explain-note", text: `Written as "${p.written}"` });
 		if (p.note) {
 			const n = p.note;
-			const bar = el.createDiv({ cls: "sw-explain-bar" });
-			const b = bar.createEl("button", { text: n.exists ? "Open word note" : "Make word note", attr: { type: "button" } });
-			if (!n.exists && !n.make) b.remove();
-			b.addEventListener("click", () => {
-				if (n.exists) {
-					this.close();
-					n.open();
-					return;
-				}
-				b.disabled = true;
-				b.setText("Making it…");
-				void n.make?.().then((ok) => {
-					if (!ok) {
-						b.setText("Could not make it");
+			if (n.exists || n.make) {
+				const b = new ButtonComponent(el.createDiv({ cls: "sw-explain-bar" })).setButtonText(n.exists ? "Open word note" : "Make word note").onClick(() => {
+					if (n.exists) {
+						this.close();
+						n.open();
 						return;
 					}
-					this.close();
-					n.open();
+					b.setDisabled(true);
+					b.setButtonText("Making it…");
+					void n.make?.().then((ok) => {
+						if (!ok) {
+							b.setButtonText("Could not make it");
+							return;
+						}
+						this.close();
+						n.open();
+					});
 				});
-			});
+			}
 		}
 		if (p.mine) this.part("Your meaning").createDiv({ text: p.mine });
 		const dictBox = this.part("Dictionary");
@@ -213,9 +212,11 @@ export class ExplainPopup {
 	private place(x: number, y: number) {
 		const w = this.el.offsetWidth;
 		const h = this.el.offsetHeight;
-		const left = Math.max(8, Math.min(x - 20, window.innerWidth - w - 8));
+		// The window the pop-up is in: a pop-out window has its own size.
+		const win = this.el.win;
+		const left = Math.max(8, Math.min(x - 20, win.innerWidth - w - 8));
 		const below = y + 18;
-		const top = below + h + 8 <= window.innerHeight ? below : Math.max(8, y - h - 12);
+		const top = below + h + 8 <= win.innerHeight ? below : Math.max(8, y - h - 12);
 		this.el.style.left = `${left}px`;
 		this.el.style.top = `${top}px`;
 	}

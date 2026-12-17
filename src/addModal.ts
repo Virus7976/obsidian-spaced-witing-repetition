@@ -14,8 +14,8 @@ export class AddNoteModal extends FuzzySuggestModal<Pick> {
 		super(plugin.app);
 		this.setPlaceholder(foldersOnly ? "Pick a folder to write about" : "Pick a note or a folder to write about");
 		this.setInstructions([
-			{ command: "↵", purpose: "add it" },
-			{ command: "esc", purpose: "close" },
+			{ command: "↵", purpose: "to add it" },
+			{ command: "esc", purpose: "to close" },
 		]);
 	}
 

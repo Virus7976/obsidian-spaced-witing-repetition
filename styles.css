@@ -115,8 +115,6 @@ button.sw-answer-btn.is-suggested { box-shadow: 0 0 0 2px var(--interactive-acce
 .sw-ai-result.is-bad { color: var(--text-error); }
 .is-mobile .sw-ai-service > button { align-self: stretch; }
 
-.sw-pick-row { display: flex; flex-direction: column; }
-.sw-pick-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .sw-pick-flair { float: right; display: inline-flex; align-items: center; gap: 2px; color: var(--text-faint); }
 .sw-pick-flair svg { width: 14px; height: 14px; }
 
@@ -219,8 +217,6 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-panel .sw-thing > .tree-item-self { font-size: var(--sw-row-size); }
 .sw-panel .sw-box, .sw-panel .sw-box button.sw-answer-btn { font-size: var(--sw-box-size); }
 
-/* New topic note: the name box is the full width of the dialog */
-.sw-new-topic-name { width: 100%; }
 .sw-example-mark, .sw-pic-mark { display: inline-flex; vertical-align: -2px; margin-inline-end: var(--size-2-2); color: var(--text-accent); }
 .sw-example-mark svg, .sw-pic-mark svg { width: 14px; height: 14px; }
 
@@ -235,11 +231,6 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-ai-picked { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-ui-small); }
 
 /* Emoji picker */
-.sw-emoji-head {
-	margin: 12px 0 6px;
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-}
 .sw-emoji-search {
 	width: 100%;
 	margin-bottom: 8px;
@@ -369,25 +360,17 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 	border-radius: var(--radius-s);
 	margin: var(--size-4-2) 0;
 }
-.sw-wordnotes-row {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-2);
+.modal.sw-wordnotes-modal .sw-wordnotes-list .setting-item:not(.setting-item-heading) {
 	padding: var(--size-2-3) var(--size-4-3);
-	cursor: pointer;
+	align-items: center;
 }
-.sw-wordnotes-row:hover {
-	background: var(--background-modifier-hover);
+.modal.sw-wordnotes-modal .sw-wordnotes-bar.setting-item:not(.setting-item-heading) {
+	padding-block: var(--size-2-2) 0;
+	align-items: center;
 }
-.sw-wordnotes-word {
-	flex: 1;
-}
-.sw-wordnotes-what,
 .sw-wordnotes-status {
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
-}
-.sw-wordnotes-status {
 	margin-inline-end: auto;
 }
 
@@ -395,4 +378,36 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .prompt-input.sw-moving {
 	caret-color: transparent;
 	box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+
+/* ===== Modals outside the side bar (native look) ===== */
+/* Search boxes made with SearchComponent: the full width of the dialog. */
+.modal .search-input-container:has(> .sw-emoji-search) {
+	width: 100%;
+	margin-bottom: var(--size-4-2);
+}
+.modal .search-input-container > .sw-emoji-search {
+	margin-bottom: 0;
+}
+/* "Use a note I have" sits on the left, apart from Create and Cancel. */
+.modal-button-container .sw-modal-left {
+	margin-inline-end: auto;
+}
+/* On a phone the buttons stack, each the full width. */
+.is-mobile .modal-button-container .sw-modal-left {
+	margin-inline-end: 0;
+}
+.modal.sw-new-topic-modal .setting-item:not(.setting-item-heading):first-child {
+	border-top: none;
+}
+.sw-new-topic-modal .setting-item-control input[type="text"] {
+	width: 100%;
+}
+.modal.sw-wordnotes-modal .sw-wordnotes-how .setting-item:not(.setting-item-heading) {
+	padding-top: 0;
+	border-top: none;
+}
+/* Explain the word: Obsidian gives each part of a hover pop-up a fixed width (--popover-width). Ours fit the box, so no text is cut off. */
+.popover.hover-popover.sw-explain > * {
+	width: auto;
 }
