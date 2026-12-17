@@ -110,7 +110,8 @@ export function parseSync(texts: string[]): ObsiItem[] {
 			const key = id.toLowerCase();
 			const at = num(e.at) || num(w.at) || num(w.addedAt);
 			const had = newest.get(key);
-			if (!had || at >= had.at) newest.set(key, { at, w });
+			// A removal at the same time wins, whichever file is read first (as in share.ts).
+			if (!had || at > had.at || (at === had.at && had.w)) newest.set(key, { at, w });
 		}
 		for (const [id, when] of Object.entries(file.gone ?? {})) {
 			const key = id.toLowerCase();
@@ -225,6 +226,39 @@ export function parseCards(text: string): ObsiItem[] {
 	}
 	const seen = new Set<string>();
 	return out.filter((o) => !seen.has(o.id) && !!seen.add(o.id));
+}
+
+/**
+ * The sync files' texts, with a file that cannot be read now (a phone sync is writing it) taken from its
+ * last good copy. So its words do not vanish for a moment. `kept` holds the last good text per path.
+ */
+export function goodTexts(kept: Map<string, string>, files: { path: string; text: string }[]): string[] {
+	const out: string[] = [];
+	for (const { path, text } of files) {
+		let ok = false;
+		try {
+			ok = !!text && typeof JSON.parse(text) === "object";
+		} catch {
+			ok = false;
+		}
+		if (ok) kept.set(path, text);
+		const t = ok ? text : kept.get(path);
+		if (t !== undefined) out.push(t);
+	}
+	// Files that are gone are not kept.
+	const now = new Set(files.map((f) => f.path));
+	for (const p of [...kept.keys()]) if (!now.has(p)) kept.delete(p);
+	return out;
+}
+
+/**
+ * The words seen so far, and the ones that are new since the last look. A word that was missing for a
+ * while (a file could not be read) is not new when it comes back. Null `seen`: the first look, nothing is new.
+ */
+export function newlySeen(seen: Set<string> | null, ids: string[]): { seen: Set<string>; added: string[] } {
+	if (!seen) return { seen: new Set(ids), added: [] };
+	const added = ids.filter((id) => !seen.has(id));
+	return { seen: new Set([...seen, ...ids]), added };
 }
 
 /** Both lists as one, the sync files first (they carry the apps' changes). */

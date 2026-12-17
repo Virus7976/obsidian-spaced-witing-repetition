@@ -5,7 +5,7 @@ import { EmojiModal } from "./emojiModal";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
-import { appCardId, editCardBack, fromAppCard, itemTitle, mergeItems, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
+import { appCardId, editCardBack, fromAppCard, goodTexts, itemTitle, mergeItems, newlySeen, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
 import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, PROVIDERS, type PluginData, type Settings } from "./settings";
@@ -23,6 +23,7 @@ import { TopicPicker, topicHeading } from "./topicPicker";
 import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import { JumpLog } from "./jumpLog";
+import { oneAtATime } from "./serial";
 import type { WordCheck } from "./ai";
 import { addDay, dayKey, parseWordInfo, suggestIndex, type WordInfo } from "./words";
 import { suggestExtension } from "./suggest";
@@ -70,6 +71,11 @@ export default class SpacedWritingPlugin extends Plugin {
 	obsiAll: ObsiItem[] = [];
 	/** Where the Obsi apps keep their notes, like "Obsi". "" when no Obsi app writes to this vault. */
 	obsiFolder = "";
+	/** The last sync file texts that could be read, by path: a file a phone sync is writing is read from here. */
+	private keptSync = new Map<string, string>();
+	/** Done when the Obsi files were read the first time: a list made before would have no words in it. */
+	private obsiFirstDone: () => void = () => {};
+	private obsiFirst = new Promise<void>((done) => (this.obsiFirstDone = done));
 
 	/** The same object as data.settings. */
 	settings!: Settings;
@@ -304,11 +310,14 @@ export default class SpacedWritingPlugin extends Plugin {
 		window.clearTimeout(this.saveTimer);
 		window.clearTimeout(this.obsiTimer);
 		window.clearTimeout(this.topicsTimer);
+		window.clearTimeout(this.savedTimer);
+		this.obsiFirstDone();
 		void this.saveData(this.data);
 	}
 
 	private async ready() {
 		await this.loadObsi();
+		this.obsiFirstDone();
 		void this.tagAiNotes();
 		this.syncTopicsSoon();
 		this.warnChecksSize();
@@ -380,7 +389,22 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * Reads the Obsi apps' files: the vocabulary, Cards.md, the highlights picked to memorize, their
 	 * schedules, and the topics files. Only reads: never writes to them.
 	 */
-	async loadObsi() {
+	loadObsi(): Promise<void> {
+		return this.obsiLoad();
+	}
+
+	/** One read at a time: a read that starts while another runs could end last, with older files. */
+	private obsiLoad = oneAtATime(async () => {
+		try {
+			await this.readObsi();
+		} catch (e) {
+			console.error("Spaced Writing: could not read the Obsi files", e);
+			new Notice(`Spaced Writing could not read the Obsi files: ${e instanceof Error ? e.message : String(e)}`);
+		}
+	});
+
+	private async readObsi() {
+		if (this.unloaded) return;
 		const all = this.app.vault.getFiles();
 		const any = all.find((f) => [SYNC_FILE, TOPICS_FILE, REVIEW_FILE, PICKED_FILE, FUZZY_FILE].some((r) => r.test(f.path)));
 		this.obsiFolder = any ? obsiRoot(any.path) : this.app.vault.getAbstractFileByPath("Obsi") instanceof TFolder ? "Obsi" : "";
@@ -388,9 +412,10 @@ export default class SpacedWritingPlugin extends Plugin {
 		const under = (r: RegExp) => (root ? all.filter((f) => f.path.startsWith(root + "/") && r.test(f.path)) : []);
 		const read = (files: TFile[]) => Promise.all(files.map((f) => this.app.vault.cachedRead(f).catch(() => "")));
 		const files = under(SYNC_FILE);
-		const texts = await read(files);
+		// A file a phone sync is writing now cannot be read: its last good copy is used, so its words stay.
+		const texts = goodTexts(this.keptSync, (await read(files)).map((text, i) => ({ path: files[i].path, text })));
 		const cardsFile = this.app.vault.getAbstractFileByPath((root || "Obsi") + "/Cards.md");
-		const cards = cardsFile instanceof TFile ? parseCards(await this.app.vault.cachedRead(cardsFile)) : [];
+		const cards = cardsFile instanceof TFile ? parseCards(await this.app.vault.cachedRead(cardsFile).catch(() => "")) : [];
 		// Card notes: one card a note, anywhere in the vault, with categories: [[Cards]] (or the tag #card).
 		for (const f of this.cardNotes()) {
 			for (const o of parseCards(await this.app.vault.cachedRead(f).catch(() => ""))) if (!cards.some((c) => c.id === o.id)) cards.push({ ...o, file: f.path });
@@ -603,6 +628,10 @@ export default class SpacedWritingPlugin extends Plugin {
 	}
 
 	private async buildSession(fresh: boolean, quiet: boolean) {
+		// The side bar can ask for a list before the words are read: it would have no words, and a Words
+		// filter would be dropped. Wait for the first read.
+		await this.obsiFirst;
+		if (this.unloaded) return;
 		const open = this.views()[0];
 		// Words you just used wrong, then topics you tapped Fuzzy on, on the phone, since you last wrote about them here.
 		const missed = [...(fresh ? (open?.missedIds() ?? []) : []), ...this.phoneMissed()];
@@ -1035,10 +1064,27 @@ export default class SpacedWritingPlugin extends Plugin {
 		// Asked again just before writing: you may have changed it while AI was busy.
 		const may = await this.mayWriteWordNote(path);
 		if (!may) return "kept";
-		await ensureFolder(this.app, normalizePath(this.settings.wordFolder));
-		const f = this.app.vault.getFileByPath(path);
-		if (f) await this.app.vault.modify(f, text);
-		else await this.app.vault.create(path, text);
+		try {
+			const f = this.app.vault.getFileByPath(path);
+			if (f) {
+				// Checked again inside the write, so an edit made a moment before is never written over.
+				let wrote = false;
+				const was = this.data.wordNotes[path];
+				await this.app.vault.process(f, (cur) => {
+					if (!was || hashId(cur) !== was) return cur;
+					wrote = true;
+					return text;
+				});
+				if (!wrote) return "kept";
+			} else {
+				await ensureFolder(this.app, normalizePath(this.settings.wordFolder));
+				await this.app.vault.create(path, text);
+			}
+		} catch (e) {
+			this.ai.lastError = `Could not save ${path}: ${e instanceof Error ? e.message : String(e)}`;
+			console.error("Spaced Writing:", this.ai.lastError);
+			return "failed";
+		}
 		this.data.wordNotes[path] = hashId(text);
 		this.saveSoon();
 		return "made";
@@ -1084,7 +1130,10 @@ export default class SpacedWritingPlugin extends Plugin {
 		try {
 			for (const o of todo) {
 				if (this.unloaded || stop?.()) break;
-				const r = await this.makeWordNote(o);
+				const r = await this.makeWordNote(o).catch((e: unknown): "failed" => {
+					this.ai.lastError = e instanceof Error ? e.message : String(e);
+					return "failed";
+				});
 				done++;
 				if (r === "made") made++;
 				progress?.(done, made);
@@ -1099,18 +1148,26 @@ export default class SpacedWritingPlugin extends Plugin {
 
 	/** With "When I add a word" on: a note for each word just added. Only new notes. */
 	private newWordNotes() {
-		const ids = new Set(this.obsiAll.filter((o) => o.kind === "word").map((o) => o.id));
-		const before = this.seenWords;
-		this.seenWords = ids;
-		if (!before || !this.settings.wordNotes || !this.ai.heavy()) return;
-		const added = this.obsiAll.filter((o) => o.kind === "word" && !before.has(o.id) && o.word.trim());
+		const first = !this.seenWords;
+		const seen = newlySeen(
+			this.seenWords,
+			this.obsiAll.filter((o) => o.kind === "word").map((o) => o.id),
+		);
+		this.seenWords = seen.seen;
+		if (first || !this.settings.wordNotes || !this.ai.heavy()) return;
+		const ids = new Set(seen.added);
+		const added = this.obsiAll.filter((o) => o.kind === "word" && ids.has(o.id) && o.word.trim());
 		if (!added.length || added.length > 20) return;
 		void (async () => {
 			const fresh: ObsiItem[] = [];
 			for (const o of added) if ((await this.mayWriteWordNote(this.wordNotePath(o.word))) === "new") fresh.push(o);
+			// Make word notes is running already: it makes them.
+			if (!fresh.length || this.wordNotesBusy) return;
 			const made = await this.makeWordNotes(fresh);
-			if (made) new Notice(`Made a word note for ${fresh.map((o) => o.word).join(", ")}.`);
-		})();
+			const missed = fresh.filter((o) => !this.app.vault.getFileByPath(this.wordNotePath(o.word)));
+			if (made) new Notice(`Made a word note for ${fresh.filter((o) => !missed.includes(o)).map((o) => o.word).join(", ")}.`);
+			if (missed.length) new Notice(`No word note for ${missed.map((o) => o.word).join(", ")}. ${this.ai.lastError || "AI did not answer."}`);
+		})().catch((e: unknown) => console.error("Spaced Writing: word notes", e));
 	}
 
 	/**
@@ -1333,33 +1390,42 @@ export default class SpacedWritingPlugin extends Plugin {
 			const round = uses.filter((u) => u.n === r);
 			for (let i = 0; i < round.length; i += WORDS_PER_CHECK) groups.push(round.slice(i, i + WORDS_PER_CHECK));
 		}
-		// Every real meaning of each word, from the dictionary (kept after the first time), for AI.
-		const senses = new Map(
-			await Promise.all(
-				hits.map(async (h) => {
-					const ref = await this.wordReference(h.word);
-					if (ref.length) return [h.word, ref] as const;
-					const d = await fetchDictEntry(h.word);
-					// Short: a few meanings, and none for a word with only one (the saved meaning says it).
-					const all = d ? d.senses.flatMap((x) => x.defs.slice(0, 2).map((y) => `${x.pos}: ${y.def}`)).slice(0, 5) : [];
-					return [h.word, all.length > 1 ? all : []] as const;
+		let answers: (WordCheck[] | null)[];
+		try {
+			// Every real meaning of each word, from the dictionary (kept after the first time), for AI.
+			const senses = new Map(
+				await Promise.all(
+					hits.map(async (h) => {
+						const ref = await this.wordReference(h.word);
+						if (ref.length) return [h.word, ref] as const;
+						const d = await fetchDictEntry(h.word);
+						// Short: a few meanings, and none for a word with only one (the saved meaning says it).
+						const all = d ? d.senses.flatMap((x) => x.defs.slice(0, 2).map((y) => `${x.pos}: ${y.def}`)).slice(0, 5) : [];
+						return [h.word, all.length > 1 ? all : []] as const;
+					}),
+				),
+			);
+			answers = await Promise.all(
+				groups.map((g) => {
+					const near = [...new Set(g.map((u) => u.para))].sort((a, b) => a - b).map((i) => parts[i]);
+					return this.ai.checkWords(
+						groups.length > 1 && near.length ? near.join("\n\n") : text,
+						g.map((h) => ({ word: h.word, found: h.found, where: h.sentence, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "", senses: senses.get(h.word) ?? [] })),
+					);
 				}),
-			),
-		);
-		const answers = await Promise.all(
-			groups.map((g) => {
-				const near = [...new Set(g.map((u) => u.para))].sort((a, b) => a - b).map((i) => parts[i]);
-				return this.ai.checkWords(
-					groups.length > 1 && near.length ? near.join("\n\n") : text,
-					g.map((h) => ({ word: h.word, found: h.found, where: h.sentence, meaning: byWord.get(h.word)?.shown ?? byWord.get(h.word)?.meaning ?? "", senses: senses.get(h.word) ?? [] })),
-				);
-			}),
-		);
+			);
+		} catch (e) {
+			console.error("Spaced Writing: Check my words", e);
+			if (!quiet) new Notice(`Check my words failed: ${e instanceof Error ? e.message : String(e)}`);
+			return text;
+		} finally {
+			// A "Checking…" notice that stays until it is hidden: always hidden.
+			wait?.hide();
+		}
 		// Each answer, with the paragraph its use is in: for its color there.
 		const each = answers.flatMap((a, i) => (a ?? []).map((c) => ({ ...c, para: groups[i].find((u) => u.word === c.word)?.para ?? -1 })));
 		// The side bar shows one answer for each word: the worst use, so a wrong one is never hidden.
 		const checks = answers.some((a) => a) ? worstPerWord(each) : null;
-		wait?.hide();
 		if (!checks) {
 			if (!quiet) new Notice(`AI did not answer. ${this.ai.lastError || "Try again in a moment."}`);
 			return text;
@@ -1792,9 +1858,14 @@ export default class SpacedWritingPlugin extends Plugin {
 		// A card note, or a topic note that has a "last" property: "last" is the day you last answered it.
 		const note = t.obsi?.file ? this.app.vault.getAbstractFileByPath(t.obsi.file) : t.file && t.file.extension === "md" && this.app.metadataCache.getFileCache(t.file)?.frontmatter && "last" in (this.app.metadataCache.getFileCache(t.file)?.frontmatter ?? {}) ? t.file : null;
 		if (note instanceof TFile)
-			void this.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
-				fm.last = moment(now).format("YYYY-MM-DD");
-			});
+			this.app.fileManager
+				.processFrontMatter(note, (fm: Record<string, unknown>) => {
+					fm.last = moment(now).format("YYYY-MM-DD");
+				})
+				.catch((e: unknown) => {
+					console.error("Spaced Writing: could not set last in", note.path, e);
+					new Notice(`Could not set "last" in ${note.path}: ${e instanceof Error ? e.message : String(e)}`);
+				});
 		this.data.days = addDay(this.data.days, now);
 		if (this.settings.obsiSync === "both") {
 			const o = t.obsi;
