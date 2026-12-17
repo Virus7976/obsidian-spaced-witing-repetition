@@ -632,7 +632,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								desc: "Gives each command without a key its suggested key. A key another command uses is skipped. Change any key in Settings, Hotkeys.",
 								action: () =>
 									void applySuggested(this.plugin).then((n) => {
-										new Notice(n ? `Set ${plural(n, "key")}` : "Each command already has a key, or its key is in use.");
+										new Notice(n ? `Set ${plural(n, "key")}.` : "Each command already has a key, or its key is in use.");
 										this.update();
 									}),
 							},

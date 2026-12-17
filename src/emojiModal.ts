@@ -1,6 +1,6 @@
 // The emoji picker: a grid of emoji that fit a name. Used in "New topic note" and in "Pick an emoji for
 // this note". Nothing changes in a note until you click an emoji.
-import { Modal, type TFile } from "obsidian";
+import { ButtonComponent, Modal, SearchComponent, type TFile } from "obsidian";
 import { BUILT_IN, relatedWords, suggestEmojis, type Emoji } from "./emoji";
 import type SpacedWritingPlugin from "./main";
 
@@ -120,17 +120,18 @@ export class EmojiModal extends Modal {
 		const { contentEl } = this;
 		this.setTitle("Pick an emoji");
 		const now = this.plugin.noteEmoji(this.file);
-		contentEl.createEl("p", { cls: "sw-muted", text: `For "${this.file.basename}". It shows in the list in place of the initials. Click it again to take it off.` });
-		const input = contentEl.createEl("input", { cls: "sw-emoji-search", attr: { type: "search", placeholder: "Look for an emoji, like heart", "aria-label": "Look for an emoji" } });
-		input.value = this.name;
+		contentEl.createEl("p", { cls: "setting-item-description", text: `For "${this.file.basename}". It shows in the list in place of the initials. Click it again to take it off.` });
+		const search = new SearchComponent(contentEl).setPlaceholder("Look for an emoji, like heart").setValue(this.name);
+		search.inputEl.addClass("sw-emoji-search");
+		search.inputEl.setAttr("aria-label", "Look for an emoji");
 		const picker = drawEmojiPicker(contentEl, this.plugin, now, (e) => {
 			void this.plugin.setEmoji(this.file, e);
 		});
 		picker.search(this.name);
-		input.addEventListener("input", () => picker.search(input.value));
+		search.onChange((v) => picker.search(v));
 		const row = contentEl.createDiv({ cls: "modal-button-container" });
-		row.createEl("button", { cls: "mod-cta", text: "Done", attr: { type: "button" } }).addEventListener("click", () => this.close());
-		window.setTimeout(() => input.select(), 0);
+		new ButtonComponent(row).setButtonText("Done").setCta().onClick(() => this.close());
+		window.setTimeout(() => search.inputEl.select(), 0);
 	}
 
 	onClose() {
