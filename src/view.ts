@@ -1,6 +1,7 @@
 // The side bar. It lists today's questions. You write them in your own note, with your own headings.
 // Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
-import { ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
+import { type HoverParent, type HoverPopover, ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, TFile, type WorkspaceLeaf } from "obsidian";
+import { wireLinks } from "./links";
 import type SpacedWritingPlugin from "./main";
 import type { GradeBefore } from "./main";
 import { DAY, dayEnd, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
@@ -72,7 +73,9 @@ interface Item extends Turn {
 	usedAt?: number;
 }
 
-export class SessionView extends ItemView {
+export class SessionView extends ItemView implements HoverParent {
+	/** Page preview of a link on a card. */
+	hoverPopover: HoverPopover | null = null;
 	private items: Item[] = [];
 	/** A paragraph checked before, shown on its own page. Null: the list. */
 	private saved: { items: Item[]; at: number; onLeave: () => void } | null = null;
@@ -908,8 +911,14 @@ export class SessionView extends ItemView {
 		if (this.simple) {
 			const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
 			// An Obsi thing: the row shows the front, so only the back and where it is from show here.
-			const text = it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.topic.obsi ? answerText(it.topic.obsi, this.plugin.wordInfo(it.topic.obsi)) : it.noteText;
-			void this.renderNote(text, body, it.topic.file?.path ?? it.topic.obsi?.file ?? this.plugin.cardsPath());
+			const path = it.topic.file?.path ?? it.topic.obsi?.file ?? this.plugin.cardsPath();
+			const o = it.topic.obsi;
+			if (it.topic.file || !o) {
+				void this.renderNote(it.topic.file ? noteBody(it.noteText) || "_(This note is empty.)_" : it.noteText, body, path);
+				return;
+			}
+			// A word with a word note shows the note's meaning and close words, and a link to it.
+			void this.plugin.wordCard(o).then((n) => this.renderNote(answerText(o, this.plugin.wordInfo(o), n?.card, n?.link), body, path));
 			return;
 		}
 		const head = box.createDiv({ cls: "sw-note-head" });
@@ -925,12 +934,20 @@ export class SessionView extends ItemView {
 		// An Obsi item is short, so it always shows. A note shows when Settings says.
 		if (file && !this.plugin.settings.showNote) return;
 		const body = box.createDiv({ cls: "sw-note-body markdown-rendered" });
+		const o = it.topic.obsi;
+		if (!file && o) {
+			// The word or front first (the head only says the kind), then the same as in the simple list.
+			const front = o.full ? "" : o.kind === "quote" || o.kind === "highlight" ? `> ${o.word}\n\n` : `**${o.word}**\n\n`;
+			void this.plugin.wordCard(o).then((n) => this.renderNote(front + answerText(o, this.plugin.wordInfo(o), n?.card, n?.link), body, o.file ?? this.plugin.cardsPath()));
+			return;
+		}
 		void this.renderNote(noteBody(it.noteText) || "_(This note is empty.)_", body, file?.path ?? "");
 	}
 
 	/** The note's text, with its pictures in it. Click a picture to see it big in a new tab. */
 	private async renderNote(text: string, body: HTMLElement, path: string) {
 		await MarkdownRenderer.render(this.app, text, body, path, this);
+		wireLinks(this.app, body, path, this);
 		body.querySelectorAll<HTMLElement>(".internal-embed.image-embed").forEach((embed) => {
 			const link = embed.getAttribute("src");
 			const file = link ? this.app.metadataCache.getFirstLinkpathDest(link.split("|")[0], path) : null;

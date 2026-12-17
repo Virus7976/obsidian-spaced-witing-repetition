@@ -1,6 +1,7 @@
 // Word notes: one note per saved word, written once by AI (the heavy AI when it is set up), with every
 // real meaning, how the word is used, common mistakes, close words and roots. Alt+K and Explain the
 // word read it back as the reference, so nothing has to be looked up again.
+import { meaningKeys } from "./words";
 
 export interface WordNote {
 	pos: string;
@@ -145,3 +146,94 @@ export const WORD_NOTE_SYSTEM =
 	"Dictionary meanings may be given, numbered, from Wiktionary. Use them: they are the source. For each meaning you write, from is the number of the dictionary meaning it is (you may say it in plainer words), or 0 when it is not in the dictionary list and comes from what you know. Never give a number for a meaning that is not that dictionary meaning. " +
 	'rootsFrom: "dictionary" when the roots come from the dictionary origin given, else "ai". ' +
 	'Answer with JSON only: {"pos":"","say":"","meanings":[{"pos":"","def":"","example":"","from":0}],"use":[""],"mistakes":[""],"like":[{"word":"","diff":""}],"roots":"","rootsFrom":"ai","examples":[""]}';
+
+/** What a word card shows from a word note. */
+export interface WordCard {
+	pos: string;
+	say: string;
+	/** The meaning you are learning, from the callout. */
+	mine: string;
+	meanings: { pos: string; def: string; example: string }[];
+	like: { word: string; diff: string }[];
+}
+
+/** A front matter value: plain, or in quotes. */
+function fmValue(v: string): string {
+	const t = v.trim();
+	if (/^".*"$/.test(t)) {
+		try {
+			return String(JSON.parse(t));
+		} catch {
+			return t.slice(1, -1);
+		}
+	}
+	return /^'.*'$/.test(t) ? t.slice(1, -1).replace(/''/g, "'") : t;
+}
+
+const noMarks = (s: string) => s.replace(/\s*\[\^[\w-]+\]/g, "").replace(/\*\*?([^*]+)\*\*?/g, "$1").trim();
+
+/** Reads a word note back for the card: pos and say, your meaning, its meanings and its close words. */
+export function readWordNote(text: string): WordCard {
+	const out: WordCard = { pos: "", say: "", mine: "", meanings: [], like: [] };
+	const lines = text.replace(/\r\n/g, "\n").split("\n");
+	let i = 0;
+	if (lines[0]?.trim() === "---") {
+		for (i = 1; i < lines.length && lines[i].trim() !== "---"; i++) {
+			const m = /^(pos|say):\s*(.*)$/.exec(lines[i]);
+			if (m) out[m[1] as "pos" | "say"] = fmValue(m[2]);
+		}
+		i++;
+	}
+	let part = "";
+	let callout = false;
+	for (; i < lines.length; i++) {
+		const line = lines[i];
+		const h = /^##\s+(.+?)\s*$/.exec(line);
+		if (h) {
+			part = h[1].toLowerCase();
+			callout = false;
+			continue;
+		}
+		if (!part) {
+			// The first callout: "> [!abstract] The meaning you are learning", then its text.
+			if (/^>\s*\[!/.test(line)) callout = !out.mine;
+			else if (callout && line.startsWith(">")) out.mine = (out.mine + " " + line.replace(/^>\s?/, "")).trim();
+			else callout = false;
+			continue;
+		}
+		if (part === "meanings") {
+			const m = /^\d+\.\s+(.+)$/.exec(line);
+			if (m) {
+				const pm = /^\*([^*]+)\*:\s*(.+)$/.exec(m[1]);
+				out.meanings.push({ pos: pm ? pm[1].trim() : "", def: noMarks(pm ? pm[2] : m[1]), example: "" });
+				continue;
+			}
+			const ex = /^\s+[-*]\s+"?(.+?)"?\s*$/.exec(line);
+			const last = out.meanings[out.meanings.length - 1];
+			if (ex && last && !last.example) last.example = noMarks(ex[1]);
+		} else if (part === "close words") {
+			const m = /^[-*]\s+(?:\*\*([^*]+)\*\*|([^:]+?))\s*(?::\s*(.*))?$/.exec(line);
+			if (m) out.like.push({ word: (m[1] ?? m[2] ?? "").trim(), diff: noMarks(m[3] ?? "") });
+		}
+	}
+	return out;
+}
+
+/**
+ * Which of the note's meanings fits the sentence the word was in: the one with the most of its key words
+ * in the sentence. -1 when none has any.
+ */
+export function pickMeaning(meanings: { def: string }[], context: string, word: string): number {
+	const own = new Set(meaningKeys(word));
+	const here = new Set(meaningKeys(context).filter((k) => !own.has(k)));
+	let best = -1;
+	let top = 0;
+	meanings.forEach((m, i) => {
+		const n = meaningKeys(m.def).filter((k) => here.has(k)).length;
+		if (n > top) {
+			top = n;
+			best = i;
+		}
+	});
+	return best;
+}

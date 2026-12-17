@@ -4,7 +4,9 @@
 // No Obsidian parts, so it can be tested on its own.
 import { clozeFull, clozeParts, isCloze } from "./cards";
 import { sharedCard, type CardState } from "./fsrs";
-import type { WordInfo } from "./words";
+import { cut, trimQuote } from "./text";
+import { pickMeaning, type WordCard } from "./wordNotes";
+import { shownSynonyms, usesWord, type WordInfo } from "./words";
 
 export type ObsiKind = "word" | "card" | "quote" | "highlight";
 
@@ -233,6 +235,15 @@ export function mergeItems(sync: ObsiItem[], cards: ObsiItem[]): ObsiItem[] {
 	return [...sync, ...cards.filter((c) => !seen.has(c.id))];
 }
 
+/**
+ * The sentence an item was in, cut to whole words around it. The apps keep 400 letters, cut mid-word at
+ * both ends. A cloze shows its whole sentence.
+ */
+export function quoteOf(o: ObsiItem): string {
+	if (!o.context || o.full) return o.context;
+	return trimQuote(o.context, o.word, 300, (t) => usesWord(t, o.word));
+}
+
 /** What the item really says, as markdown for the check. */
 export function itemText(o: ObsiItem): string {
 	const lines: string[] = [];
@@ -248,29 +259,50 @@ export function itemText(o: ObsiItem): string {
 	if (o.full) return [`**${o.meaning}**`, "", `> ${o.context}`].join("\n");
 	if (o.kind === "quote") lines.push(`> ${o.word}`);
 	else lines.push(`**${o.word}**${o.meaning ? ": " + (o.shown ?? o.meaning) : ""}`);
-	if (o.context) lines.push("", `> ${o.context}`);
+	if (o.context) lines.push("", `> ${quoteOf(o)}`);
 	if (o.source) lines.push("", `— ${o.source}`);
 	return lines.join("\n");
 }
 
+/** A word card's meaning from its word note: the meaning that fits the sentence, else your own, else the first. */
+export function noteMeaning(o: ObsiItem, note: WordCard): { pos: string; def: string; example: string } {
+	const i = pickMeaning(note.meanings, quoteOf(o), o.word);
+	if (i >= 0) return note.meanings[i];
+	const mine = note.mine || o.shown || (o.meaning !== "?" ? o.meaning : "");
+	if (mine) return { pos: "", def: mine, example: "" };
+	return note.meanings[0] ?? { pos: "", def: "", example: "" };
+}
+
+/** On one line, so it stays inside its line of the card. */
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
 /**
  * What shows when you open a row in the side bar. The row shows the front already, so this is only the
- * rest: the back or the meaning, then where it is from.
+ * rest: the back or the meaning, then where it is from. A word with a word note shows the note: the
+ * meaning that fits where you met the word, and its close words. `link` is the note, as a wikilink.
  */
-export function answerText(o: ObsiItem, info?: WordInfo): string {
+export function answerText(o: ObsiItem, info?: WordInfo, note?: WordCard | null, link?: string): string {
 	if (o.full) return itemText(o);
 	const lines: string[] = [];
-	// A word: its type and how to say it, from the dictionary, when they are known.
-	const head = o.kind === "word" && info ? [info.pos, info.phonetic].filter(Boolean).join(" · ") : "";
-	if (head) lines.push(`*${head}*`, "");
-	const meaning = o.shown ?? (o.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? ""));
+	const word = o.kind === "word";
+	const fromNote = word && note && (note.meanings.length || note.mine) ? noteMeaning(o, note) : null;
+	// A word: its type and how to say it, from the note, else from the dictionary.
+	const pos = fromNote ? fromNote.pos || note?.pos : info?.pos;
+	const say = fromNote ? note?.say || info?.phonetic : info?.phonetic;
+	const head = word ? [pos, say].filter(Boolean).join(" · ") : "";
+	if (head) lines.push(`*${oneLine(head)}*`, "");
+	const meaning = fromNote?.def || (o.shown ?? (o.meaning && o.meaning !== "?" ? o.meaning : (info?.meaning ?? "")));
 	if (o.kind !== "quote" && meaning) lines.push(meaning);
-	if (o.kind === "word" && info?.example) lines.push("", `Example: *${info.example}*`);
-	if (o.kind === "word" && info?.synonyms?.length) lines.push("", `Like: ${info.synonyms.slice(0, 5).join(", ")}`);
-	if (o.kind !== "highlight" && o.context) lines.push("", `> ${o.context}`);
+	const example = fromNote ? fromNote.example : word ? info?.example : "";
+	if (example) lines.push("", `Example: *${oneLine(example)}*`);
+	// Close words: the note's, which say how each differs. Else the dictionary's synonyms.
+	const like = fromNote ? (note?.like ?? []).map((l) => l.word) : word ? shownSynonyms(info) : [];
+	if (like.length) lines.push("", `${fromNote ? "Close words" : "Like"}: ${oneLine(like.slice(0, 5).join(", "))}`);
+	if (o.kind !== "highlight" && o.context) lines.push("", `> ${quoteOf(o)}`);
 	if (o.kind === "highlight" && o.about) lines.push("", `**Context:** ${o.about}`);
 	const from = o.kind === "highlight" ? [o.source, o.context].filter(Boolean).join(", ") : o.source;
 	if (from) lines.push("", `— ${from}`);
+	if (word && link) lines.push("", link);
 	return lines.join("\n").trim() || "_(Nothing more.)_";
 }
 
@@ -302,7 +334,7 @@ export function removeFromCards(text: string, id: string): string | null {
 
 /** The name shown for an item: the word, or the start of a long quote. */
 export function itemTitle(o: ObsiItem): string {
-	return o.word.length > 80 ? o.word.slice(0, 77).trimEnd() + "…" : o.word;
+	return cut(o.word, 80);
 }
 
 /** The id the apps use for a word in Review: "vocab:" and the word in lower case. */
