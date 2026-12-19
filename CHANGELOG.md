@@ -17,6 +17,7 @@
 **Help**
 
 - The README has new screenshots and explains the side bar keys, the right-click menu, word cards and what to do if something goes wrong.
+
 ## 0.14.0 (17 Dec 2026)
 
 **Word cards**
