@@ -1,5 +1,22 @@
 # What's new
 
+## 0.15.0 (19 Dec 2026)
+
+**Ready for everyone**
+
+- **Saved settings can never break the plugin.** A setting with the wrong kind of value now falls back to its default, so a broken or hand-edited data.json still loads.
+- **The side bar opens after the welcome window**, so a new user sees where to start.
+- **The side bar draws 9 times faster** in a vault with hundreds of topics.
+- **AI never waits for ever.** A service that does not answer stops after 3 minutes (7 for a model that thinks first) and the card says so. The model list and spelling suggestions also stop waiting.
+- **Turning the plugin off removes everything it added**, and turning it on again works the same as before.
+
+**Bug reports**
+
+- **Record note jumps is now a setting**, off by default: Settings → Reminders and keys → Bug reports. Turn it on only if a note jumps to its top by itself, then send jump-log.json with your report.
+
+**Help**
+
+- The README has new screenshots and explains the side bar keys, the right-click menu, word cards and what to do if something goes wrong.
 ## 0.14.0 (17 Dec 2026)
 
 **Word cards**
