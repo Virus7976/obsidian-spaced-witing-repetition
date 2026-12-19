@@ -93,6 +93,8 @@ export interface Settings {
 	statusBar: boolean;
 	/** Open the What's new tab once after an update. */
 	showWhatsNew: boolean;
+	/** Saves what happened when a note jumps to its top by itself, for a bug report. */
+	jumpLog: boolean;
 	/** A short notice on start when topics are due. */
 	remind: boolean;
 	/** Words, cards and quotes from the Obsi apps in one session. 0: none. */
@@ -156,6 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	dayFormat: "YYYY-MM-DD",
 	statusBar: true,
 	showWhatsNew: true,
+	jumpLog: false,
 	remind: true,
 	obsiPerSession: 1,
 	shows: { idea: true, picture: true, word: true, card: true, quote: true, highlight: true },
@@ -295,16 +298,16 @@ export function mergeData(raw: unknown): PluginData {
 	const d = (raw && typeof raw === "object" ? raw : {}) as Partial<PluginData>;
 	const s = (d.settings ?? {}) as Partial<Settings>;
 	const old = s as { saveTo?: string };
-	const ai = { ...DEFAULT_SETTINGS.ai, ...(s.ai ?? {}) };
+	const ai = { ...DEFAULT_SETTINGS.ai, ...sameTypes(DEFAULT_SETTINGS.ai, s.ai) };
 	if (!(ai.provider in PROVIDERS)) ai.provider = "openrouter";
 	if (ai.checkScope !== "paragraph") ai.checkScope = "section";
-	const deep = { ...DEFAULT_SETTINGS.deep, ...(s.deep ?? {}) };
+	const deep = { ...DEFAULT_SETTINGS.deep, ...sameTypes(DEFAULT_SETTINGS.deep, s.deep) };
 	if (!(deep.provider in PROVIDERS)) deep.provider = "deepseek";
 	if (!["auto", "none", "low", "high", "max"].includes(deep.think)) deep.think = "auto";
 	return {
 		settings: {
 			...DEFAULT_SETTINGS,
-			...withoutOld(s),
+			...sameTypes(DEFAULT_SETTINGS, withoutOld(s)),
 			// 0.1 had only the guided way. A new install, and every old one, starts simple.
 			style: s.style === "guided" ? "guided" : "simple",
 			show: s.show === "due" || s.show === "all" ? s.show : "few",
@@ -314,7 +317,7 @@ export function mergeData(raw: unknown): PluginData {
 			tags: cleanTags(Array.isArray(s.tags) ? s.tags : [(s as { tag?: unknown }).tag ?? "write"]),
 			obsiSync: s.obsiSync === "read" || s.obsiSync === "off" ? s.obsiSync : "both",
 			folders: Array.isArray(s.folders) ? s.folders.filter((f): f is string => typeof f === "string" && !!f.trim()) : [],
-			kinds: { ...DEFAULT_SETTINGS.kinds, ...(s.kinds ?? {}) },
+			kinds: { ...DEFAULT_SETTINGS.kinds, ...Object.fromEntries(Object.entries(obj(s.kinds)).filter((e): e is [string, boolean] => typeof e[1] === "boolean")) },
 			// 0.1: "saveTo" was where answers were saved. Now you write in the note itself.
 			writeIn: s.writeIn ?? (old.saveTo === "topic" ? "topic" : "open"),
 			// 0.4: two toggles for the Obsi kinds. Now one toggle a kind.
@@ -332,12 +335,12 @@ export function mergeData(raw: unknown): PluginData {
 			deep,
 			wordFolder: typeof s.wordFolder === "string" && s.wordFolder.trim() ? s.wordFolder.trim().replace(/^\/+|\/+$/g, "") : "Words",
 		},
-		cards: Object.fromEntries(Object.entries(d.cards ?? {}).map(([id, c]) => [id, upgradeCard(id, c)])),
-		memo: d.memo ?? {},
-		seenVersion: d.seenVersion ?? "",
-		welcomed: d.welcomed ?? false,
-		topicSync: { known: d.topicSync?.known ?? {}, gone: d.topicSync?.gone ?? {} },
-		cardSync: { known: d.cardSync?.known ?? {}, gone: d.cardSync?.gone ?? {} },
+		cards: Object.fromEntries(Object.entries(obj(d.cards)).filter(([, c]) => c && typeof c === "object").map(([id, c]) => [id, upgradeCard(id, c)])),
+		memo: obj(d.memo) as PluginData["memo"],
+		seenVersion: typeof d.seenVersion === "string" ? d.seenVersion : "",
+		welcomed: d.welcomed === true,
+		topicSync: { known: obj(d.topicSync?.known) as PluginData["topicSync"]["known"], gone: obj(d.topicSync?.gone) as PluginData["topicSync"]["gone"] },
+		cardSync: { known: obj(d.cardSync?.known) as PluginData["cardSync"]["known"], gone: obj(d.cardSync?.gone) as PluginData["cardSync"]["gone"] },
 		dict: d.dict && typeof d.dict === "object" ? d.dict : {},
 		days: Array.isArray(d.days) ? d.days.filter((x): x is string => typeof x === "string") : [],
 		known: d.known && typeof d.known === "object" ? d.known : {},
@@ -346,6 +349,26 @@ export function mergeData(raw: unknown): PluginData {
 		wroteAt: d.wroteAt && typeof d.wroteAt === "object" ? d.wroteAt : {},
 		wordNotes: d.wordNotes && typeof d.wordNotes === "object" ? d.wordNotes : {},
 	};
+}
+
+/** A plain object, or an empty one for anything else (null, a list, a string). */
+function obj(v: unknown): Record<string, unknown> {
+	return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+/**
+ * Only the saved values that have the same type as their default: a hand edit or a sync conflict that
+ * left null or a number where text goes falls back to the default, instead of breaking the plugin.
+ */
+function sameTypes<T extends object>(defaults: T, saved: unknown): Partial<T> {
+	const out: Record<string, unknown> = {};
+	const d = defaults as Record<string, unknown>;
+	for (const [k, v] of Object.entries(obj(saved))) {
+		const want = d[k];
+		if (!(k in d)) out[k] = v;
+		else if (Array.isArray(want) ? Array.isArray(v) : want !== null && typeof want === "object" ? v !== null && typeof v === "object" && !Array.isArray(v) : typeof v === typeof want) out[k] = v;
+	}
+	return out as Partial<T>;
 }
 
 /** Settings from older versions that are gone now. */

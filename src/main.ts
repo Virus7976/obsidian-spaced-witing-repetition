@@ -51,6 +51,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	private statusEl: HTMLElement | null = null;
 	private settingTab!: SpacedWritingSettingTab;
 	private obsiTimer = 0;
+	private jumpLog: JumpLog | null = null;
 	private autoTimer = 0;
 	private savedTimer = 0;
 	/** The paragraph whose saved check the side bar shows now. */
@@ -151,7 +152,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		// While you write: your saved words that could go where the word you typed is. Tab puts one in.
 		this.registerEditorExtension(suggestExtension(this));
 		// Records what happened when a note jumps to its top by itself: .obsidian/plugins/spaced-writing/jump-log.json.
-		new JumpLog(this).start();
+		this.jumpLog = new JumpLog(this);
+		this.jumpLog.set(this.settings.jumpLog);
 		// Check my words by itself: when you leave a paragraph with a saved word in it.
 		this.registerEvent(
 			this.app.workspace.on("editor-change", (editor, info) => {
@@ -391,6 +393,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		if (key === "wordDetails") void this.fetchDetails();
 		if (key === "textSize") for (const v of this.views()) v.applySize();
+		if (key === "jumpLog") this.jumpLog?.set(this.settings.jumpLog);
 		if (key === "statusBar") {
 			if (this.settings.statusBar && !Platform.isMobile) this.makeStatus();
 			else this.removeStatus();
@@ -1453,7 +1456,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			if (!quiet) new Notice(`Check my words failed: ${e instanceof Error ? e.message : String(e)}`);
 			return text;
 		} finally {
-			// A "Checking…" notice that stays until it is hidden: always hidden.
+			// A "Checkingâ€¦" notice that stays until it is hidden: always hidden.
 			wait?.hide();
 		}
 		// Each answer, with the paragraph its use is in: for its color there.

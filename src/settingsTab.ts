@@ -641,6 +641,13 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 								desc: "After you check one, key 1 is wrong and key 2 is right.",
 							},
 						]),
+						group("Bug reports", [
+							toggle(
+								"Record note jumps",
+								"When a note jumps to its top by itself, save what happened just before (commands, keys, focus) in jump-log.json in the plugin's folder. No note text is saved. Leave it off unless you report this bug.",
+								"jumpLog",
+							),
+						]),
 					],
 				),
 			]),

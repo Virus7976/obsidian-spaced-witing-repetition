@@ -1,10 +1,10 @@
-// A logger for one bug: a note that jumps to its top by itself. When the cursor goes to the top of a note
+// Off by default: Settings, Reminders and keys, Record note jumps. A logger for one bug: a note that jumps to its top by itself. When the cursor goes to the top of a note
 // (or the view scrolls to the top) and the text did not change, it writes what happened just before into
 // .obsidian/plugins/spaced-writing/jump-log.json: the last commands, keys, focus moves and leaf changes, and
 // the code path that moved the cursor. No note text is saved, only line numbers and names.
 import { Transaction } from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
-import { MarkdownView, type Plugin } from "obsidian";
+import { Component, MarkdownView, type Plugin } from "obsidian";
 
 type Event = { t: number; what: string };
 type Entry = { at: string; kind: string; file: string; from: number; to: number; detail: string; stack: string; before: Event[] };
@@ -12,14 +12,28 @@ type Entry = { at: string; kind: string; file: string; from: number; to: number;
 const KEEP_EVENTS = 40;
 const KEEP_ENTRIES = 20;
 
-export class JumpLog {
+export class JumpLog extends Component {
 	private events: Event[] = [];
 	private entries: Entry[] = [];
 	private loaded = false;
 	private writing: Promise<void> = Promise.resolve();
 	private lastScroll = new WeakMap<Element, number>();
 
-	constructor(private plugin: Plugin) {}
+	private on = false;
+
+	constructor(private plugin: Plugin) {
+		super();
+		// The editor part stays, but does nothing while the logger is off.
+		plugin.registerEditorExtension(EditorView.updateListener.of((u) => this.on && this.onUpdate(u)));
+	}
+
+	/** Turns the logger on or off. */
+	set(on: boolean) {
+		if (on === this.on) return;
+		this.on = on;
+		if (on) this.plugin.addChild(this);
+		else this.plugin.removeChild(this);
+	}
 
 	private get path(): string {
 		return `${this.plugin.manifest.dir ?? `${this.plugin.app.vault.configDir}/plugins/spaced-writing`}/jump-log.json`;
@@ -31,7 +45,7 @@ export class JumpLog {
 		if (this.events.length > KEEP_EVENTS) this.events.shift();
 	}
 
-	start() {
+	onload() {
 		const p = this.plugin;
 		const app = p.app;
 		const doc = activeDocument;
@@ -40,16 +54,16 @@ export class JumpLog {
 			const label = el.getAttribute("aria-label");
 			return `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 3).join(".")}${label ? ` "${label.slice(0, 40)}"` : ""}`;
 		};
-		p.registerDomEvent(doc, "keydown", (e) => this.note(`key ${[e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Meta"].filter(Boolean).join("+")}${e.ctrlKey || e.altKey || e.shiftKey || e.metaKey ? "+" : ""}${e.key.length === 1 ? "char" : e.key} on ${name(e.target)}`), { capture: true });
-		p.registerDomEvent(doc, "pointerdown", (e) => this.note(`click on ${name(e.target)}`), { capture: true });
-		p.registerDomEvent(doc, "focusin", (e) => this.note(`focus in ${name(e.target)}`), { capture: true });
-		p.registerDomEvent(doc, "focusout", (e) => this.note(`focus out ${name(e.target)}`), { capture: true });
-		p.registerDomEvent(window, "focus", () => this.note("window focus"));
-		p.registerDomEvent(window, "blur", () => this.note("window blur"));
-		p.registerEvent(app.workspace.on("active-leaf-change", (l) => this.note(`active leaf: ${l?.view.getViewType() ?? "none"} ${l?.view instanceof MarkdownView ? (l.view.file?.basename ?? "") : ""}`)));
-		p.registerEvent(app.workspace.on("file-open", (f) => this.note(`file open: ${f?.basename ?? "none"}`)));
-		p.registerEvent(app.workspace.on("layout-change", () => this.note("layout change")));
-		p.registerEvent(app.vault.on("modify", (f) => this.note(`file changed on disk: ${f.name}`)));
+		this.registerDomEvent(doc, "keydown", (e) => this.note(`key ${[e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Meta"].filter(Boolean).join("+")}${e.ctrlKey || e.altKey || e.shiftKey || e.metaKey ? "+" : ""}${e.key.length === 1 ? "char" : e.key} on ${name(e.target)}`), { capture: true });
+		this.registerDomEvent(doc, "pointerdown", (e) => this.note(`click on ${name(e.target)}`), { capture: true });
+		this.registerDomEvent(doc, "focusin", (e) => this.note(`focus in ${name(e.target)}`), { capture: true });
+		this.registerDomEvent(doc, "focusout", (e) => this.note(`focus out ${name(e.target)}`), { capture: true });
+		this.registerDomEvent(window, "focus", () => this.note("window focus"));
+		this.registerDomEvent(window, "blur", () => this.note("window blur"));
+		this.registerEvent(app.workspace.on("active-leaf-change", (l) => this.note(`active leaf: ${l?.view.getViewType() ?? "none"} ${l?.view instanceof MarkdownView ? (l.view.file?.basename ?? "") : ""}`)));
+		this.registerEvent(app.workspace.on("file-open", (f) => this.note(`file open: ${f?.basename ?? "none"}`)));
+		this.registerEvent(app.workspace.on("layout-change", () => this.note("layout change")));
+		this.registerEvent(app.vault.on("modify", (f) => this.note(`file changed on disk: ${f.name}`)));
 		// Every command, by its id: the palette, hotkeys and other plugins all run them here.
 		const commands = (app as unknown as { commands?: { executeCommandById?: (id: string) => boolean } }).commands;
 		const orig = commands?.executeCommandById;
@@ -58,7 +72,7 @@ export class JumpLog {
 				this.note(`command ${id}`);
 				return orig.call(commands, id);
 			};
-			p.register(() => {
+			this.register(() => {
 				if (commands.executeCommandById !== orig) commands.executeCommandById = orig;
 			});
 		}
@@ -70,12 +84,12 @@ export class JumpLog {
 				this.note(`run ${c?.id ?? "?"}`);
 				return run.call(box, c);
 			};
-			p.register(() => {
+			this.register(() => {
 				if (box.executeCommand !== run) box.executeCommand = run;
 			});
 		}
 		// A scroll to the very top of a note, from far down.
-		p.registerDomEvent(
+		this.registerDomEvent(
 			doc,
 			"scroll",
 			(e) => {
@@ -87,7 +101,6 @@ export class JumpLog {
 			},
 			{ capture: true },
 		);
-		p.registerEditorExtension(EditorView.updateListener.of((u) => this.onUpdate(u)));
 	}
 
 	/** The cursor went to the top of the note, with no change to the text. */

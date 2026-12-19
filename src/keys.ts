@@ -111,5 +111,7 @@ export class WelcomeModal extends Modal {
 		this.plugin.data.welcomed = true;
 		this.plugin.saveSoon();
 		this.contentEl.empty();
+		// The side bar opens, so the next step is in sight.
+		void this.plugin.openView();
 	}
 }

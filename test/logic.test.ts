@@ -1286,3 +1286,20 @@ test("a meaning saved cut off goes back to its last whole sentence", () => {
 	const one = "A very long single sentence about a thing that goes on and on without any full stop at all because the app cut it off right here in the midd";
 	assert.ok(wholeMeaning(one).endsWith("right here in the…"));
 });
+
+test("broken saved settings fall back to the defaults", () => {
+	const d = mergeData({ settings: { tags: "write", shows: null, ai: null, deep: 5, kinds: "x", listKind: 5, customPrompts: null, wordFolder: null, folders: "a", statusBar: "yes" }, cards: { a: null, b: "x" }, memo: "x", topicSync: 5, welcomed: "yes" });
+	assert.equal(d.settings.customPrompts, DEFAULT_SETTINGS.customPrompts);
+	assert.equal(d.settings.statusBar, DEFAULT_SETTINGS.statusBar);
+	assert.equal(d.settings.wordFolder, "Words");
+	assert.deepEqual(d.settings.folders, []);
+	assert.equal(d.settings.ai.provider, DEFAULT_SETTINGS.ai.provider);
+	assert.deepEqual(Object.keys(d.cards), []);
+	assert.deepEqual(d.memo, {});
+	assert.equal(d.welcomed, false);
+	// Good data stays as it is.
+	const good = mergeData({ settings: { statusBar: false, ai: { on: true, model: "m" }, customPrompts: "Why?" } });
+	assert.deepEqual(mergeData(JSON.parse(JSON.stringify(good))), good);
+	assert.equal(good.settings.statusBar, false);
+	assert.equal(good.settings.ai.model, "m");
+});
