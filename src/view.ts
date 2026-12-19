@@ -661,7 +661,9 @@ export class SessionView extends ItemView implements HoverParent {
 		const s = this.plugin.settings;
 		const kinds = new Set(this.items.map((i) => this.kindOf(i)));
 		const kind = kinds.has(s.listKind) ? s.listKind : "";
-		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && this.plugin.passesTag(i.topic) && !(s.hideDone && i.grade) && !(s.dueOnly && this.isLater(i)));
+		// The tag filter is worked out once, not once a row: it counts the tags of every topic note.
+		const tagFilter = this.plugin.tagFilter();
+		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && this.plugin.passesTag(i.topic, tagFilter) && !(s.hideDone && i.grade) && !(s.dueOnly && this.isLater(i)));
 		const card = (i: Item) => this.plugin.data.cards[i.topic.id];
 		const name = (i: Item) => (i.topic.obsi ? i.topic.obsi.word : i.topic.title).toLowerCase();
 		const by: Record<ListSort, (a: Item, b: Item) => number> = {

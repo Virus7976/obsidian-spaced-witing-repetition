@@ -683,7 +683,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const only = kindOn ? this.settings.listKind : "";
 		const { tag, without } = this.tagFilter();
 		if (only || tag) {
-			const all = [...notes, ...(tag && !without ? [] : this.allObsiTopics())].filter((t) => (!only || this.topicKind(t) === only) && this.passesTag(t));
+			const all = [...notes, ...(tag && !without ? [] : this.allObsiTopics())].filter((t) => (!only || this.topicKind(t) === only) && this.passesTag(t, { tag, without }));
 			const byId = new Map(all.map((t) => [t.id, t]));
 			const order = orderAll(this.queue(all), now, seed, true);
 			const picks = order.map((q) => byId.get(q.path)).filter((t): t is Topic => !!t);
@@ -782,14 +782,16 @@ export default class SpacedWritingPlugin extends Plugin {
 	/** The tag filter from the menu: only notes with the tag, or ("-tag") every topic without it. */
 	tagFilter(): { tag: string; without: boolean } {
 		const raw = this.settings.listTag;
+		// No tag picked: nothing to count.
+		if (!raw) return { tag: "", without: false };
 		const without = raw.startsWith("-");
 		const tag = without ? raw.slice(1) : raw;
 		return this.tagCounts().has(tag) ? { tag, without } : { tag: "", without: false };
 	}
 
 	/** Does the topic pass the menu's tag filter? */
-	passesTag(t: Topic): boolean {
-		const { tag, without } = this.tagFilter();
+	passesTag(t: Topic, filter = this.tagFilter()): boolean {
+		const { tag, without } = filter;
 		return !tag || this.topicHasTag(t, tag) !== without;
 	}
 
