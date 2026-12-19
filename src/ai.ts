@@ -248,8 +248,13 @@ export class Ai {
 		const anthropic = PROVIDERS[s.provider]?.style === "anthropic";
 		const base = s.baseUrl.replace(/\/+$/, "");
 		const own = s.provider === "local" || s.provider === "network";
+		// A service that never answers must not leave "Checking…" up for ever. A model that thinks, or runs on
+		// a slow computer, gets more time.
+		const limit = (thinks ? 7 : 3) * 60_000;
+		let timer = 0;
+		const late = new Promise<"late">((ok) => (timer = window.setTimeout(() => ok("late"), limit)));
 		try {
-			const res = await requestUrl({
+			const req = requestUrl({
 				url: base + (anthropic ? "/messages" : "/chat/completions"),
 				method: "POST",
 				headers: this.headers(s, key),
@@ -276,6 +281,13 @@ export class Ai {
 				),
 				throw: false,
 			});
+			// A late answer that fails later must not show as an error.
+			req.catch(() => undefined);
+			const res = await Promise.race([req, late]);
+			if (res === "late") {
+				this.lastError = `AI did not answer in ${limit / 60_000} minutes. Try again, or pick a faster model.`;
+				return "";
+			}
 			let json: unknown = null;
 			try {
 				json = res.json as unknown;
@@ -308,6 +320,8 @@ export class Ai {
 					? e.message
 					: "Could not reach the service";
 			return "";
+		} finally {
+			window.clearTimeout(timer);
 		}
 	}
 
