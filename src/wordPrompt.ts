@@ -92,8 +92,10 @@ export class WordPrompt extends SuggestModal<Row> {
 /** Dictionary words spelled like the typed one ("ephemral" gives "ephemeral"), with a short meaning. Empty when offline. */
 async function lookUpSpelling(typed: string): Promise<DictWord[]> {
 	try {
-		const r = await requestUrl({ url: `https://api.datamuse.com/words?sp=${encodeURIComponent(typed)}&md=df&max=12` });
-		return dictionaryWords(r.json);
+		const req = requestUrl({ url: `https://api.datamuse.com/words?sp=${encodeURIComponent(typed)}&md=df&max=12` });
+		req.catch(() => undefined);
+		const r = await Promise.race([req, new Promise<null>((ok) => window.setTimeout(() => ok(null), 5000))]);
+		return r ? dictionaryWords(r.json) : [];
 	} catch {
 		return [];
 	}

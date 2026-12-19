@@ -333,7 +333,13 @@ export class Ai {
 			return null;
 		}
 		try {
-			const res = await requestUrl({ url: s.baseUrl.replace(/\/+$/, "") + "/models", method: "GET", headers: this.headers(s, key), throw: false });
+			const req = requestUrl({ url: s.baseUrl.replace(/\/+$/, "") + "/models", method: "GET", headers: this.headers(s, key), throw: false });
+			req.catch(() => undefined);
+			const res = await Promise.race([req, new Promise<null>((ok) => window.setTimeout(() => ok(null), 20_000))]);
+			if (!res) {
+				this.lastError = "The service did not answer in 20 seconds.";
+				return null;
+			}
 			if (res.status === 401 || res.status === 403) {
 				this.lastError = "The key was not accepted.";
 				return null;
