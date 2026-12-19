@@ -27,6 +27,15 @@ Flashcards do not show here. Review them in the Obsi apps on your phone. This pl
 
 Turn each kind on or off in **Settings → Topics → What shows in the list**.
 
+## The side bar
+
+It works like Obsidian's File explorer:
+
+- **Keys**: Up and Down move between rows, Home and End go to the first and last. Right or Enter opens a row, Left or Enter closes it. Escape closes the open row; a second Escape goes back to your note. After you check one, key 1 is Wrong and key 2 is Right.
+- **Right-click a row** (or long-press it on a phone) for its actions: check or close, Right and Wrong, open the note in a new tab, insert a heading that links to it, and for words **I know it** and **Delete**.
+- **The topic under your cursor goes on top**, then the saved words you used in that section, in the order you wrote them. Turn this off in the menu's **Sort** list.
+- **A word card** shows its meaning, how to say it, close words and the sentence where you met it. If the word has a word note, the card uses it: the meaning that fits your sentence, and the close words from the note. **Word note** links to it: click to open, Ctrl-click for a new tab, Ctrl + hover for a preview.
+
 ## How much it shows
 
 **Settings → Writing → Show**:
@@ -61,7 +70,9 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Go back to a checked paragraph | Put the cursor in a paragraph you checked with Check my words. Its results show in the side bar again, with no new AI call, on a page of their own. The back arrow goes to your list. Settings → Words → Delete saved word checks deletes them. |
 | Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. |
 
-Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check and **Alt+D** to add a word. Right-click up to 3 selected words and choose **Add as a word**. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
+In a note, right-click a word and choose **Explain this word** (this works on a phone too), or up to 3 selected words and choose **Add as a word**.
+
+Suggested keys: **Alt+W** to start, **Alt+H** for a heading, **Alt+C** to check and **Alt+D** to add a word. The first time, the plugin asks if you want them. Change them in **Settings → Hotkeys**.
 
 ## Scheduling
 
@@ -129,6 +140,12 @@ The plugin uses the network only for these things:
 - The **Add a word** prompt, when you type a word: it asks [Datamuse](https://www.datamuse.com/api/) (`api.datamuse.com`, free, no account) for spelling suggestions and a short meaning. Only the word you type is sent. Nothing else is sent, and nothing is sent when the prompt is closed.
 - **Word details** (on by default, turn off in **Settings → Words**): for each saved word, once, it asks [dictionaryapi.dev](https://dictionaryapi.dev/) (`api.dictionaryapi.dev`, free, no account) and Datamuse for the word type, an example and synonyms. Only the word is sent. The answers are kept in the plugin's data file, so each word is asked only once. **Check my words** (Alt+K) also asks dictionaryapi.dev for each word it checks (kept after the first time) and sends AI a few of its meanings. **Explain the word under the mouse** asks dictionaryapi.dev for the word you point at, only when you press its hotkey, and, with AI on, sends AI the word, your saved meaning and the sentence it is in.
 - **The emoji picker** (turn off with **Find emoji online** in **Settings → Writing → Look**): once, it gets the emoji list from [Emojibase](https://emojibase.dev/) on jsDelivr (`cdn.jsdelivr.net`) and keeps it in the plugin's folder. It asks Datamuse for words like the note name you type, to find more emoji. Only that name is sent.
+
+## If something goes wrong
+
+- **A note jumps to its top by itself**: turn on **Settings → Reminders and keys → Record note jumps**. When it happens again, the plugin saves what happened just before in `jump-log.json` in its folder (no note text). Send that file with your bug report, then turn the setting off.
+- **AI says it cannot connect**: the card says why (no key, the model app is not running, no network). Fix it in **Settings → AI check**. Everything else works without AI.
+- Report bugs at [GitHub issues](https://github.com/Virus7976/obsidian-spaced-witing-repetition/issues).
 
 ## Install by hand
 
