@@ -12,6 +12,7 @@ import {
 	type SettingGroupItem,
 } from "obsidian";
 import type SpacedWritingPlugin from "./main";
+import { memberDesc, otherMembers } from "./obsiFamily";
 import { applySuggested, keyText, SUGGESTED } from "./keys";
 import { KINDS } from "./prompts";
 import { cleanTags, PROVIDERS, SERVICES } from "./settings";
@@ -83,6 +84,8 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 			desc,
 			control: { type: "slider", key, min, max, step },
 		});
+		// The Obsi apps' words and settings show only when their files are in this vault. The family list always shows.
+		const hasObsi = () => this.plugin.obsiAll.length > 0 || !!this.plugin.obsiFolder;
 		const obsiCount = (kind: string) => this.plugin.obsiAll.filter((o) => o.kind === kind).length;
 		const kindsOn = () => KINDS.filter((k) => s.kinds[k.id] !== false).length + s.customPrompts.split("\n").filter((l) => l.trim()).length;
 
@@ -582,12 +585,12 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 				{
 					type: "page",
 					name: "Obsi apps",
-					desc: "Words, quotes and highlights you saved in ObsiRead, ObsiTube, ObsiLearn and Obsi Bible.",
-					visible: () => this.plugin.obsiAll.length > 0 || !!this.plugin.obsiFolder,
-					displayValue: () => (s.obsiPerSession ? `${plural(this.plugin.obsiItems().length, "item")} · ${s.obsiPerSession} a session` : "Off"),
+					desc: "Words, quotes and highlights you saved in ObsiRead, ObsiTube and ObsiLearn, and the rest of the Obsi family.",
+					displayValue: () => (!hasObsi() ? "" : s.obsiPerSession ? `${plural(this.plugin.obsiItems().length, "item")} · ${s.obsiPerSession} a session` : "Off"),
 					items: [
 						{
 							type: "group",
+							visible: hasObsi,
 							items: [
 								slider("A session", "How many words, quotes and highlights come in each session, after your topic notes. 0: none. Which kinds: What it shows.", "obsiPerSession", 0, 10),
 								{
@@ -610,6 +613,17 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									action: () => void this.plugin.loadObsi(),
 								},
 							],
+						},
+						{
+							type: "group",
+							heading: "Part of the Obsi family",
+							items: otherMembers("spaced-writing").map((m): SettingDefinition => ({
+								name: m.name,
+								desc: memberDesc(m),
+								render: (setting) => {
+									setting.addButton((b) => b.setButtonText("Get it").onClick(() => window.open(m.url, "_blank")));
+								},
+							})),
 						},
 					],
 				},

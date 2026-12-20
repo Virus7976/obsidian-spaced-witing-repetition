@@ -1,5 +1,12 @@
 # What's new
 
+## 0.15.1 (20 Dec 2026)
+
+**Part of the Obsi family**
+
+- **Settings → Obsi apps now always shows**, with Part of the Obsi family at the end: the other Obsi apps and plugins, one line each and a Get it button. The settings for words and reviews still show only when the apps' files are in your vault.
+- **The README shows the whole family** and how the apps and plugins work together.
+
 ## 0.15.0 (19 Dec 2026)
 
 **Ready for everyone**
