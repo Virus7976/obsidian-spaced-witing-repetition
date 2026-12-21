@@ -119,6 +119,11 @@ export interface Settings {
 	listFollow: boolean;
 	/** The ones you are done with go to the bottom of the list (Due first sort). Off: they stay where they are. */
 	doneLast: boolean;
+	/**
+	 * Due first sort, while you write. Next: the next one you have not written goes on top, above the words you
+	 * used in this section, so the top row changes as you write. Section: the words of this section go on top.
+	 */
+	listTop: "next" | "section";
 	/** Also words marked Known in the apps. */
 	obsiKnown: boolean;
 	/** Share word reviews with the apps: both ways, only read theirs, or not at all. */
@@ -171,6 +176,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	afterGrade: "auto",
 	listFollow: true,
 	doneLast: true,
+	listTop: "next",
 	obsiKnown: false,
 	obsiSync: "both",
 	suggestWords: true,
@@ -331,6 +337,7 @@ export function mergeData(raw: unknown): PluginData {
 			afterGrade: s.afterGrade === "next" || s.afterGrade === "open" || s.afterGrade === "close" ? s.afterGrade : "auto",
 			listFollow: s.listFollow !== false,
 			doneLast: s.doneLast !== false,
+			listTop: s.listTop === "section" ? "section" : "next",
 			ai,
 			deep,
 			wordFolder: typeof s.wordFolder === "string" && s.wordFolder.trim() ? s.wordFolder.trim().replace(/^\/+|\/+$/g, "") : "Words",

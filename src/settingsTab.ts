@@ -285,6 +285,15 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 						]),
 						group("Order", [
 							toggle("Topic under the cursor on top", "For the Due first sort. The topic whose heading the cursor is under goes to the top of the list, and stays there until you go to another topic's heading. Off: the list does not follow the cursor.", "listFollow"),
+							{
+								name: "On top while you write",
+								desc: "For the Due first sort. Next word: the next one you have not written is always the top row, so it changes to a new one as you write; the words you used in this section come right under it, with their results. Words of this section: the words you used in this section stay on top, in the order you wrote them.",
+								control: {
+									type: "dropdown",
+									key: "listTop",
+									options: { next: "Next word", section: "Words of this section" },
+								},
+							},
 							toggle("Done ones go to the bottom", "For the Due first sort. A thing you graded or used goes to the bottom, so the next one is always near the top. Off: everything stays where it is.", "doneLast"),
 						]),
 						group("Look", [

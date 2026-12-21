@@ -667,6 +667,8 @@ export class SessionView extends ItemView implements HoverParent {
 		const card = (i: Item) => this.plugin.data.cards[i.topic.id];
 		const name = (i: Item) => (i.topic.obsi ? i.topic.obsi.word : i.topic.title).toLowerCase();
 		const later = new Set(list.filter((i) => this.isLater(i)));
+		const sec = (i: Item) => (s.listFollow ? this.sectionIds.indexOf(i.topic.id) : -1);
+		const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : sec(i) >= 0 ? 1 : s.doneLast && (i.usedAt || i.grade) ? 4 : later.has(i) ? 3 : 2);
 		const by: Record<ListSort, (a: Item, b: Item) => number> = {
 			// The list comes due first, so its own order is the due order.
 			// The ones you used go to the top, newest first. The rest stay in due order.
@@ -674,10 +676,8 @@ export class SessionView extends ItemView implements HoverParent {
 			due: (a, b) => {
 				// The topic you work on, then the words of the section under your cursor (in your order), then the
 				// rest, then the ones you are done with.
-				const sec = (i: Item) => (s.listFollow ? this.sectionIds.indexOf(i.topic.id) : -1);
 				// Rows join the list over time (a check, Add a word), so its own order is not always the due order:
 				// a row not due until a later day ("in 4d") always goes after the ones due now, soonest first.
-				const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : sec(i) >= 0 ? 1 : s.doneLast && (i.usedAt || i.grade) ? 4 : later.has(i) ? 3 : 2);
 				return place(a) - place(b) || (place(a) === 1 ? sec(a) - sec(b) : place(a) === 3 ? (card(a)?.due ?? 0) - (card(b)?.due ?? 0) : place(a) === 4 ? (a.usedAt ?? 0) - (b.usedAt ?? 0) : 0);
 			},
 			name: (a, b) => name(a).localeCompare(name(b)),
@@ -685,6 +685,13 @@ export class SessionView extends ItemView implements HoverParent {
 			answered: (a, b) => (card(b)?.lastAt ?? 0) - (card(a)?.lastAt ?? 0),
 		};
 		let out = list.slice().sort(by[s.listSort] ?? by.due);
+		// Next word on top: the first one you have not written goes above the words of this section, so the top
+		// row changes to a new one each time you write the one on top.
+		if (s.listSort === "due" && s.listFollow && s.listTop === "next") {
+			const next = out.findIndex((i) => place(i) === 2 && !i.usedAt && !i.grade);
+			const at = out.findIndex((i) => place(i) > 0);
+			if (next > at && at >= 0) out.splice(at, 0, ...out.splice(next, 1));
+		}
 		if (s.listDesc) out.reverse();
 		// While you use the list, a row you grade or open does not move away under your mouse. New rows go last.
 		if (this.held && this.inUse()) {
@@ -793,6 +800,14 @@ export class SessionView extends ItemView implements HoverParent {
 			sm.addItem((i) => i.setSection("order").setTitle(az ? "Z to A" : "Reversed").setChecked(s.listDesc).onClick(() => set(() => (s.listDesc = true))));
 			if (s.listSort === "due") {
 				sm.addItem((i) => i.setSection("move").setTitle("Topic under the cursor on top").setChecked(s.listFollow).onClick(() => set(() => (s.listFollow = !s.listFollow))));
+				sm.addItem((i) =>
+					i
+						.setSection("move")
+						.setTitle("Next word on top")
+						.setChecked(s.listTop === "next")
+						.setDisabled(!s.listFollow)
+						.onClick(() => set(() => (s.listTop = s.listTop === "next" ? "section" : "next"))),
+				);
 				sm.addItem((i) => i.setSection("move").setTitle("Done ones at the bottom").setChecked(s.doneLast).onClick(() => set(() => (s.doneLast = !s.doneLast))));
 			}
 

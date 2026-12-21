@@ -1,5 +1,9 @@
 # What's new
 
+## 0.15.3 (21 Dec 2026)
+
+- **New setting: On top while you write** (Settings → Writing → Order, and in the side bar’s Sort menu as Next word on top). Next word, the new default: the next word you have not written is always the top row, so it changes to a new one each time you write the top word. The words you used in this section come right under it, with their results. Words of this section: those words stay on top, as in 0.13.62 to 0.15.2.
+
 ## 0.15.2 (21 Dec 2026)
 
 - **Due first now always puts due words first.** A word that is not due until a later day (in 4d) could sit between due words after words joined the list during the day. Now those go after the due ones, soonest first.
