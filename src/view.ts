@@ -666,6 +666,7 @@ export class SessionView extends ItemView implements HoverParent {
 		const list = this.items.filter((i) => (!kind || this.kindOf(i) === kind) && this.plugin.passesTag(i.topic, tagFilter) && !(s.hideDone && i.grade) && !(s.dueOnly && this.isLater(i)));
 		const card = (i: Item) => this.plugin.data.cards[i.topic.id];
 		const name = (i: Item) => (i.topic.obsi ? i.topic.obsi.word : i.topic.title).toLowerCase();
+		const later = new Set(list.filter((i) => this.isLater(i)));
 		const by: Record<ListSort, (a: Item, b: Item) => number> = {
 			// The list comes due first, so its own order is the due order.
 			// The ones you used go to the top, newest first. The rest stay in due order.
@@ -674,8 +675,10 @@ export class SessionView extends ItemView implements HoverParent {
 				// The topic you work on, then the words of the section under your cursor (in your order), then the
 				// rest, then the ones you are done with.
 				const sec = (i: Item) => (s.listFollow ? this.sectionIds.indexOf(i.topic.id) : -1);
-				const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : sec(i) >= 0 ? 1 : s.doneLast && (i.usedAt || i.grade) ? 3 : 2);
-				return place(a) - place(b) || (place(a) === 1 ? sec(a) - sec(b) : place(a) === 3 ? (a.usedAt ?? 0) - (b.usedAt ?? 0) : 0);
+				// Rows join the list over time (a check, Add a word), so its own order is not always the due order:
+				// a row not due until a later day ("in 4d") always goes after the ones due now, soonest first.
+				const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : sec(i) >= 0 ? 1 : s.doneLast && (i.usedAt || i.grade) ? 4 : later.has(i) ? 3 : 2);
+				return place(a) - place(b) || (place(a) === 1 ? sec(a) - sec(b) : place(a) === 3 ? (card(a)?.due ?? 0) - (card(b)?.due ?? 0) : place(a) === 4 ? (a.usedAt ?? 0) - (b.usedAt ?? 0) : 0);
 			},
 			name: (a, b) => name(a).localeCompare(name(b)),
 			kind: (a, b) => this.kindOf(a).localeCompare(this.kindOf(b)),

@@ -1,5 +1,9 @@
 # What's new
 
+## 0.15.2 (21 Dec 2026)
+
+- **Due first now always puts due words first.** A word that is not due until a later day (in 4d) could sit between due words after words joined the list during the day. Now those go after the due ones, soonest first.
+
 ## 0.15.1 (20 Dec 2026)
 
 **Part of the Obsi family**
