@@ -39,7 +39,7 @@ const lower = (s: string) => s.toLowerCase().replace(/[’]/g, "'");
  * The forms a word can take in a sentence: "didactic" gives "didactics", "didactically"…; "carry" gives
  * "carried", "carries"…; "ephemeral" gives "ephemerally". Only rules, no dictionary, so some are not real words.
  */
-export function wordForms(word: string): Set<string> {
+export function wordForms(word: string, back = true): Set<string> {
 	const w = lower(word.trim());
 	const out = new Set<string>([w]);
 	if (w.length < 3 || /\s/.test(w)) return out;
@@ -69,6 +69,11 @@ export function wordForms(word: string): Set<string> {
 	if (able) add(...["bility", "ble", "bly"].map((x) => able[1] + able[2] + x));
 	const ation = /^(.{3,})ation$/.exec(w);
 	if (ation) add(ation[1] + "ate", ation[1] + "ated", ation[1] + "ates", ation[1] + "ating");
+	// The way back too: "didactically" is used when you write "didactic", "obliquely" when you write "oblique".
+	if (back && w.length >= 6) {
+		const bases = /ically$/.test(w) ? [w.slice(0, -4), w.slice(0, -2)] : /ily$/.test(w) ? [w.slice(0, -3) + "y"] : /ly$/.test(w) ? [w.slice(0, -2)] : [];
+		for (const b of bases) if (b.length >= 5) for (const f of wordForms(b, false)) out.add(f);
+	}
 	out.delete("");
 	return out;
 }

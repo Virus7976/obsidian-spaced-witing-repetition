@@ -1,5 +1,9 @@
 # What's new
 
+## 0.15.4 (21 Dec 2026)
+
+- **A shorter form of a saved word now counts.** You saved didactically and wrote didactic: that is a use of the word now, so it gets its color and result, and the next word comes to the top. The same for obliquely and oblique, pedagogically and pedagogical.
+
 ## 0.15.3 (21 Dec 2026)
 
 - **New setting: On top while you write** (Settings → Writing → Order, and in the side bar’s Sort menu as Next word on top). Next word, the new default: the next word you have not written is always the top row, so it changes to a new one each time you write the top word. The words you used in this section come right under it, with their results. Words of this section: those words stay on top, as in 0.13.62 to 0.15.2.

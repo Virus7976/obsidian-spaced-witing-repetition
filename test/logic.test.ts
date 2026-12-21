@@ -650,6 +650,11 @@ import { editCardBack } from "../src/obsi";
 test("word forms and stems", () => {
 	assert.ok(wordForms("didactic").has("didactically"));
 	assert.ok(wordForms("carry").has("carried"));
+	// The way back: the saved word is the longer form.
+	assert.ok(wordForms("didactically").has("didactic"));
+	assert.ok(wordForms("pedagogically").has("pedagogical"));
+	assert.ok(wordForms("obliquely").has("oblique"));
+	assert.ok(usesWord("He spoke in a didactic manner.", "didactically"));
 	assert.ok(wordForms("stop").has("stopped"));
 	assert.ok(wordForms("ephemeral").has("ephemerally"));
 	assert.ok(wordForms("gentle").has("gently"));
