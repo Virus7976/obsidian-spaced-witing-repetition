@@ -113,11 +113,11 @@ export async function ensureFolder(app: App, path: string) {
 }
 
 /** The note for "one note a day" or "one note a topic". Null for "the note you have open". */
-export function notePath(s: Settings, topic: Topic, now = moment()): string | null {
+export function notePath(s: Settings, topic: Topic | null, now = moment()): string | null {
 	const folder = s.saveFolder.trim();
 	const join = (name: string) => normalizePath((folder ? folder + "/" : "") + name + ".md");
 	if (s.writeIn === "day") return join(now.format(s.dayFormat.trim() || "YYYY-MM-DD"));
-	if (s.writeIn === "topic") return join(safeName(topic.title));
+	if (s.writeIn === "topic" && topic) return join(safeName(topic.title));
 	return null;
 }
 
@@ -134,7 +134,7 @@ async function editorFor(app: App, file: TFile): Promise<MarkdownView> {
 }
 
 /** The note you were last writing in, when it is not the topic itself (that would show the answer). */
-function openNote(app: App, topic: Topic): MarkdownView | null {
+function openNote(app: App, topic: Pick<Topic, "file">): MarkdownView | null {
 	const ws = app.workspace;
 	const active = ws.getActiveViewOfType(MarkdownView);
 	const recent = ws.getMostRecentLeaf();
@@ -171,6 +171,58 @@ export async function insertQuestion(app: App, s: Settings, topic: Topic, prompt
 	const block = questionBlock(prompt, link);
 	putBlock(view.editor, block, atEnd);
 	return { file, marker: block.split("\n")[0] };
+}
+
+/**
+ * Puts a heading that links to a film into the note you write in, with the cursor under it. The same
+ * places as a question: after the line you are on, or at the end of today's note.
+ */
+export async function insertFilmHeading(app: App, s: Settings, film: TFile, title: string): Promise<TFile> {
+	let view = s.writeIn === "open" ? openNote(app, { file: film }) : null;
+	let atEnd = false;
+	if (!view) {
+		const path = notePath({ ...s, writeIn: "day" }, null) ?? "";
+		const found = app.vault.getAbstractFileByPath(path);
+		let note: TFile;
+		if (found instanceof TFile) note = found;
+		else {
+			await ensureFolder(app, path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+			note = await app.vault.create(path, "");
+		}
+		view = await editorFor(app, note);
+		atEnd = true;
+	} else if (view.file) view = await editorFor(app, view.file);
+	const file = view.file;
+	if (!file) throw new Error("The note did not open.");
+	// After the whole line, so a sentence is never cut in two.
+	const at = view.editor.getCursor().line;
+	view.editor.setCursor({ line: at, ch: view.editor.getLine(at).length });
+	putBlock(view.editor, `## ${app.fileManager.generateMarkdownLink(film, file.path, "", title)}\n`, atEnd);
+	return file;
+}
+
+/** Opens the note at the heading that links to this film. False when that heading is gone. */
+export async function openFilmHeading(app: App, path: string, film: TFile): Promise<boolean> {
+	const file = app.vault.getAbstractFileByPath(path);
+	if (!(file instanceof TFile)) return false;
+	const text = await liveText(app, file);
+	const line = text.split("\n").findIndex((l) => {
+		const link = /^#{1,6}\s.*?(?:\[\[([^\]|#]+)|\]\(<?([^)>#]+))/.exec(l);
+		if (!link) return false;
+		let target = link[1] ?? link[2];
+		try {
+			target = decodeURIComponent(target);
+		} catch {
+			// A "%" in the name, not an escape: use it as it is.
+		}
+		return app.metadataCache.getFirstLinkpathDest(target, file.path) === film;
+	});
+	if (line < 0) return false;
+	const view = await editorFor(app, file);
+	const pos = { line, ch: view.editor.getLine(line).length };
+	view.editor.setCursor(pos);
+	view.editor.scrollIntoView({ from: pos, to: pos }, true);
+	return true;
 }
 
 /** Puts the block on its own lines, at the cursor or at the end, and leaves the cursor under it. */

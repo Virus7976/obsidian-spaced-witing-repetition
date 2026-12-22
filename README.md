@@ -67,6 +67,10 @@ It works like Obsidian's File explorer:
 - **The topic under your cursor goes on top**, then the saved words you used in that section, in the order you wrote them. Turn this off in the menu's **Sort** list.
 - **A word card** shows its meaning, how to say it, close words and the sentence where you met it. If the word has a word note, the card uses it: the meaning that fits your sentence, and the close words from the note. **Word note** links to it: click to open, Ctrl-click for a new tab, Ctrl + hover for a preview.
 
+### Write about a film
+
+If you use the **Reel** plugin, each new list starts with one film or series you watched and a question about it. **Write about it** puts a heading that links to the film into your note. Write there with a few words from your list: you practice the words and remember the film. The round arrow brings another film. Your text then shows on the film's page in Reel. Turn it off in **Settings → Writing → Order → Write about a film**.
+
 ## How much it shows
 
 **Settings → Writing → Show**:
@@ -92,6 +96,7 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | --- | --- |
 | Start writing | Due ones first, then new ones. |
 | Add a heading for the next one | Puts the next name into your note as a heading. A picture gets "Picture". |
+| Write about the film in the list | Puts a heading that links to the film into your note, or goes to it when it is there. |
 | Check what I wrote | Opens the next one to check. |
 | Write about this note | Only the open note, due or not. |
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
@@ -178,6 +183,7 @@ The four apps are built on one shared library, [obsi-core](https://github.com/Vi
 
 - **Highlight on the phone, use it at the desk.** Save a highlight in ObsiTube, ObsiRead or ObsiLearn. It lands in `Obsi/<App>/`. On your computer, **Clips** shows it beside the note you are writing.
 - **Films go to Reel.** Watch a film in ObsiTube and keep a quote. **Reel** logs the day in its diary and shows your quotes on the film's page.
+- **Write about a film.** **Spaced Writing** picks a film you watched and asks a question about it. Your text then shows on the film's page in **Reel**.
 - **One timer, two screens.** Start a timer in ObsiTime. The entry goes into today's daily note, and **Hours** on your computer shows it running. Stop it on the computer and Hours asks Obsidian Git to push, so the phone has it when you open ObsiTime.
 - **The timer peeks in every app.** While ObsiTime runs, ObsiTube, ObsiRead and ObsiLearn show it now and then. Tap it for Stop, Switch or Open ObsiTime.
 - **One tap between apps.** Hold the bottom bar to switch apps, or swipe it sideways for the next one. A link shared to the wrong app is passed to the right one.

@@ -1,5 +1,12 @@
 # What's new
 
+## 0.16.0 (22 Dec 2026)
+
+- **Write about a film.** Each new list now starts with one film or series you watched, with its poster and a question. Click **Write about it**: a heading that links to the film goes into your note. Write there with a few words from your list, so you practice the words and remember the film. The films come from the **Reel** plugin. With no film notes, nothing shows. Turn it off in Settings → Writing → Order.
+- **A quote you saved can be the question.** When you highlighted lines of the film in ObsiTube, one of them can come up. A quote is never made up.
+- **Another film** (the round arrow) brings a different one, and the one you passed on waits two weeks. A film you wrote about comes back only after all the others.
+- **Reel shows what you wrote.** With Reel 0.9.88 or newer, your text shows on the film’s page. It stays in your note: there is no copy.
+
 ## 0.15.8 (22 Dec 2026)
 
 - **A Right result says why.** It no longer only defines the word: it quotes your words and says what the word does in your sentence.

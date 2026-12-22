@@ -13,7 +13,7 @@ import type { WordCheck } from "./ai";
 import { paragraphAt, sectionAt, usesIn } from "./wordCheck";
 import { headingFits, shortName, topicFor, wholeMeaning } from "./text";
 import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
-import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
+import { changeText, cueImage, insertFilmHeading, insertQuestion, liveText, openFilmHeading } from "./vaultParts";
 
 export const VIEW_TYPE = "spaced-writing-panel";
 
@@ -309,6 +309,11 @@ export class SessionView extends ItemView implements HoverParent {
 		this.draw();
 	}
 
+	/** Draws the same list again. No row moves. */
+	redraw() {
+		this.draw();
+	}
+
 	/** Draws again when no list is up, for example after settings change. */
 	refresh(always = false) {
 		if (always) this.held = null;
@@ -371,8 +376,9 @@ export class SessionView extends ItemView implements HoverParent {
 		if (!this.items.length) return this.drawIdle();
 		const left = this.items.filter((i) => !i.grade).length;
 		const top = this.drawTop(false);
+		if (this.simple) this.drawListMenu(top);
+		this.drawFilm();
 		if (this.simple) {
-			this.drawListMenu(top);
 			const list = this.bodyEl.createDiv({ cls: "sw-list" });
 			const shown = this.shownItems();
 			this.held = shown.map((i) => i.topic.id);
@@ -383,6 +389,43 @@ export class SessionView extends ItemView implements HoverParent {
 			this.items.forEach((it, n) => this.drawItem(it, n));
 		}
 		if (!left) this.drawDone();
+	}
+
+	/** The film to write about: its poster, one question, and a button that puts its heading in your note. */
+	private drawFilm() {
+		const now = this.plugin.filmNow();
+		if (!now) return;
+		const { film, file } = now;
+		const el = this.bodyEl.createDiv({ cls: "sw-film" });
+		const poster = this.plugin.filmPoster(file);
+		if (poster) el.createEl("img", { cls: "sw-film-poster", attr: { src: poster, alt: "" } });
+		const main = el.createDiv({ cls: "sw-film-main" });
+		const head = main.createDiv({ cls: "sw-film-head" });
+		head.createEl("a", { cls: "internal-link sw-film-title", text: film.title, href: file.path, attr: { "data-href": file.path } });
+		wireLinks(this.app, head, file.path, this);
+		const other = head.createEl("button", { cls: "clickable-icon sw-film-other", attr: { type: "button", "aria-label": "Another film" } });
+		setIcon(other, "refresh-cw");
+		other.addEventListener("click", () => void this.plugin.nextFilm(true));
+		main.createDiv({ cls: "sw-film-ask", text: film.ask });
+		const words = this.items.filter((i) => i.topic.obsi?.kind === "word" && !i.topic.obsi.full).length;
+		if (words > 1) main.createDiv({ cls: "sw-film-hint", text: `Use ${Math.min(words, 3)} words from this list.` });
+		const go = main.createEl("button", { cls: "sw-film-go", text: film.note ? "Go to it" : "Write about it", attr: { type: "button" } });
+		if (film.note) setTooltip(go, `In ${film.note.replace(/\.md$/, "")}`);
+		go.addEventListener("click", () => void this.writeFilm());
+	}
+
+	/** Puts the film's heading in your note. When it is there already, goes to it. */
+	async writeFilm() {
+		const now = this.plugin.filmNow();
+		if (!now) return;
+		try {
+			if (now.film.note && (await openFilmHeading(this.app, now.film.note, now.file))) return;
+			const note = await insertFilmHeading(this.app, this.plugin.settings, now.file, now.film.title);
+			this.plugin.wroteFilm(note.path);
+			this.draw();
+		} catch (e) {
+			new Notice("Could not put the film in a note: " + (e instanceof Error ? e.message : String(e)));
+		}
 	}
 
 	/** The row of icon buttons at the top, the same as above the file list. */

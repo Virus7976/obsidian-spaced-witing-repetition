@@ -3,6 +3,7 @@ import type { OwnState } from "./share";
 import { KINDS } from "./prompts";
 import type { WordInfo } from "./words";
 import type { WordCheck } from "./ai";
+import type { FilmLog, FilmNow } from "./films";
 
 /** Where AI runs: a service with a key, or a model app on this device or on your home network. */
 export type AiProvider = "openrouter" | "anthropic" | "openai" | "gemini" | "groq" | "mistral" | "deepseek" | "xai" | "custom" | "local" | "network";
@@ -124,6 +125,8 @@ export interface Settings {
 	 * used in this section, so the top row changes as you write. Section: the words of this section go on top.
 	 */
 	listTop: "next" | "section";
+	/** One film you watched (from Reel) at the top of each list, to write about with your words. */
+	filmPrompt: boolean;
 	/** Also words marked Known in the apps. */
 	obsiKnown: boolean;
 	/** Share word reviews with the apps: both ways, only read theirs, or not at all. */
@@ -177,6 +180,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	listFollow: true,
 	doneLast: true,
 	listTop: "next",
+	filmPrompt: true,
 	obsiKnown: false,
 	obsiSync: "both",
 	suggestWords: true,
@@ -297,6 +301,10 @@ export interface PluginData {
 	wroteAt: Record<string, number>;
 	/** Word notes this plugin wrote: path to a hash of what it wrote. A note that differs was changed by you, and is never written again. */
 	wordNotes: Record<string, string>;
+	/** The film at the top of the list now. */
+	film: FilmNow | null;
+	/** When you wrote about each film, and which ones you passed on. */
+	films: FilmLog;
 }
 
 /** Fills in anything missing from saved data, so an older data.json still loads. */
@@ -355,6 +363,8 @@ export function mergeData(raw: unknown): PluginData {
 		checkedWarned: typeof d.checkedWarned === "number" ? d.checkedWarned : 0,
 		wroteAt: d.wroteAt && typeof d.wroteAt === "object" ? d.wroteAt : {},
 		wordNotes: d.wordNotes && typeof d.wordNotes === "object" ? d.wordNotes : {},
+		film: d.film && typeof d.film === "object" && typeof d.film.id === "string" && typeof d.film.path === "string" && typeof d.film.ask === "string" ? d.film : null,
+		films: obj(d.films) as FilmLog,
 	};
 }
 

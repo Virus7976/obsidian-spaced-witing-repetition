@@ -4,6 +4,7 @@ import { BUILT_IN, EMOJI_URL, parseEmojibase, type Emoji } from "./emoji";
 import { EmojiModal } from "./emojiModal";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
+import { type Film, type FilmNow, filmQuotes, pickAsk, pickFilm, readFilm } from "./films";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
 import { appCardId, editCardBack, fromAppCard, goodTexts, itemTitle, mergeItems, newlySeen, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
 import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
@@ -131,6 +132,17 @@ export default class SpacedWritingPlugin extends Plugin {
 				const v = this.views()[0];
 				if (!v?.running || !(ctx instanceof MarkdownView)) return false;
 				if (!checking) void v.headingForNext(ctx).then((ok) => ok || new Notice("Each one has a heading in this note."));
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "heading-for-film",
+			name: "Write about the film in the list",
+			icon: "clapperboard",
+			checkCallback: (checking) => {
+				const v = this.views()[0];
+				if (!v?.hasList || !this.filmNow()) return false;
+				if (!checking) void v.writeFilm();
 				return true;
 			},
 		});
@@ -288,6 +300,14 @@ export default class SpacedWritingPlugin extends Plugin {
 					delete this.data.cards[k];
 					moved = true;
 				}
+				if (this.data.film?.path === old) {
+					this.data.film.path = f.path;
+					moved = true;
+				}
+				if (this.data.film?.note === old) {
+					this.data.film.note = f.path;
+					moved = true;
+				}
 				if (moved) this.saveSoon();
 				this.syncTopicsSoon();
 			}),
@@ -302,7 +322,14 @@ export default class SpacedWritingPlugin extends Plugin {
 				if (f.extension === "md") this.syncTopicsSoon();
 			}),
 		);
-		this.registerEvent(this.app.metadataCache.on("resolved", () => this.updateStatus()));
+		this.registerEvent(this.app.metadataCache.on("resolved", () => {
+				this.updateStatus();
+				// The list can come up before Obsidian has read the notes: then no film was found. Look once more.
+				if (!this.filmsLooked && this.views()[0]?.hasList) {
+					this.filmsLooked = true;
+					if (!this.filmIsToday()) void this.nextFilm();
+				}
+			}));
 		// The Obsi apps' files change when a phone syncs. Read them again a moment after.
 		const obsiChange = (path: string) => {
 			if (this.isOwnFile(path)) return;
@@ -392,6 +419,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			this.syncTopicsSoon();
 		}
 		if (key === "wordDetails") void this.fetchDetails();
+		if (key === "filmPrompt" && this.settings.filmPrompt && !this.filmIsToday()) void this.nextFilm();
 		if (key === "textSize") for (const v of this.views()) v.applySize();
 		if (key === "jumpLog") this.jumpLog?.set(this.settings.jumpLog);
 		if (key === "statusBar") {
@@ -399,7 +427,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			else this.removeStatus();
 		}
 		this.updateStatus();
-		for (const v of this.views()) v.refresh(key === "style" || key === "noteName");
+		for (const v of this.views()) v.refresh(key === "style" || key === "noteName" || key === "filmPrompt");
 	}
 
 	tagName(): string {
@@ -609,6 +637,73 @@ export default class SpacedWritingPlugin extends Plugin {
 		return { topic: t, prompt: pickPrompt(t.title, this.kinds(t), card?.recent ?? [], others) };
 	}
 
+	/** The film at the top of the list, and its note. Null when it is turned off, or the note is gone. */
+	filmNow(): { film: FilmNow; file: TFile } | null {
+		const film = this.data.film;
+		if (!film || !this.settings.filmPrompt) return null;
+		const file = this.app.vault.getAbstractFileByPath(film.path);
+		return file instanceof TFile ? { film, file } : null;
+	}
+
+	/** Looked for a film once more after Obsidian read every note. */
+	private filmsLooked = false;
+
+	private filmIsToday(): boolean {
+		const now = this.filmNow();
+		return !!now && dayEnd(now.film.at) === dayEnd(Date.now());
+	}
+
+	/** Every film and series you watched, from Reel's notes. */
+	private watchedFilms(): Film[] {
+		const out: Film[] = [];
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			const film = readFilm(this.app.metadataCache.getFileCache(f)?.frontmatter, f.path);
+			if (film) out.push(film);
+		}
+		return out;
+	}
+
+	/** Puts another film at the top. `passed`: you did not want the one that is up. */
+	async nextFilm(passed = false) {
+		if (!this.settings.filmPrompt) return;
+		const old = this.data.film;
+		if (passed && old && !old.note) this.data.films[old.id] = { ...this.data.films[old.id], passed: Date.now() };
+		const film = pickFilm(this.watchedFilms(), this.data.films, old?.id);
+		if (film) {
+			const quotes = await this.quotesOf(film);
+			this.data.film = { id: film.id, path: film.path, title: film.title, ask: pickAsk(film, quotes, old?.id === film.id ? old.ask : ""), at: Date.now() };
+		} else this.data.film = null;
+		this.saveSoon();
+		for (const v of this.views()) v.redraw();
+	}
+
+	/** The lines you highlighted in this film with ObsiTube. */
+	private async quotesOf(film: Film): Promise<string[]> {
+		if (!film.tmdb || !film.id.startsWith("film:")) return [];
+		const out: string[] = [];
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+			if (fm?.type === "obsitube-movie" && Number(fm.tmdb_id) === film.tmdb) out.push(...filmQuotes(await this.app.vault.cachedRead(f)));
+		}
+		return out;
+	}
+
+	/** The film's poster in the vault, as a src. A poster on the web is never loaded. */
+	filmPoster(file: TFile): string | null {
+		const poster = readFilm(this.app.metadataCache.getFileCache(file)?.frontmatter, file.path)?.poster;
+		const pic = poster ? this.app.vault.getAbstractFileByPath(poster) : null;
+		return pic instanceof TFile ? this.app.vault.getResourcePath(pic) : null;
+	}
+
+	/** The film's heading is in this note now. */
+	wroteFilm(note: string) {
+		const film = this.data.film;
+		if (!film) return;
+		film.note = note;
+		this.data.films[film.id] = { wrote: Date.now() };
+		this.saveSoon();
+	}
+
 	/** Starts today's list. When a list is up, it puts the next question into your note instead. */
 	/** New: a fresh list now, even when one is up. Words you just used wrong or almost right go first. */
 	/** Quiet: builds the list in the side bar that is already open, with no notice and without showing the side bar. */
@@ -616,6 +711,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		const back = this.notePlace();
 		try {
 			await this.buildSession(fresh, quiet);
+			// One film a list: a new list has a new film. The same list, or Obsidian opened again today, keeps it.
+			if (this.views()[0]?.hasList && (fresh || !this.filmIsToday())) await this.nextFilm();
 		} finally {
 			back();
 		}

@@ -294,6 +294,7 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 									options: { next: "Next word", section: "Words of this section" },
 								},
 							},
+							toggle("Write about a film", "One film or series you watched, with a question, at the top of each new list. Write about it with your words: you practice both. The films come from the Reel plugin. With no film notes, nothing shows.", "filmPrompt"),
 							toggle("Done ones go to the bottom", "For the Due first sort. A thing you graded or used goes to the bottom, so the next one is always near the top. Off: everything stays where it is.", "doneLast"),
 						]),
 						group("Look", [
