@@ -1,5 +1,9 @@
 # What's new
 
+## 0.15.8 (22 Dec 2026)
+
+- **A Right result says why.** It no longer only defines the word: it quotes your words and says what the word does in your sentence.
+
 ## 0.15.7 (22 Dec 2026)
 
 - **Almost comes back tomorrow.** A word you used almost right came back in weeks when you knew it well before. Now it comes back the next day. The card also said Marked Wrong for an Almost: it now says Marked Almost.

@@ -438,7 +438,7 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 		const spelt = spelling.toLowerCase() === found.toLowerCase() || !usesWord(spelling, mine) ? "" : spelling;
 		let right = result ? result === "right" : x.right === true || x.right === "true";
 		// Right: a short why. Almost or wrong: room to teach what was off.
-		let why = result === "right" ? shortWhy(str(x.why, 600)) : shortWhy(str(x.why, 800), 480, 4);
+		let why = result === "right" ? shortWhy(str(x.why, 600), 300) : shortWhy(str(x.why, 800), 480, 4);
 		// The fix is their own sentence with only the spelling changed: the use was right.
 		// An apostrophe is spelling too: "the courtesan's would leave" for "the courtesans would leave".
 		const bare = (w: string) => w.toLowerCase().replace(/['’]/g, "");
@@ -590,7 +590,7 @@ const WORDS_SYSTEM =
 	"(an object after a verb that takes none, the wrong preposition), or a shade of meaning that is a little off. " +
 	'"wrong" when the meaning does not fit. A spelling mistake alone does not change the result. ' +
 	"spelling: the right spelling when they misspelled it, else empty. A wrong or missing apostrophe (courtesan's for courtesans) is spelling, not grammar: it does not change the result. " +
-	"why, for right: one or two short sentences, under 30 words, plain English: what the word means and why it fits. " +
+	"why, for right: two short sentences, under 40 words, plain English. First what the word means. Then why it fits their sentence: quote the words around it and say what the word does there (in he sat pedantically, it says how he sat). Never only define the word. " +
 	"why, for almost or wrong: teach them, in 3 or 4 short sentences, under 70 words, plain English. First, what their sentence says now when read with the real meaning. " +
 	"Then the exact mistake and why it is one. Then what the word really means and how people use it. " +
 	"For example: She alleviated him says she made him less bad. Alleviate takes a problem as its object, not a person: you alleviate pain, worry or a shortage. " +
