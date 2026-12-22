@@ -127,9 +127,13 @@ export function wordNoteReference(text: string): string[] {
 		} else if (part === "how to use it") {
 			const m = /^-\s+(.+)$/.exec(line);
 			if (m && out.filter((x) => x.startsWith("use: ")).length < 2) out.push("use: " + m[1].replace(/\*/g, "").replace(/\s*\[\^\w+\]/g, ""));
+		} else if (part === "common mistakes") {
+			// "Saying he capitulated his position: say he gave up his position": the fix AI should give.
+			const m = /^-\s+(.+)$/.exec(line);
+			if (m && out.filter((x) => x.startsWith("mistake: ")).length < 3) out.push("mistake: " + m[1].replace(/\*/g, "").replace(/\s*\[\^\w+\]/g, ""));
 		}
 	}
-	return out.slice(0, 10);
+	return out.slice(0, 13);
 }
 
 export const WORD_NOTE_SYSTEM =

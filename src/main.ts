@@ -1892,6 +1892,9 @@ export default class SpacedWritingPlugin extends Plugin {
 		const now = Date.now();
 		const card = this.data.cards[t.id];
 		const next = answer(card, this.sharedId(t), g, now);
+		// Almost (from Check my words) is a use that was off: it comes back tomorrow, not in weeks, also for
+		// a word you knew well.
+		if (g === 2 && next.due > now + DAY) next.due = now + DAY;
 		next.recent = remember(card?.recent ?? [], kind);
 		this.data.cards[t.id] = next;
 		if (t.file) this.data.wroteAt[t.id] = now;

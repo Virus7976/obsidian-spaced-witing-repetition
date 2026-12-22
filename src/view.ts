@@ -11,7 +11,7 @@ import type { Prompt } from "./prompts";
 import type { AiCheck, ListSort } from "./settings";
 import type { WordCheck } from "./ai";
 import { paragraphAt, sectionAt, usesIn } from "./wordCheck";
-import { headingFits, shortName, topicFor } from "./text";
+import { headingFits, shortName, topicFor, wholeMeaning } from "./text";
 import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { changeText, cueImage, insertQuestion, liveText } from "./vaultParts";
 
@@ -25,7 +25,7 @@ const WRONG: Grade = 1;
 const RIGHT: Grade = 3;
 /** Almost right: you practised it, but it was hard. */
 const HARD: Grade = 2;
-const gradeName = (g: Grade) => (g >= RIGHT ? "Right" : "Wrong");
+const gradeName = (g: Grade) => (g >= RIGHT ? "Right" : g === HARD ? "Almost" : "Wrong");
 
 /** Something to write about: a topic note, or a word, card or quote from the Obsi apps. */
 export interface Topic {
@@ -1425,6 +1425,29 @@ export class SessionView extends ItemView implements HoverParent {
 		// AI gave no good example: use the one from the dictionary, if there is one.
 		const example = c.example || this.plugin.data.dict[c.word.toLowerCase()]?.example || "";
 		if (example) line("Example", example);
+		// The meaning you are learning, to hold the result up against, and the word note, one click away.
+		const o = it.topic.obsi;
+		if (!o || o.kind !== "word") return;
+		const meaningAt = box.createDiv({ cls: "sw-usage-label", text: "Meaning" });
+		const meaningText = box.createDiv({ cls: "sw-usage-value", text: wholeMeaning(o.meaning ?? "") });
+		if (!o.meaning) {
+			meaningAt.hide();
+			meaningText.hide();
+		}
+		void this.plugin.wordCard(o).then((n) => {
+			if (!box.isConnected) return;
+			if (n?.card.mine) {
+				meaningText.setText(n.card.mine);
+				meaningAt.show();
+				meaningText.show();
+			}
+			const f = this.app.vault.getFileByPath(this.plugin.wordNotePath(o.word));
+			if (!f) return;
+			box.createDiv({ cls: "sw-usage-label", text: "Word note" });
+			const link = box.createDiv({ cls: "sw-usage-value" }).createEl("a", { cls: "internal-link", text: f.basename, href: f.path });
+			link.dataset.href = f.path;
+			wireLinks(this.app, box, f.path, this);
+		});
 	}
 
 	/** Settings → AI check → Let AI pick: AI's grade is given. The row stays open, so you can read why and change it. */

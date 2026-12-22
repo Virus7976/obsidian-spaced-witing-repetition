@@ -1168,6 +1168,7 @@ test("word notes: written, then read back as the reference", () => {
 		"noun: A senior priest of the Catholic Church.",
 		"use: Often in fixed phrases: a cardinal sin, a cardinal rule.",
 		"use: Formal in tone.",
+		"mistake: Not for size: say a huge mistake, not a cardinal mistake about size.",
 	]);
 	assert.equal(parseWordNote("no json"), null);
 	assert.equal(wordFileName('a/b: "c"?'), "ab c");
@@ -1324,4 +1325,11 @@ test("broken saved settings fall back to the defaults", () => {
 	assert.deepEqual(mergeData(JSON.parse(JSON.stringify(good))), good);
 	assert.equal(good.settings.statusBar, false);
 	assert.equal(good.settings.ai.model, "m");
+});
+
+test("an apostrophe mistake alone is right, with the spelling", () => {
+	const text = JSON.stringify({ words: [{ word: "courtesan", found: "courtesan's", result: "almost", spelling: "courtesans", why: "The apostrophe makes it possessive.", fix: "The courtesans would often leave him in a pitiful state.", instead: "", example: "The courtesans in the city were famous." }] });
+	const [c] = parseWordChecks(text, ["courtesan"], ["courtesan's"], "The courtesan's would often leave him in a sad state.") ?? [];
+	assert.equal(c.right, true);
+	assert.equal(c.spelling, "courtesans");
 });

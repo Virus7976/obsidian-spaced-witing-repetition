@@ -440,7 +440,9 @@ export function parseWordChecks(text: string, asked: string[], written: string[]
 		// Right: a short why. Almost or wrong: room to teach what was off.
 		let why = result === "right" ? shortWhy(str(x.why, 600)) : shortWhy(str(x.why, 800), 480, 4);
 		// The fix is their own sentence with only the spelling changed: the use was right.
-		if (!right && spelt && onlySpelling(paragraph, found, spelt, str(x.fix, 400))) {
+		// An apostrophe is spelling too: "the courtesan's would leave" for "the courtesans would leave".
+		const bare = (w: string) => w.toLowerCase().replace(/['’]/g, "");
+		if (!right && spelt && (bare(found) === bare(spelt) || onlySpelling(paragraph, found, spelt, str(x.fix, 400)))) {
 			right = true;
 			why = `You used it right. Only the spelling was off: ${spelt}.`;
 		}
@@ -574,7 +576,7 @@ const WORDS_SYSTEM =
 	"You check how a learner used their vocabulary words in a paragraph they wrote. Talk to the learner as you. For each listed word, find where they used it. " +
 	"It may be misspelled or in another form (plural, past tense, -ly, or another part of speech: educable for educably). Ignore other mistakes in the paragraph. " +
 	"The meaning after each word is the one they are learning, but a word can have more than one meaning. " +
-	"Dictionary meanings lists the real meanings of the word. A use that fits any of them, with the right grammar, is right: never almost or wrong only because it is not the meaning they are learning. " +
+	"Dictionary meanings lists the real meanings of the word, and may give use: and mistake: lines from their word note. Follow them: a mistake: line says the fix to give. A use that fits any of them, with the right grammar, is right: never almost or wrong only because it is not the meaning they are learning. " +
 	"When they used another real meaning of the word the right way, the result is right: say in why that it is another meaning, and give the one they are learning. " +
 	"Check facts before you call a use wrong. " +
 	"A figure of speech (a metaphor: the atrium of your mind) is right when it keeps the real meaning of the word; it is almost or wrong only when that meaning does not fit. Never mark a use down only for being figurative. " +
@@ -587,13 +589,14 @@ const WORDS_SYSTEM =
 	'result: "right" when the meaning and the grammar both fit. "almost" when the meaning is close but the use is off: wrong grammar for this word ' +
 	"(an object after a verb that takes none, the wrong preposition), or a shade of meaning that is a little off. " +
 	'"wrong" when the meaning does not fit. A spelling mistake alone does not change the result. ' +
-	"spelling: the right spelling when they misspelled it, else empty. " +
+	"spelling: the right spelling when they misspelled it, else empty. A wrong or missing apostrophe (courtesan's for courtesans) is spelling, not grammar: it does not change the result. " +
 	"why, for right: one or two short sentences, under 30 words, plain English: what the word means and why it fits. " +
 	"why, for almost or wrong: teach them, in 3 or 4 short sentences, under 70 words, plain English. First, what their sentence says now when read with the real meaning. " +
 	"Then the exact mistake and why it is one. Then what the word really means and how people use it. " +
-	"For example: You capitulated my point says you gave up my point to someone. Capitulate takes no object: it means to give in. You capitulate, or capitulate to someone. " +
+	"For example: She alleviated him says she made him less bad. Alleviate takes a problem as its object, not a person: you alleviate pain, worry or a shortage. " +
+	"Say what their own sentence says, read word for word, never what an example says. Keep its sense: a sentence that says someone would not do a thing stays that way. " +
 	"Never only say that the meaning fits: if it fits, the result is right. " +
-	"fix: for almost or wrong, their own sentence fixed so it uses the word (in any form) the right way. Change only what the mistake needs, so they can see what changed. It MUST contain the word. When the word cannot be used right there, fix is empty: give instead. " +
+	"fix: for almost or wrong, their own sentence fixed so it uses the word (in any form) the right way. Rebuild their sentence around the word: change the words around it as much as needed so the word is used the most common way people use it (not a rare pattern) and the sentence sounds natural. Keep what they meant: never turn it around. Only the sentence with the word, not the paragraph. It MUST contain the word. When the word cannot be used right there, fix is empty: give instead. " +
 	"instead: for almost or wrong, one word that fits what they meant, if there is one; else empty. " +
 	"example: one short new sentence that MUST contain the word itself, used right in meaning and grammar. Never repeat their mistake. " +
 	"Before you answer, read your fix and example again: each must be correct, natural English. If a fix would be worse than what they wrote, they were right. " +

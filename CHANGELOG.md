@@ -1,5 +1,12 @@
 # What's new
 
+## 0.15.7 (22 Dec 2026)
+
+- **Almost comes back tomorrow.** A word you used almost right came back in weeks when you knew it well before. Now it comes back the next day. The card also said Marked Wrong for an Almost: it now says Marked Almost.
+- **Each word result shows its Meaning and a link to its Word note.** Click to open the note, Ctrl-click for a new tab, Ctrl + hover for a preview.
+- **Better fixes.** AI rebuilds your sentence around the word, in the way people most often use it, and keeps what you meant. It now reads the How to use it and Common mistakes parts of your word note. It also no longer copies its own example into what it says about your sentence.
+- **An apostrophe mistake alone is not Almost.** courtesan’s for courtesans is spelling: the use is Right, and the right spelling shows.
+
 ## 0.15.6 (22 Dec 2026)
 
 - **A calm list.** The rows move only when you do something that should move them: a new list, Alt+K, going to another heading, writing a new word in your section, or a change in the filter menu. Grading a row, the mouse leaving the side bar, and a missed word coming back no longer move anything: only the row’s label changes. The next time the list moves, done ones go down and missed ones go up.
