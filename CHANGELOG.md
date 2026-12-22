@@ -1,5 +1,10 @@
 # What's new
 
+## 0.15.5 (22 Dec 2026)
+
+- **A word you miss is the next one up.** Mark it Wrong and it stays near the top (Wrong · 10m) instead of going to the bottom. When it comes back, it says **Missed** in red and comes before the other due words, also in a new list and for words you missed in an Obsi app. Fuzzy (Almost) already comes back sooner than Right.
+- **The list no longer jumps after Alt+K.** The words you checked go to the top at once and stay there. Before, they went to the bottom first and jumped back to the top a moment later.
+
 ## 0.15.4 (21 Dec 2026)
 
 - **A shorter form of a saved word now counts.** You saved didactically and wrote didactic: that is a use of the word now, so it gets its color and result, and the next word comes to the top. The same for obliquely and oblique, pedagogically and pedagogical.

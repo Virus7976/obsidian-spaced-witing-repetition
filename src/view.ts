@@ -4,7 +4,7 @@ import { type HoverParent, type HoverPopover, ItemView, Keymap, MarkdownRenderer
 import { wireLinks } from "./links";
 import type SpacedWritingPlugin from "./main";
 import type { GradeBefore } from "./main";
-import { DAY, dayEnd, daysLabel, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
+import { DAY, dayEnd, daysLabel, isMissed, isNew, kindOf as cardKind, LEARNING, preview, RELEARNING, shortDays, type Grade } from "./fsrs";
 import { answerText, itemText, itemTitle, type ObsiItem } from "./obsi";
 import { WordsModal } from "./wordsModal";
 import type { Prompt } from "./prompts";
@@ -151,6 +151,18 @@ export class SessionView extends ItemView implements HoverParent {
 	private inUse(): boolean {
 		const root = this.contentEl;
 		return root.contains(root.doc.activeElement) || (root.matches(":hover") && Date.now() - this.movedAt < 2500);
+	}
+
+	/**
+	 * After a check: the words you checked go where they will stay (with the words of your section) now,
+	 * not to the bottom first and back to the top when the note is still.
+	 */
+	private placeChecked() {
+		this.held = null;
+		const editor = this.app.workspace.getActiveViewOfType(MarkdownView)?.editor;
+		if (!editor || !this.plugin.settings.listFollow) return;
+		this.sectionText = null;
+		this.followSection(editor);
 	}
 
 	/** The words of the section under the cursor go on top, in the order they are in your text. */
@@ -303,7 +315,7 @@ export class SessionView extends ItemView implements HoverParent {
 		});
 		// Not while you answer one: the list would move under you.
 		if (!back.length || this.items.some((i) => i.open && !i.grade)) return;
-		for (const it of back) Object.assign(it, { grade: null, days: 0, open: false, answer: "", ai: null, undo: undefined, aiBefore: undefined });
+		for (const it of back) Object.assign(it, { grade: null, days: 0, open: false, answer: "", ai: null, undo: undefined, aiBefore: undefined, usedAt: undefined });
 		this.items = [...this.items.filter((i) => !back.includes(i)), ...back];
 		this.draw();
 	}
@@ -491,9 +503,15 @@ export class SessionView extends ItemView implements HoverParent {
 				? `${gradeName(it.grade)} · ${shortDays(it.days)}`
 				: later
 					? `in ${shortDays((card.due - Date.now()) / DAY)}`
-					: kindLabel(it.topic, !!img);
+					: isMissed(card)
+						? "Missed"
+						: kindLabel(it.topic, !!img);
 		const flair = head.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "sw-thing-kind tree-item-flair", text: label });
 		if (verdict) flair.addClass(`sw-verdict-${verdict}`);
+		else if (!it.grade && !later && isMissed(card)) {
+			flair.addClass("sw-verdict-wrong");
+			setTooltip(flair, "You missed this last time. It comes first until you get it right.", { placement: "left" });
+		}
 		// Answered ones can be done again at once: the time shown is only when it is best to.
 		head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(shownOpen) });
 		const toggle = () => this.toggleThing(it);
@@ -668,7 +686,10 @@ export class SessionView extends ItemView implements HoverParent {
 		const name = (i: Item) => (i.topic.obsi ? i.topic.obsi.word : i.topic.title).toLowerCase();
 		const later = new Set(list.filter((i) => this.isLater(i)));
 		const sec = (i: Item) => (s.listFollow ? this.sectionIds.indexOf(i.topic.id) : -1);
-		const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : sec(i) >= 0 ? 1 : s.doneLast && (i.usedAt || i.grade) ? 4 : later.has(i) ? 3 : 2);
+		// A miss is the next one up: one you just got Wrong does not go down with the done ones, and one you
+		// missed before (here or in an app) comes before the others that are due.
+		const missed = (i: Item) => (i.grade ? i.grade === WRONG : isMissed(card(i)));
+		const place = (i: Item) => (s.listFollow && i.topic.id === this.current ? 0 : sec(i) >= 0 ? 1 : missed(i) ? 1.5 : s.doneLast && (i.usedAt || i.grade) ? 4 : later.has(i) ? 3 : 2);
 		const by: Record<ListSort, (a: Item, b: Item) => number> = {
 			// The list comes due first, so its own order is the due order.
 			// The ones you used go to the top, newest first. The rest stay in due order.
@@ -688,7 +709,7 @@ export class SessionView extends ItemView implements HoverParent {
 		// Next word on top: the first one you have not written goes above the words of this section, so the top
 		// row changes to a new one each time you write the one on top.
 		if (s.listSort === "due" && s.listFollow && s.listTop === "next") {
-			const next = out.findIndex((i) => place(i) === 2 && !i.usedAt && !i.grade);
+			const next = out.findIndex((i) => (place(i) === 1.5 || place(i) === 2) && !i.usedAt && !i.grade);
 			const at = out.findIndex((i) => place(i) > 0);
 			if (next > at && at >= 0) out.splice(at, 0, ...out.splice(next, 1));
 		}
@@ -1293,6 +1314,7 @@ export class SessionView extends ItemView implements HoverParent {
 		// The words you used come first, together: not mixed with ones you did not use.
 		const used = (i: Item) => (i.usage?.found ? 0 : 1);
 		this.items.sort((a, b) => used(a) - used(b));
+		this.placeChecked();
 		this.draw();
 		this.bodyEl.querySelector(".sw-usage")?.closest(".sw-thing")?.scrollIntoView({ block: "nearest" });
 		return marked;
@@ -1317,6 +1339,7 @@ export class SessionView extends ItemView implements HoverParent {
 		// The words you used here come first, together.
 		const used = (i: Item) => (by.get(i.topic.id)?.found ? 0 : 1);
 		this.items.sort((a, b) => used(a) - used(b));
+		this.placeChecked();
 		this.draw();
 		this.bodyEl.scrollTop = 0;
 	}

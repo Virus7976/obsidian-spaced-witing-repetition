@@ -62,6 +62,13 @@ export function kindOf(c: CardState): number {
 	return c.state === NEW && c.step > 0 ? REVIEW : c.state;
 }
 
+/** The last answer was a miss (Wrong, or Missed in an app): it is learned again, from its first step. */
+export function isMissed(c: CardState | undefined): boolean {
+	if (!c || c.dropped || c.lastAt <= 0) return false;
+	const k = kindOf(c);
+	return k === RELEARNING || (k === LEARNING && c.learnStep === 0);
+}
+
 /** Never answered: no card, or a new one. */
 /**
  * The end of today. Anything due before it counts as due now: a wait of minutes or hours is only advice,
@@ -300,7 +307,8 @@ export function pickSession(items: QueueItem[], now: number, n: number, seed: nu
  * when `later` is true, the ones not due yet (soonest first).
  */
 export function orderAll(items: QueueItem[], now: number, seed: number, later: boolean): QueueItem[] {
-	const due = items.filter((i) => isDue(i, now)).sort((a, b) => a.card!.due - b.card!.due);
+	// The ones you missed come first: they are due only minutes after the miss, so by date they would be last.
+	const due = items.filter((i) => isDue(i, now)).sort((a, b) => Number(isMissed(b.card)) - Number(isMissed(a.card)) || a.card!.due - b.card!.due);
 	const fresh = shuffle(
 		items.filter((i) => isNew(i.card)),
 		seed,

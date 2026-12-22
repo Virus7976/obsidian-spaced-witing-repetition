@@ -13,6 +13,7 @@ import {
 	counts,
 	DAY,
 	dayEnd,
+	isMissed,
 	interval,
 	javaHash,
 	MINUTE,
@@ -444,6 +445,22 @@ test("share: highlights picked in the apps, with their schedules", () => {
 	const card = sharedCard(answer(undefined, "h1", 3, T0), "h1");
 	const out = JSON.parse(putInSyncFile(null, "sw1", { h1: { at: T0, data: card } }, T0)) as { items: Record<string, { at: number; data: { id: string; state: number } }> };
 	assert.deepEqual([out.items.h1.data.id, out.items.h1.data.state], ["h1", 1]);
+});
+
+test("orderAll: a card you missed comes before the other due ones", () => {
+	const now = 100 * DAY;
+	const c = (due: number): CardState => ({ ...newCard("c", 0), state: 2, step: 1, stability: 3, lastAt: due - 3 * DAY, due });
+	const wrong = answer(c(now - DAY), "w", 1, now - 60 * 1000);
+	const fuzzy = answer(c(now - DAY), "f", 2, now - 60 * 1000);
+	const good = answer(c(now - DAY), "g", 3, now - 60 * 1000);
+	assert.ok(isMissed(wrong) && !isMissed(fuzzy) && !isMissed(good));
+	assert.ok(fuzzy.due < good.due, "Fuzzy comes back sooner than Got it");
+	assert.ok(wrong.due - now < 15 * 60 * 1000, "a miss comes back in minutes");
+	const items = [
+		{ path: "due-old", card: c(now - 3 * DAY) },
+		{ path: "missed", card: wrong },
+	];
+	assert.deepEqual(orderAll(items, dayEnd(now), 1, false).map((i) => i.path), ["missed", "due-old"]);
 });
 
 test("orderAll: due first, then new, then later ones when asked", () => {
