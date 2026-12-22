@@ -1,5 +1,9 @@
 # What's new
 
+## 0.15.6 (22 Dec 2026)
+
+- **A calm list.** The rows move only when you do something that should move them: a new list, Alt+K, going to another heading, writing a new word in your section, or a change in the filter menu. Grading a row, the mouse leaving the side bar, and a missed word coming back no longer move anything: only the row’s label changes. The next time the list moves, done ones go down and missed ones go up.
+
 ## 0.15.5 (22 Dec 2026)
 
 - **A word you miss is the next one up.** Mark it Wrong and it stays near the top (Wrong · 10m) instead of going to the bottom. When it comes back, it says **Missed** in red and comes before the other due words, also in a new list and for words you missed in an Obsi app. Fuzzy (Almost) already comes back sooner than Right.

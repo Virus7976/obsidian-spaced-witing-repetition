@@ -115,10 +115,6 @@ export class SessionView extends ItemView implements HoverParent {
 		this.headEl = root.createDiv({ cls: "sw-panel-head" });
 		this.bodyEl = root.createDiv({ cls: "sw-panel-body" });
 		this.registerDomEvent(root, "keydown", (e) => this.onKey(e));
-		// While you use the list, its rows stay where they are. When you leave it, they move into order.
-		this.registerDomEvent(root, "pointerleave", () => this.letGo());
-		this.registerDomEvent(root, "pointermove", () => (this.movedAt = Date.now()));
-		this.registerDomEvent(root, "focusout", () => window.setTimeout(() => this.letGo(), 0));
 		// A card in its 1 or 10 minute learning step comes back into this list when it is due.
 		this.registerInterval(window.setInterval(() => this.bringBack(), 20 * 1000));
 		// When you go on to another heading, the topics you are done with go to the bottom.
@@ -136,22 +132,18 @@ export class SessionView extends ItemView implements HoverParent {
 	private current: string | null = null;
 	/** The note the current topic is from: in another note, nothing is on top. */
 	private currentFile: string | null = null;
-	/** The order of the rows as last drawn. While you use the list, it stays. */
+	/**
+	 * The order of the rows as last drawn. It stays until you do something that should move them: a new
+	 * list, a check, another heading, a new word in your section, or a change in the menu. A grade, the
+	 * mouse and the clock never move a row: only its label changes.
+	 */
 	private held: string[] | null = null;
-	/** When the mouse last moved over the side bar. */
-	private movedAt = 0;
 	/** When a menu of this panel last closed: the Escape that closed it does nothing more. */
 	private menuHidAt = 0;
 	/** The words used in the section under your cursor, in the order you used them. They are on top. */
 	private sectionIds: string[] = [];
 	/** The section text those words came from, so they are found again only when it changes. */
 	private sectionText: string | null = null;
-
-	/** The keyboard is in the side bar, or the mouse moves over it now. A mouse left resting there does not count. */
-	private inUse(): boolean {
-		const root = this.contentEl;
-		return root.contains(root.doc.activeElement) || (root.matches(":hover") && Date.now() - this.movedAt < 2500);
-	}
 
 	/**
 	 * After a check: the words you checked go where they will stay (with the words of your section) now,
@@ -185,13 +177,6 @@ export class SessionView extends ItemView implements HoverParent {
 		return true;
 	}
 
-	/** You left the list: the rows move into their order now, if it changed. */
-	private letGo() {
-		if (!this.held || this.inUse() || !this.simple) return;
-		const was = this.held.join("\n");
-		this.held = null;
-		if (this.shownItems().map((i) => i.topic.id).join("\n") !== was) this.draw();
-	}
 	/** How long the note was, the last time we looked: a change means an edit, not a move. */
 	private lastSize: number | null = null;
 
@@ -206,11 +191,9 @@ export class SessionView extends ItemView implements HoverParent {
 		if (this.current && view.file?.path !== this.currentFile) {
 			this.current = null;
 			this.currentFile = null;
-			if (this.simple && this.plugin.settings.listFollow) this.draw();
+			if (this.simple && this.plugin.settings.listFollow) this.reorder();
 		}
 		const editor = view.editor;
-		// A mouse left resting on the side bar: the rows move into order now.
-		if (this.held && !this.inUse()) this.letGo();
 		const size = editor.getValue().length;
 		let heading = "";
 		let at = -1;
@@ -226,7 +209,7 @@ export class SessionView extends ItemView implements HoverParent {
 		const edited = this.lastSize !== null && this.lastSize !== size;
 		this.lastSize = size;
 		// Not while you type: once the note is still, the words of this section go on top.
-		if (!edited && this.simple && this.plugin.settings.listFollow && this.plugin.settings.listSort === "due" && this.followSection(editor)) this.draw();
+		if (!edited && this.simple && this.plugin.settings.listFollow && this.plugin.settings.listSort === "due" && this.followSection(editor)) this.reorder();
 		// The note is changing (you type, or a check colors your words): look again once it is still.
 		if (edited || key === this.lastHeading) return;
 		this.lastHeading = key;
@@ -243,7 +226,7 @@ export class SessionView extends ItemView implements HoverParent {
 		// No answer in the list, but this was checked before: that answer comes back, with no new AI call.
 		if (!it.ai && !it.grade) {
 			void this.plugin.restoreCheck(editor, it.topic.id).then((shown) => {
-				if (!shown && this.simple) this.draw();
+				if (!shown && this.simple) this.reorder();
 			});
 			return;
 		}
@@ -253,7 +236,13 @@ export class SessionView extends ItemView implements HoverParent {
 			it.open = true;
 			it.fromNote = true;
 		}
-		if (this.simple) this.draw();
+		if (this.simple) this.reorder();
+	}
+
+	/** You did something that should move the rows: they go into their order now. */
+	private reorder() {
+		this.held = null;
+		this.draw();
 	}
 
 	/** You worked on this topic just now: it is the current one, and later it goes to the bottom. */
@@ -322,6 +311,7 @@ export class SessionView extends ItemView implements HoverParent {
 
 	/** Draws again when no list is up, for example after settings change. */
 	refresh(always = false) {
+		if (always) this.held = null;
 		if (always || !this.running) this.draw();
 	}
 
@@ -714,8 +704,8 @@ export class SessionView extends ItemView implements HoverParent {
 			if (next > at && at >= 0) out.splice(at, 0, ...out.splice(next, 1));
 		}
 		if (s.listDesc) out.reverse();
-		// While you use the list, a row you grade or open does not move away under your mouse. New rows go last.
-		if (this.held && this.inUse()) {
+		// The rows keep their order until something should move them (see held). New rows go last.
+		if (this.held) {
 			const pos = new Map(this.held.map((id, n) => [id, n]));
 			out = out.sort((a, b) => (pos.get(a.topic.id) ?? 1e9) - (pos.get(b.topic.id) ?? 1e9));
 		}
