@@ -1,7 +1,7 @@
 // Quotes from the Obsi apps, cited with a link back to the highlight.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agoLabel, firstWords, headingAt, highlightBlockId, quoteCitation, topicLink } from "../src/cite";
+import { agoLabel, firstWords, headingAt, headingPlacement, highlightBlockId, quoteCitation, topicLink } from "../src/cite";
 import { headingFits } from "../src/text";
 
 test("the block id is the one the Obsi apps write (HighlightContext.blockId)", () => {
@@ -55,4 +55,11 @@ test("a heading for Find and cite and Gather goes at the level asked, 1 to 6", (
 	assert.equal(headingAt(3, "[[Heart]]"), "### [[Heart]]");
 	assert.equal(headingAt(0, "x"), "# x");
 	assert.equal(headingAt(9, "x"), "###### x");
+});
+
+test("a heading goes on lines of its own, with a blank line after words above it", () => {
+	assert.deepEqual(headingPlacement("I was writing", "", "## T"), { from: 13, text: "\n\n## T\n" });
+	assert.deepEqual(headingPlacement("", "A paragraph.", "## T"), { from: 0, text: "\n## T\n" });
+	assert.deepEqual(headingPlacement("", "", "## T"), { from: 0, text: "## T\n" });
+	assert.deepEqual(headingPlacement("  ", "", "## T"), { from: 0, text: "## T\n" });
 });

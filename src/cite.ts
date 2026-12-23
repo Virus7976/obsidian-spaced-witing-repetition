@@ -51,3 +51,13 @@ export function agoLabel(at: number, now = Date.now()): string {
 	if (h < 24) return `${h}h ago`;
 	return `${Math.round(h / 24)}d ago`;
 }
+
+/**
+ * Where a heading goes at the cursor: after the cursor's line when it has words, with a blank line above it when
+ * the line before has words (the way Clips and Reel put a quote in). Returns what replaces the line from `from` to
+ * its end; the cursor goes at the end of the text, under the heading, ready to write.
+ */
+export function headingPlacement(line: string, prev: string, head: string): { from: number; text: string } {
+	if (line.trim()) return { from: line.length, text: `\n\n${head}\n` };
+	return { from: 0, text: `${prev.trim() ? "\n" : ""}${head}\n` };
+}

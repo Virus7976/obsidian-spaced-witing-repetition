@@ -3,9 +3,12 @@
 ## 0.18.0 (not released yet)
 
 - **Fuzzy on phone.** Tap Fuzzy on a highlight or word in an Obsi app's quick look, and its row here says **Fuzzy on phone**, in place of its kind. Point at it to see when. It goes once you write about it here.
-- **A quote or highlight goes in as a citation.** **Insert a heading that links to it** on a quote puts its first words as the heading, the quote, and its source linked to the highlight in its note (`[[Note#^hl-…|Source]]`). Write under it.
+- **A quote or highlight goes in as a citation.** **Cite it in your note** on a quote puts its first words as the heading, the quote, and its source linked to the highlight in its note (`[[Note#^hl-…|Source]]`). Write under it.
 - **Open where it was highlighted.** A highlight from an Obsi app has **Open note** when its note is in the vault, and **Open where it was highlighted** in its menu. It opens at the highlight. Found by the block id the app writes, so no note is read.
-- **Your topics in Find and cite.** With the **Clips** plugin on, its **Find and cite** finds your topics next to your clips. Enter puts in the same heading as **Insert a heading that links to a topic**, Shift+Enter a link inside your sentence, Ctrl+Enter opens the note. Topics your note links to come first. **Gather** in Clips can add topics to its outline, each a heading to write under. Nothing runs until you open it, and nothing changes without Clips.
+- **Your topics in Find and cite.** With the **Clips** plugin on, its **Find and cite** finds your topics next to your clips. Enter puts in the same heading as **Insert a topic heading**, Shift+Enter a link inside your sentence, Ctrl+Enter opens the note. Topics your note links to come first. **Gather** in Clips can add topics to its outline, each a heading to write under. Nothing runs until you open it, and nothing changes without Clips.
+- **Insert a topic heading** is the new, shorter name of Insert a heading that links to a topic. Your hotkey stays.
+- **A heading under a paragraph gets a blank line above it**, the same as a quote from Clips or Reel. The cursor goes under the heading, ready to write.
+- **Insert a topic heading with no topics yet** says how to add one.
 - `main.js` is smaller: 293 KB, was 452 KB. What's new keeps the last versions; the rest is on GitHub.
 
 ## 0.17.1 (22 Dec 2026)

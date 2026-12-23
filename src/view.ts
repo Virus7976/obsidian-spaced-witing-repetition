@@ -680,8 +680,8 @@ export class SessionView extends ItemView implements HoverParent {
 		m.addItem((i) =>
 			i
 				.setSection("open")
-				.setTitle("Insert a heading that links to it")
-				.setIcon("heading")
+				.setTitle(it.topic.obsi?.kind === "quote" || it.topic.obsi?.kind === "highlight" ? "Cite it in your note" : "Insert a heading for it")
+				.setIcon(it.topic.obsi?.kind === "quote" || it.topic.obsi?.kind === "highlight" ? "quote" : "heading")
 				.onClick(() => {
 					// It puts the heading for the topic the mouse is on: this one, for this one click.
 					const was = this.plugin.hoverTopic;

@@ -163,7 +163,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		});
 		this.addCommand({
 			id: "insert-topic-heading",
-			name: "Insert a heading that links to a topic",
+			name: "Insert a topic heading",
 			icon: "link",
 			callback: () => this.insertTopicHeading(),
 		});

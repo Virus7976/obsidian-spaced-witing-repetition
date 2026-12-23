@@ -1,7 +1,7 @@
 // Insert topic heading: pick a topic, get a heading that links to it.
 import { FuzzySuggestModal, type App, type Editor } from "obsidian";
 import type { Topic } from "./view";
-import { headingAt, topicLink } from "./cite";
+import { headingAt, headingPlacement, topicLink } from "./cite";
 
 /** "## [[2026-12-08_school_Heart_v1#Chambers|Chambers]]": a link to the part, with its name to show. */
 export function topicHeading(t: Topic, level = 2): string {
@@ -14,8 +14,9 @@ export function topicHeading(t: Topic, level = 2): string {
 export function putHeading(editor: Editor, head: string): void {
 	const cur = editor.getCursor();
 	const line = editor.getLine(cur.line);
-	const from = line.trim() ? { line: cur.line, ch: line.length } : { line: cur.line, ch: 0 };
-	const text = `${line.trim() ? "\n\n" : ""}${head}\n`;
+	const put = headingPlacement(line, cur.line > 0 ? editor.getLine(cur.line - 1) : "", head);
+	const from = { line: cur.line, ch: put.from };
+	const text = put.text;
 	editor.replaceRange(text, from, { line: cur.line, ch: line.length });
 	editor.setCursor(editor.offsetToPos(editor.posToOffset(from) + text.length));
 }
@@ -66,6 +67,7 @@ export class TopicPicker extends FuzzySuggestModal<Topic> {
 	) {
 		super(app);
 		this.setPlaceholder(TYPE_HINT);
+		this.emptyStateText = topics.length ? "No topic matches. Try fewer letters." : "No topics yet. Right-click a note and pick Write about this later.";
 		vimKeys(this.inputEl, (on) => this.setPlaceholder(on ? MOVE_HINT : TYPE_HINT));
 	}
 	getItems(): Topic[] {

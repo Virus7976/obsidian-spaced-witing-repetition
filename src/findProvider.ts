@@ -2,7 +2,7 @@
 //
 // Clips asks every plugin that can be searched with the workspace event "obsi:providers" when its picker opens.
 // Spaced Writing answers with a provider; Clips calls items() once, searches and ranks the topics next to your
-// clips, and Enter puts in the same heading as Insert a heading that links to a topic. Nothing runs until then,
+// clips, and Enter puts in the same heading as Insert a topic heading. Nothing runs until then,
 // and topics come from Obsidian's own cache of your notes, never a read. Without Clips, nothing asks.
 //
 // The shapes are the ones in Clips' src/find.ts. Keep them in step. Highlights and quotes are left to Clips: it
