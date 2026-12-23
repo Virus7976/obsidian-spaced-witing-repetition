@@ -1,7 +1,6 @@
 // Check my words: the paragraph you are writing in. AI's answers show under each word in the side bar.
 import type { Editor } from "obsidian";
 import { wordsIn } from "./cards";
-import { isFilmQuote } from "./films";
 import { hashId } from "./text";
 
 /** A paragraph's key for its saved check: the same after the colors go in, or a space changes. */
@@ -157,10 +156,21 @@ export function splitParas(text: string): string[] {
 	return text.split(/(\n\s*\n)/);
 }
 
-/** The text without the film quotes the plugin put in: those words are not yours. */
+/**
+ * A paragraph that is only a quote: "> text", or a quote callout, as the Clips plugin and the film card put in.
+ * Its words are not yours, so they are not checked. What you write in any other callout is yours.
+ */
+export function isQuote(para: string): boolean {
+	const lines = para.trim().split("\n");
+	if (!lines.every((l) => /^\s*>/.test(l))) return false;
+	const callout = /^\s*>\s*\[!([^\]|]+)/.exec(lines[0]);
+	return !callout || /^(quote|cite)$/i.test(callout[1].trim());
+}
+
+/** The text without the quotes in it. */
 export function ownWords(text: string): string {
 	return splitParas(text)
-		.filter((p) => !isFilmQuote(p))
+		.filter((p) => !isQuote(p))
 		.join("");
 }
 
@@ -173,7 +183,7 @@ export function usesIn(text: string, words: string[], max = 60): { word: string;
 	const out: { word: string; found: string; para: number; n: number; sentence: string }[] = [];
 	const count = new Map<string, number>();
 	parts.forEach((p, i) => {
-		if (i % 2 || !p.trim() || isFilmQuote(p)) return;
+		if (i % 2 || !p.trim() || isQuote(p)) return;
 		for (const h of wordsIn(p, words, max)) {
 			const n = count.get(h.word) ?? 0;
 			count.set(h.word, n + 1);

@@ -1,5 +1,5 @@
 // Write about a film: one film you watched, with one question, at the top of the list. The films are the
-// notes the Reel plugin keeps (type: film or tv, status: watched). They are only read, never changed.
+// notes the Reel plugin keeps (type: film or tv, status: watched), and the ObsiTube app's film notes. They are only read, never changed.
 // No Obsidian parts, so it can be tested on its own.
 
 /** A film or series you watched. */
@@ -59,22 +59,25 @@ const PASS_DAYS = 14;
 const FRESH_DAYS = 7;
 
 /**
- * Reads a Reel note's properties. Null when it is not a film or series you watched to the end. any: also
+ * Reads the properties of a Reel note, or of an ObsiTube film note with a day you watched it. Null when it is not a film or series you watched to the end. any: also
  * one that is not marked as watched, for when you pick a film yourself.
  */
 export function readFilm(fm: Record<string, unknown> | null | undefined, path: string, any = false): Film | null {
-	if (!fm || (fm.type !== "film" && fm.type !== "tv")) return null;
-	const watched = fm.status === "watched" || fm.status === "completed";
+	if (!fm) return null;
+	const tube = fm.type === "obsitube-movie";
+	if (!tube && fm.type !== "film" && fm.type !== "tv") return null;
+	const watched = tube ? typeof fm.watched === "string" && !!fm.watched : fm.status === "watched" || fm.status === "completed";
 	if (!watched && !any) return null;
 	const title = typeof fm.title === "string" || typeof fm.title === "number" ? String(fm.title).trim() : "";
 	if (!title) return null;
 	const tmdb = Number(fm.tmdb_id) || undefined;
 	const rating = Number(fm.rating);
 	const characters = strings(fm.characters);
+	const day = tube ? fm.watched : fm.last_watched_date;
 	const lead = leadName(characters[0]);
 	const second = leadName(characters[1]);
 	return {
-		id: tmdb ? `${fm.type}:${tmdb}` : path,
+		id: tmdb ? `${fm.type === "tv" ? "tv" : "film"}:${tmdb}` : path,
 		path,
 		title,
 		year: Number(fm.year) || undefined,
@@ -84,12 +87,19 @@ export function readFilm(fm: Record<string, unknown> | null | undefined, path: s
 		characters,
 		director: strings(fm.director).map(linkText)[0] || undefined,
 		genres: strings(fm.genres).map(linkText),
-		seen: /^\d{4}-\d{2}-\d{2}/.exec(typeof fm.last_watched_date === "string" ? fm.last_watched_date : "")?.[0],
+		seen: /^\d{4}-\d{2}-\d{2}/.exec(typeof day === "string" ? day : "")?.[0],
 		times: Number(fm.watch_count) || undefined,
 		unmarked: watched ? undefined : true,
 		tmdb,
 		poster: typeof fm.poster === "string" && fm.poster && !/^https?:/.test(fm.poster) ? fm.poster : undefined,
 	};
+}
+
+/** Each film once: Reel's note when there is one, since it knows more, else the one ObsiTube wrote. */
+export function oneEach(films: { film: Film; tube: boolean }[]): Film[] {
+	const out = new Map<string, Film>();
+	for (const { film } of [...films].sort((a, b) => Number(a.tube) - Number(b.tube))) if (!out.has(film.id)) out.set(film.id, film);
+	return [...out.values()];
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && !!x.trim());
@@ -153,11 +163,11 @@ export function filmNoteLines(markdown: string, characters: string[] = []): { qu
 		question = null;
 		const head = /^#{1,6}\s+(.*)$/.exec(line);
 		if (head) {
-			// "## 5 Sep 2026 · ★★★★" is a review of that day. "## Notes" is yours too. Any other part is not read.
-			day = /^\d{1,2} \p{L}+ \d{4}/u.exec(head[1])?.[0] ?? (/^notes$/i.test(head[1].trim()) ? "" : null);
+			// "## 5 Sep 2026 · ★★★★" is a review of that day. "## Notes" and ObsiTube's "## Review" are yours too. Any other part is not read.
+			day = /^\d{1,2} \p{L}+ \d{4}/u.exec(head[1])?.[0] ?? (/^(notes|review)$/i.test(head[1].trim()) ? "" : null);
 			continue;
 		}
-		if (day === null || !line || /^(>|!\[|\||```|<|[-*+] |\d+\. )/.test(line) || /\[\[|\]\(|https?:/.test(line)) continue;
+		if (day === null || !line || /^(>|\^|!\[|\||```|<|[-*+] |\d+\. )/.test(line) || /\[\[|\]\(|https?:/.test(line)) continue;
 		const said = /^([\p{L}][\p{L} .'’-]{1,30}):\s+(.+)$/u.exec(line);
 		if (said && said[1].toLowerCase().split(/\s+/).some((w) => names.has(w))) {
 			const who = said[1].trim();
@@ -289,11 +299,6 @@ export function pickAsk(f: Film, lines: { quotes: Line[]; own: Line[] }, asked: 
 export function quoteBlock(a: { quote?: string; from?: string }): string {
 	if (!a.quote) return "";
 	return `> “${a.quote.replace(/[“”]/g, '"')}”${a.from ? ` (${a.from})` : ""}\n`;
-}
-
-/** A paragraph that is only such a quote. Its words are not yours, so they are not checked. */
-export function isFilmQuote(para: string): boolean {
-	return /^\s*> “[^\n]*$/.test(para.trimEnd());
 }
 
 /**

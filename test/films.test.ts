@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askKey, filmAsks, filmNoteLines, filmOrder, filmQuotes, isFilmQuote, pickAsk, pickFilm, quoteBlock, readFilm, type Film } from "../src/films";
-import { ownWords, usesIn } from "../src/wordCheck";
+import { askKey, filmAsks, filmNoteLines, filmOrder, filmQuotes, oneEach, pickAsk, pickFilm, quoteBlock, readFilm, type Film } from "../src/films";
+import { isQuote, ownWords, usesIn } from "../src/wordCheck";
 
 const DAY = 24 * 60 * 60 * 1000;
 const fm = { type: "film", status: "watched", title: "Arrival", year: 2016, tmdb_id: 329865, rating: 4.5, characters: ["Louise Banks", "Ian Donnelly"], poster: "Movies/_posters/329865.jpg" };
@@ -15,6 +15,17 @@ test("readFilm: only films and series you watched", () => {
 	assert.equal(readFilm(undefined, "a.md"), null);
 	assert.equal(readFilm({ type: "film", status: "watched", title: 1917 }, "b.md")?.title, "1917");
 	assert.equal(readFilm({ ...fm, poster: "https://x.org/a.jpg" }, "a.md")?.poster, undefined);
+});
+
+test("readFilm: a film only ObsiTube has yet, and each film once", () => {
+	const tube = readFilm({ type: "obsitube-movie", title: "Breach", year: 2007, tmdb_id: 4169, watched: "2026-12-22", rating: 2.5 }, "Obsi/Breach.md")!;
+	assert.equal(tube.id, "film:4169");
+	assert.equal(tube.seen, "2026-12-22");
+	assert.equal(readFilm({ type: "obsitube-movie", title: "Later", tmdb_id: 1 }, "x.md"), null);
+	const reel = readFilm({ ...fm, title: "Breach", tmdb_id: 4169 }, "Movies/Breach.md")!;
+	assert.deepEqual(oneEach([{ film: tube, tube: true }, { film: reel, tube: false }]).map((f) => f.path), ["Movies/Breach.md"]);
+	assert.deepEqual(oneEach([{ film: tube, tube: true }]).map((f) => f.path), ["Obsi/Breach.md"]);
+	assert.deepEqual(filmNoteLines("## Review\n\nIt was weak storytelling to me.\n\n^hl-9f1176a93abe42f9aaaaaaaaaaaa\n").own.map((l) => l.text), ["It was weak storytelling to me."]);
 });
 
 test("readFilm: the lead is a real name only", () => {
@@ -74,8 +85,12 @@ test("pickAsk: what a quote means to you, and no question twice until all were a
 test("quoteBlock: the words of a quote in your note are not checked as yours", () => {
 	const q = quoteBlock({ quote: "It is a didactic “tale”.", from: "Ian" });
 	assert.equal(q, "> “It is a didactic \"tale\".” (Ian)\n");
-	assert.ok(isFilmQuote(q));
-	assert.ok(!isFilmQuote("> my own quote"));
+	assert.ok(isQuote(q));
+	assert.ok(isQuote("> [!quote] [[Breach (2007)|Breach]] · [53:41](obsitube://movie/x?t=3221)\n> Go to work, do your job."));
+	assert.ok(isQuote("> A line.\n>\n> — [[Breach (2007)|Breach]]"));
+	assert.ok(!isQuote("> [!note] My answer\n> I think that."));
+	assert.ok(!isQuote("> A line.\nMy own words."));
+	assert.ok(!isQuote("My words."));
 	const text = `${q}\nTo me, a didactic film teaches.`;
 	assert.equal(ownWords(text).trim(), "To me, a didactic film teaches.");
 	const uses = usesIn(text, ["didactic"]);

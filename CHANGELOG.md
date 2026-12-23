@@ -1,5 +1,11 @@
 # What's new
 
+## 0.17.1 (22 Dec 2026)
+
+- **A film you just watched in ObsiTube is in the list**, also before Reel has it.
+- **The words in a quote are not checked as yours.** This is for quotes from the **Clips** plugin too, and for any plain quote or quote callout in your text.
+- **Check my words works from a blank line.** After you put a quote in, the cursor is on an empty line: the check now reads what you wrote under the heading.
+
 ## 0.17.0 (22 Dec 2026)
 
 - **What does this quote mean to you?** A quote from the film now shows above its question, and you answer with your words. The quote goes into your note too, above your text. Its words are not checked as yours.

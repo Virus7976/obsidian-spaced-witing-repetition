@@ -4,7 +4,7 @@ import { BUILT_IN, EMOJI_URL, parseEmojibase, type Emoji } from "./emoji";
 import { EmojiModal } from "./emojiModal";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
-import { askKey, type Film, filmNoteLines, type FilmNow, filmOrder, filmQuotes, type Line, pickAsk, pickFilm, readFilm } from "./films";
+import { askKey, type Film, filmNoteLines, type FilmNow, filmOrder, filmQuotes, type Line, oneEach, pickAsk, pickFilm, readFilm } from "./films";
 import { FilmPicker } from "./filmPicker";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
 import { appCardId, editCardBack, fromAppCard, goodTexts, itemTitle, mergeItems, newlySeen, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
@@ -664,14 +664,15 @@ export default class SpacedWritingPlugin extends Plugin {
 		return !!now && dayEnd(now.film.at) === dayEnd(Date.now());
 	}
 
-	/** Every film and series you watched, from Reel's notes. any: also the ones not marked as watched. */
+	/** Every film and series you watched, from the notes of Reel and ObsiTube. any: also the ones not marked as watched. */
 	private watchedFilms(any = false): Film[] {
-		const out: Film[] = [];
+		const out: { film: Film; tube: boolean }[] = [];
 		for (const f of this.app.vault.getMarkdownFiles()) {
-			const film = readFilm(this.app.metadataCache.getFileCache(f)?.frontmatter, f.path, any);
-			if (film) out.push(film);
+			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+			const film = readFilm(fm, f.path, any);
+			if (film) out.push({ film, tube: fm?.type === "obsitube-movie" });
 		}
-		return out;
+		return oneEach(out);
 	}
 
 	/** Puts another film at the top. `passed`: you did not want the one that is up. */
@@ -688,7 +689,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	chooseFilm() {
 		const films = filmOrder(this.watchedFilms(true));
 		if (!films.length) {
-			new Notice("No films found. They come from the Reel plugin.");
+			new Notice("No films found. They come from the Reel plugin and the ObsiTube app.");
 			return;
 		}
 		new FilmPicker(this.app, films, (f) => {
@@ -1477,13 +1478,14 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * about opens, with the paragraph as your answer. And AI checks each saved word in it.
 	 */
 	async checkWords(editor: Editor) {
-		const text = paragraphAt(editor);
+		// Everything under the heading above is checked, words and topic (a setting can make it the paragraph).
+		const sec = sectionAt(editor);
+		// On a blank line, as after a quote you put in: what you wrote under the heading.
+		const text = paragraphAt(editor) || (this.settings.ai.checkScope === "paragraph" ? "" : sec.text);
 		if (!text) {
 			new Notice("Put the cursor in a paragraph you wrote.");
 			return;
 		}
-		// Everything under the heading above is checked, words and topic (a setting can make it the paragraph).
-		const sec = sectionAt(editor);
 		const heading = sec.heading;
 		const whole = this.settings.ai.checkScope === "paragraph" ? text : sec.text || text;
 		const topicKey = checkKey(whole);
@@ -1506,7 +1508,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			}
 		}
 		const v = this.views()[0];
-		const topic = v && heading ? await v.checkWriting(whole, heading) : false;
+		const topic = v && heading ? await v.checkWriting(ownWords(whole).trim() || whole, heading) : false;
 		if (!this.ai.usable()) {
 			if (topic === false) new Notice("Check my words needs AI. Turn it on in Settings → Spaced Writing → AI check.");
 			return;
