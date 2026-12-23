@@ -1,5 +1,14 @@
 # What's new
 
+## 0.17.0 (22 Dec 2026)
+
+- **What does this quote mean to you?** A quote from the film now shows above its question, and you answer with your words. The quote goes into your note too, above your text. Its words are not checked as yours.
+- **Choose a film.** Just watched one? Click the search icon under the film, or use the command **Choose a film to write about**. The one you watched last is on top. The film you choose stays until you write about it.
+- **Quotes come from your reviews too.** Lines you wrote down in Reel, such as “Nash: Infinite.” or words in quote marks, are used next to your ObsiTube highlights. A quote is never made up.
+- **Your own old words come back.** “You wrote this. Do you still think so?”, with the day you wrote it.
+- **More questions**, from what Reel knows: the director, the kind of film, two characters, how many times you watched it, and the end. **Another question** (the question icon) gives a new one for the same film, and none comes twice until you had them all.
+- **A film you watched this week comes first**, while you still remember it well.
+
 ## 0.16.0 (22 Dec 2026)
 
 - **Write about a film.** Each new list now starts with one film or series you watched, with its poster and a question. Click **Write about it**: a heading that links to the film goes into your note. Write there with a few words from your list, so you practice the words and remember the film. The films come from the **Reel** plugin. With no film notes, nothing shows. Turn it off in Settings → Writing → Order.

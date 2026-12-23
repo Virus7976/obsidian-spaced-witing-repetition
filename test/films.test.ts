@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filmAsks, filmQuotes, pickAsk, pickFilm, readFilm, type Film } from "../src/films";
+import { askKey, filmAsks, filmNoteLines, filmOrder, filmQuotes, isFilmQuote, pickAsk, pickFilm, quoteBlock, readFilm, type Film } from "../src/films";
+import { ownWords, usesIn } from "../src/wordCheck";
 
 const DAY = 24 * 60 * 60 * 1000;
 const fm = { type: "film", status: "watched", title: "Arrival", year: 2016, tmdb_id: 329865, rating: 4.5, characters: ["Louise Banks", "Ian Donnelly"], poster: "Movies/_posters/329865.jpg" };
@@ -34,14 +35,60 @@ test("filmQuotes: your lines, not AI's callouts", () => {
 	assert.deepEqual(filmQuotes(`> ==🟡${"long ".repeat(40)}==`), []);
 });
 
-test("filmAsks: a quote only when you saved one, stars only when you gave them", () => {
+test("filmAsks: only from what the note has", () => {
+	const f = readFilm({ ...fm, director: ["[[Movies/People/Denis Villeneuve|Denis Villeneuve]]"], genres: ["Science Fiction", "constructor"], watch_count: 2 }, "a.md")!;
+	const all = filmAsks(f).map((a) => a.ask);
+	assert.ok(all.some((a) => a.includes("4.5 stars")));
+	assert.ok(all.some((a) => a.startsWith("Denis Villeneuve made Arrival.")));
+	assert.ok(all.some((a) => a.includes("Louise Banks and Ian Donnelly")));
+	assert.ok(all.some((a) => a.includes("2 times")));
+	assert.ok(all.some((a) => a.includes("about our own time")));
+	assert.ok(!filmAsks({ id: "x", path: "x", title: "X" }).some((a) => /star|undefined|made X/.test(a.ask)));
+});
+
+test("filmNoteLines: dialogue you wrote down is a quote, the rest is yours", () => {
+	const note = `---\ntype: film\n---\n\n## Notes\n\n## 15 Nov 2026 Â· ★★★★\n\nHe says, "Everyone has to deal with past projections of themselves." This is true.\n\nSkip the small talk and go for what you want.\n\nNice.\n\nNash: Classes will dull your mind.\nAlicia: How do you know for sure?\nNash: I just believe it.\nAlicia: But it is not proven yet.\nReminder: buy the soundtrack for the car\n\n> [!info] AI text that is long enough to count here\n\n## Season 1\n\nNot a review, so this part is not read at all.\n`;
+	const { quotes, own } = filmNoteLines(note, ["John Nash", "Alicia Nash"]);
+	assert.deepEqual(quotes, [{ text: "Everyone has to deal with past projections of themselves." }, { text: "Classes will dull your mind.", from: "Nash" }, { text: "Alicia: How do you know for sure? Nash: I just believe it." }]);
+	assert.deepEqual(own, [
+		{ text: "Skip the small talk and go for what you want.", from: "15 Nov 2026" },
+		{ text: "Reminder: buy the soundtrack for the car", from: "15 Nov 2026" },
+	]);
+	const long = filmNoteLines(`## Notes\n\n${"word ".repeat(60)}`).own[0].text;
+	assert.ok(long.length <= 141 && long.endsWith("word…"));
+	assert.deepEqual(filmNoteLines(""), { quotes: [], own: [] });
+});
+
+test("pickAsk: what a quote means to you, and no question twice until all were asked", () => {
 	const f = readFilm(fm, "a.md")!;
-	assert.ok(!filmAsks(f, []).some((a) => a.includes("“")));
-	assert.ok(filmAsks(f, ["A line here."]).some((a) => a.startsWith("“A line here.”")));
-	assert.ok(filmAsks(f, []).some((a) => a.includes("4.5 stars")));
-	assert.ok(!filmAsks({ ...f, rating: undefined, lead: undefined }, []).some((a) => /star|undefined/.test(a)));
-	const first = pickAsk(f, [], "", () => 0);
-	assert.notEqual(pickAsk(f, [], first, () => 0), first);
+	const lines = { quotes: [{ text: "A line here.", from: "Ian" }], own: [{ text: "I liked the calm start of it." }] };
+	assert.deepEqual(pickAsk(f, lines, [], () => 0), { ask: "What does this quote mean to you?", quote: "A line here.", from: "Ian" });
+	const asked: string[] = [];
+	const total = 5 + 3 + filmAsks(f).length;
+	for (let i = 0; i < total; i++) asked.push(askKey(pickAsk(f, lines, asked)));
+	assert.equal(new Set(asked).size, total);
+	assert.notEqual(askKey(pickAsk(f, lines, asked)), asked[asked.length - 1]);
+	assert.equal(pickAsk(f, { quotes: [], own: [] }).quote, undefined);
+});
+
+test("quoteBlock: the words of a quote in your note are not checked as yours", () => {
+	const q = quoteBlock({ quote: "It is a didactic “tale”.", from: "Ian" });
+	assert.equal(q, "> “It is a didactic \"tale\".” (Ian)\n");
+	assert.ok(isFilmQuote(q));
+	assert.ok(!isFilmQuote("> my own quote"));
+	const text = `${q}\nTo me, a didactic film teaches.`;
+	assert.equal(ownWords(text).trim(), "To me, a didactic film teaches.");
+	const uses = usesIn(text, ["didactic"]);
+	assert.equal(uses.length, 1);
+	assert.equal(uses[0].para, 2);
+	assert.equal(quoteBlock({}), "");
+});
+
+test("filmOrder: watched last first, then the ones not marked", () => {
+	const film = (id: string, o: Partial<Film> = {}): Film => ({ id, path: id, title: id, ...o });
+	const list = [film("b"), film("z", { unmarked: true, seen: "2026-12-30" }), film("a"), film("old", { seen: "2026-01-01" }), film("new", { seen: "2026-12-19" })];
+	assert.deepEqual(filmOrder(list).map((f) => f.id), ["new", "old", "a", "b", "z"]);
+	assert.equal(readFilm({ ...fm, status: "watchlist" }, "a.md", true)?.unmarked, true);
 });
 
 test("pickFilm: never written first, a passed one waits, else the oldest", () => {
@@ -53,4 +100,5 @@ test("pickFilm: never written first, a passed one waits, else the oldest", () =>
 	assert.equal(pickFilm([a, b, c], { a: { wrote: 9 }, b: { wrote: 5 }, c: { wrote: 7 } }, "", now)?.id, "b");
 	assert.equal(pickFilm([a], {}, "a", now)?.id, "a");
 	assert.equal(pickFilm([], {}, "", now), null);
+	assert.equal(pickFilm([a, { ...b, seen: new Date(now - 2 * DAY).toISOString().slice(0, 10) }, c], {}, "", now, () => 0)?.id, "b");
 });

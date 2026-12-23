@@ -13,6 +13,7 @@ import type { WordCheck } from "./ai";
 import { paragraphAt, sectionAt, usesIn } from "./wordCheck";
 import { headingFits, shortName, topicFor, wholeMeaning } from "./text";
 import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
+import { quoteBlock } from "./films";
 import { changeText, cueImage, insertFilmHeading, insertQuestion, liveText, openFilmHeading } from "./vaultParts";
 
 export const VIEW_TYPE = "spaced-writing-panel";
@@ -403,15 +404,25 @@ export class SessionView extends ItemView implements HoverParent {
 		const head = main.createDiv({ cls: "sw-film-head" });
 		head.createEl("a", { cls: "internal-link sw-film-title", text: film.title, href: file.path, attr: { "data-href": file.path } });
 		wireLinks(this.app, head, file.path, this);
-		const other = head.createEl("button", { cls: "clickable-icon sw-film-other", attr: { type: "button", "aria-label": "Another film" } });
-		setIcon(other, "refresh-cw");
-		other.addEventListener("click", () => void this.plugin.nextFilm(true));
+		if (film.quote) {
+			const q = main.createEl("blockquote", { cls: "sw-film-quote", text: `“${film.quote}”` });
+			if (film.from) q.createDiv({ cls: "sw-film-from", text: film.from });
+		}
 		main.createDiv({ cls: "sw-film-ask", text: film.ask });
 		const words = this.items.filter((i) => i.topic.obsi?.kind === "word" && !i.topic.obsi.full).length;
 		if (words > 1) main.createDiv({ cls: "sw-film-hint", text: `Use ${Math.min(words, 3)} words from this list.` });
-		const go = main.createEl("button", { cls: "sw-film-go", text: film.note ? "Go to it" : "Write about it", attr: { type: "button" } });
+		const foot = main.createDiv({ cls: "sw-film-foot" });
+		const go = foot.createEl("button", { cls: "sw-film-go", text: film.note ? "Go to it" : "Write about it", attr: { type: "button" } });
 		if (film.note) setTooltip(go, `In ${film.note.replace(/\.md$/, "")}`);
 		go.addEventListener("click", () => void this.writeFilm());
+		const icon = (name: string, label: string, click: () => void) => {
+			const b = foot.createEl("button", { cls: "clickable-icon", attr: { type: "button", "aria-label": label } });
+			setIcon(b, name);
+			b.addEventListener("click", click);
+		};
+		icon("message-circle-question", "Another question", () => void this.plugin.nextAsk());
+		icon("shuffle", "Another film", () => void this.plugin.nextFilm(true));
+		icon("search", "Choose a film", () => this.plugin.chooseFilm());
 	}
 
 	/** Puts the film's heading in your note. When it is there already, goes to it. */
@@ -420,7 +431,7 @@ export class SessionView extends ItemView implements HoverParent {
 		if (!now) return;
 		try {
 			if (now.film.note && (await openFilmHeading(this.app, now.film.note, now.file))) return;
-			const note = await insertFilmHeading(this.app, this.plugin.settings, now.file, now.film.title);
+			const note = await insertFilmHeading(this.app, this.plugin.settings, now.file, now.film.title, quoteBlock(now.film));
 			this.plugin.wroteFilm(note.path);
 			this.draw();
 		} catch (e) {

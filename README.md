@@ -69,7 +69,11 @@ It works like Obsidian's File explorer:
 
 ### Write about a film
 
-If you use the **Reel** plugin, each new list starts with one film or series you watched and a question about it. **Write about it** puts a heading that links to the film into your note. Write there with a few words from your list: you practice the words and remember the film. The round arrow brings another film. Your text then shows on the film's page in Reel. Turn it off in **Settings → Writing → Order → Write about a film**.
+If you use the **Reel** plugin, each new list starts with one film or series you watched and a question about it. **Write about it** puts a heading that links to the film into your note. Write there with a few words from your list: you practice the words and remember the film. Your text then shows on the film's page in Reel.
+
+The question can be about a quote (“What does this quote mean to you?”), about something you wrote in a review, or about the film. Quotes are only lines you saved: your ObsiTube highlights, and lines you wrote down in your Reel reviews. The three icons give another question, another film, or a list to **choose a film** from, with the one you watched last on top.
+
+Turn it off in **Settings → Writing → Order → Write about a film**.
 
 ## How much it shows
 
@@ -96,6 +100,7 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | --- | --- |
 | Start writing | Due ones first, then new ones. |
 | Add a heading for the next one | Puts the next name into your note as a heading. A picture gets "Picture". |
+| Choose a film to write about | Search your films and pick one. It goes to the top of the list. |
 | Write about the film in the list | Puts a heading that links to the film into your note, or goes to it when it is there. |
 | Check what I wrote | Opens the next one to check. |
 | Write about this note | Only the open note, due or not. |

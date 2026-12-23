@@ -411,7 +411,10 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-film-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--size-2-2); }
 .sw-film-head { display: flex; align-items: flex-start; gap: var(--size-4-1); align-self: stretch; }
 .sw-film-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: var(--font-semibold); }
+.sw-film-quote { margin: 0; padding-inline-start: var(--size-4-2); border-inline-start: 2px solid var(--interactive-accent); line-height: var(--line-height-tight); overflow-wrap: anywhere; }
+.sw-film-from { color: var(--text-muted); font-size: var(--sw-box-size); }
+.sw-film-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-2-1); margin-top: var(--size-2-2); }
 .sw-film-ask { line-height: var(--line-height-tight); text-wrap: pretty; overflow-wrap: anywhere; }
 .sw-film-hint { color: var(--text-muted); font-size: var(--sw-box-size); }
-button.sw-film-go { margin-top: var(--size-2-2); }
+button.sw-film-go { margin-inline-end: var(--size-2-2); }
 .is-mobile .sw-film-go { min-height: var(--touch-size-m); }

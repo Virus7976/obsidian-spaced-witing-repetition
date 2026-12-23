@@ -4,7 +4,8 @@ import { BUILT_IN, EMOJI_URL, parseEmojibase, type Emoji } from "./emoji";
 import { EmojiModal } from "./emojiModal";
 import { Ai, type AiTarget } from "./ai";
 import { AiSetupModal } from "./aiSetup";
-import { type Film, type FilmNow, filmQuotes, pickAsk, pickFilm, readFilm } from "./films";
+import { askKey, type Film, filmNoteLines, type FilmNow, filmOrder, filmQuotes, type Line, pickAsk, pickFilm, readFilm } from "./films";
+import { FilmPicker } from "./filmPicker";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
 import { appCardId, editCardBack, fromAppCard, goodTexts, itemTitle, mergeItems, newlySeen, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
 import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
@@ -22,7 +23,7 @@ import { AI_TAG, readWordNote, wiktionaryUrl, wordFileName, wordNoteReference, w
 import { HOVER_SOURCE } from "./links";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
 import { TopicPicker, topicHeading } from "./topicPicker";
-import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, splitParas, usesIn, worstPerWord } from "./wordCheck";
+import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, ownWords, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import { JumpLog } from "./jumpLog";
 import { oneAtATime } from "./serial";
@@ -143,6 +144,16 @@ export default class SpacedWritingPlugin extends Plugin {
 				const v = this.views()[0];
 				if (!v?.hasList || !this.filmNow()) return false;
 				if (!checking) void v.writeFilm();
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "choose-film",
+			name: "Choose a film to write about",
+			icon: "film",
+			checkCallback: (checking) => {
+				if (!this.settings.filmPrompt) return false;
+				if (!checking) this.chooseFilm();
 				return true;
 			},
 		});
@@ -653,11 +664,11 @@ export default class SpacedWritingPlugin extends Plugin {
 		return !!now && dayEnd(now.film.at) === dayEnd(Date.now());
 	}
 
-	/** Every film and series you watched, from Reel's notes. */
-	private watchedFilms(): Film[] {
+	/** Every film and series you watched, from Reel's notes. any: also the ones not marked as watched. */
+	private watchedFilms(any = false): Film[] {
 		const out: Film[] = [];
 		for (const f of this.app.vault.getMarkdownFiles()) {
-			const film = readFilm(this.app.metadataCache.getFileCache(f)?.frontmatter, f.path);
+			const film = readFilm(this.app.metadataCache.getFileCache(f)?.frontmatter, f.path, any);
 			if (film) out.push(film);
 		}
 		return out;
@@ -667,30 +678,72 @@ export default class SpacedWritingPlugin extends Plugin {
 	async nextFilm(passed = false) {
 		if (!this.settings.filmPrompt) return;
 		const old = this.data.film;
+		// The film you picked yourself waits for you, also on a new list.
+		if (!passed && old?.chosen && this.filmNow()) return;
 		if (passed && old && !old.note) this.data.films[old.id] = { ...this.data.films[old.id], passed: Date.now() };
-		const film = pickFilm(this.watchedFilms(), this.data.films, old?.id);
+		await this.showFilm(pickFilm(this.watchedFilms(), this.data.films, old?.id));
+	}
+
+	/** Pick a film from a list, the one you watched last first. */
+	chooseFilm() {
+		const films = filmOrder(this.watchedFilms(true));
+		if (!films.length) {
+			new Notice("No films found. They come from the Reel plugin.");
+			return;
+		}
+		new FilmPicker(this.app, films, (f) => {
+			void (async () => {
+				await this.showFilm(f, true);
+				// Not in the list yet: make the list, so you see the film.
+				if (this.views()[0]?.hasList) await this.openView();
+				else await this.startSession();
+			})();
+		}).open();
+	}
+
+	/** Another question about the film that is up. */
+	async nextAsk() {
+		const now = this.filmNow();
+		const film = now && readFilm(this.app.metadataCache.getFileCache(now.file)?.frontmatter, now.file.path, true);
+		if (film) await this.showFilm(film, now.film.chosen);
+	}
+
+	/** Puts this film at the top, with a question it did not have yet. */
+	private async showFilm(film: Film | null, chosen = false) {
 		if (film) {
-			const quotes = await this.quotesOf(film);
-			this.data.film = { id: film.id, path: film.path, title: film.title, ask: pickAsk(film, quotes, old?.id === film.id ? old.ask : ""), at: Date.now() };
+			const old = this.data.film?.id === film.id ? this.data.film : null;
+			const asked = old?.asked ?? [];
+			const a = pickAsk(film, await this.linesOf(film), asked);
+			this.data.film = {
+				id: film.id,
+				path: film.path,
+				title: film.title,
+				...a,
+				// Only the last ones: enough for every question of a film.
+				asked: [...asked, askKey(a)].slice(-60),
+				at: Date.now(),
+				...(chosen ? { chosen } : {}),
+			};
 		} else this.data.film = null;
 		this.saveSoon();
 		for (const v of this.views()) v.redraw();
 	}
 
-	/** The lines you highlighted in this film with ObsiTube. */
-	private async quotesOf(film: Film): Promise<string[]> {
-		if (!film.tmdb || !film.id.startsWith("film:")) return [];
-		const out: string[] = [];
+	/** Lines of this film: the ones you highlighted with ObsiTube, and the ones in your reviews in Reel. */
+	private async linesOf(film: Film): Promise<{ quotes: Line[]; own: Line[] }> {
+		const note = this.app.vault.getAbstractFileByPath(film.path);
+		const lines = note instanceof TFile ? filmNoteLines(await this.app.vault.cachedRead(note), film.characters) : { quotes: [], own: [] };
+		if (!film.tmdb || !film.id.startsWith("film:")) return lines;
 		for (const f of this.app.vault.getMarkdownFiles()) {
 			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
-			if (fm?.type === "obsitube-movie" && Number(fm.tmdb_id) === film.tmdb) out.push(...filmQuotes(await this.app.vault.cachedRead(f)));
+			if (fm?.type === "obsitube-movie" && Number(fm.tmdb_id) === film.tmdb) lines.quotes.push(...filmQuotes(await this.app.vault.cachedRead(f)).map((text) => ({ text })));
 		}
-		return out;
+		return lines;
 	}
 
 	/** The film's poster in the vault, as a src. A poster on the web is never loaded. */
 	filmPoster(file: TFile): string | null {
-		const poster = readFilm(this.app.metadataCache.getFileCache(file)?.frontmatter, file.path)?.poster;
+		const poster = readFilm(this.app.metadataCache.getFileCache(file)?.frontmatter, file.path, true)?.poster;
 		const pic = poster ? this.app.vault.getAbstractFileByPath(poster) : null;
 		return pic instanceof TFile ? this.app.vault.getResourcePath(pic) : null;
 	}
@@ -700,6 +753,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const film = this.data.film;
 		if (!film) return;
 		film.note = note;
+		delete film.chosen;
 		this.data.films[film.id] = { wrote: Date.now() };
 		this.saveSoon();
 	}
@@ -1484,6 +1538,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	 * a closed side bar.
 	 */
 	async checkText(text: string, quiet: boolean, editor?: Editor): Promise<string> {
+		const own = ownWords(text);
 		// The words in the side bar first: those are the ones you are writing with. Else every saved word.
 		const inList = [
 			...new Map(
@@ -1494,14 +1549,14 @@ export default class SpacedWritingPlugin extends Plugin {
 		].filter((o) => this.checkableWords().includes(o));
 		let items = inList;
 		let hits = wordsIn(
-			text,
+			own,
 			items.map((o) => o.word),
 			60,
 		);
 		if (!hits.length) {
 			items = this.checkableWords();
 			hits = wordsIn(
-				text,
+				own,
 				items.map((o) => o.word),
 				60,
 			);

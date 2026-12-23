@@ -174,10 +174,10 @@ export async function insertQuestion(app: App, s: Settings, topic: Topic, prompt
 }
 
 /**
- * Puts a heading that links to a film into the note you write in, with the cursor under it. The same
- * places as a question: after the line you are on, or at the end of today's note.
+ * Puts a heading that links to a film into the note you write in, with the cursor under it. The
+ * quote the question is about goes under it. The same places as a question: after the line you are on, or at the end of today's note.
  */
-export async function insertFilmHeading(app: App, s: Settings, film: TFile, title: string): Promise<TFile> {
+export async function insertFilmHeading(app: App, s: Settings, film: TFile, title: string, quote = ""): Promise<TFile> {
 	let view = s.writeIn === "open" ? openNote(app, { file: film }) : null;
 	let atEnd = false;
 	if (!view) {
@@ -197,16 +197,16 @@ export async function insertFilmHeading(app: App, s: Settings, film: TFile, titl
 	// After the whole line, so a sentence is never cut in two.
 	const at = view.editor.getCursor().line;
 	view.editor.setCursor({ line: at, ch: view.editor.getLine(at).length });
-	putBlock(view.editor, `## ${app.fileManager.generateMarkdownLink(film, file.path, "", title)}\n`, atEnd);
+	putBlock(view.editor, `## ${app.fileManager.generateMarkdownLink(film, file.path, "", title)}\n${quote ? `\n${quote}\n` : ""}`, atEnd);
 	return file;
 }
 
-/** Opens the note at the heading that links to this film. False when that heading is gone. */
+/** Opens the note at the last heading that links to this film. False when that heading is gone. */
 export async function openFilmHeading(app: App, path: string, film: TFile): Promise<boolean> {
 	const file = app.vault.getAbstractFileByPath(path);
 	if (!(file instanceof TFile)) return false;
 	const text = await liveText(app, file);
-	const line = text.split("\n").findIndex((l) => {
+	const isIt = (l: string) => {
 		const link = /^#{1,6}\s.*?(?:\[\[([^\]|#]+)|\]\(<?([^)>#]+))/.exec(l);
 		if (!link) return false;
 		let target = link[1] ?? link[2];
@@ -216,7 +216,8 @@ export async function openFilmHeading(app: App, path: string, film: TFile): Prom
 			// A "%" in the name, not an escape: use it as it is.
 		}
 		return app.metadataCache.getFirstLinkpathDest(target, file.path) === film;
-	});
+	};
+	const line = text.split("\n").map(isIt).lastIndexOf(true);
 	if (line < 0) return false;
 	const view = await editorFor(app, file);
 	const pos = { line, ch: view.editor.getLine(line).length };

@@ -1,6 +1,7 @@
 // Check my words: the paragraph you are writing in. AI's answers show under each word in the side bar.
 import type { Editor } from "obsidian";
 import { wordsIn } from "./cards";
+import { isFilmQuote } from "./films";
 import { hashId } from "./text";
 
 /** A paragraph's key for its saved check: the same after the colors go in, or a space changes. */
@@ -156,6 +157,13 @@ export function splitParas(text: string): string[] {
 	return text.split(/(\n\s*\n)/);
 }
 
+/** The text without the film quotes the plugin put in: those words are not yours. */
+export function ownWords(text: string): string {
+	return splitParas(text)
+		.filter((p) => !isFilmQuote(p))
+		.join("");
+}
+
 /**
  * Each use of each saved word, paragraph by paragraph. n: which use of that word it is (0: the first).
  * A word used in two paragraphs is checked in both. sentence: where it is, when the word is used again.
@@ -165,7 +173,7 @@ export function usesIn(text: string, words: string[], max = 60): { word: string;
 	const out: { word: string; found: string; para: number; n: number; sentence: string }[] = [];
 	const count = new Map<string, number>();
 	parts.forEach((p, i) => {
-		if (i % 2 || !p.trim()) return;
+		if (i % 2 || !p.trim() || isFilmQuote(p)) return;
 		for (const h of wordsIn(p, words, max)) {
 			const n = count.get(h.word) ?? 0;
 			count.set(h.word, n + 1);
