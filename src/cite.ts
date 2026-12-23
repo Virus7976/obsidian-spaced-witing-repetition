@@ -28,6 +28,21 @@ export function quoteCitation(quote: string, source: string, link: string): stri
 	return [`## ${firstWords(quote)}`, "", ...lines, ...(cite ? [">", `> ${cite}`] : [])].join("\n");
 }
 
+/**
+ * A link to a topic: "[[Heart#Chambers|Chambers]]", or "[[Heart]]" for a whole note. `name` is shown when it is not
+ * the link itself.
+ */
+export function topicLink(basename: string, part: string | undefined, name: string): string {
+	const shown = (part ?? name).replace(/[[\]|#]/g, " ").trim();
+	const target = `${basename}${part ? `#${part}` : ""}`;
+	return `[[${target}${shown && shown !== target ? `|${shown}` : ""}]]`;
+}
+
+/** A heading at `level` (1 to 6): "## text". */
+export function headingAt(level: number, text: string): string {
+	return `${"#".repeat(Math.max(1, Math.min(6, level)))} ${text}`;
+}
+
 /** "2h ago", "3d ago": how long since `at`. */
 export function agoLabel(at: number, now = Date.now()): string {
 	const m = Math.max(0, Math.round((now - at) / 60000));

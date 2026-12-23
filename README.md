@@ -193,6 +193,7 @@ The four apps are built on one shared library, [obsi-core](https://github.com/Vi
 - **The timer peeks in every app.** While ObsiTime runs, ObsiTube, ObsiRead and ObsiLearn show it now and then. Tap it for Stop, Switch or Open ObsiTime.
 - **One tap between apps.** Hold the bottom bar to switch apps, or swipe it sideways for the next one. A link shared to the wrong app is passed to the right one.
 - **Set up once.** A new app offers "Set up like ObsiRead": the same vault and the same tags, in one tap. Your look, your saved words and your review are shared too.
+- **Find and cite, everything at once.** With **Clips** on, its **Find and cite** searches your topics next to your clips and Reel's film quotes. Enter puts in the topic's heading, Shift+Enter a link, Ctrl+Enter opens the note. Gather in Clips can add the topics your note links to or shares a tag with.
 - **Words you save, written about later.** A word saved in any app joins one vocabulary. **Spaced Writing** brings it into your list, and a review on either side sets the same next date.
 
 ### Sync

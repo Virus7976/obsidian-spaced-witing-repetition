@@ -1,14 +1,23 @@
 // Insert topic heading: pick a topic, get a heading that links to it.
-import { FuzzySuggestModal, type App } from "obsidian";
+import { FuzzySuggestModal, type App, type Editor } from "obsidian";
 import type { Topic } from "./view";
+import { headingAt, topicLink } from "./cite";
 
 /** "## [[2026-12-08_school_Heart_v1#Chambers|Chambers]]": a link to the part, with its name to show. */
-export function topicHeading(t: Topic): string {
-	if (t.obsi) return `## ${t.obsi.word}`;
-	if (!t.file) return `## ${t.title}`;
-	const name = (t.part ?? t.title).replace(/[[\]|#]/g, " ").trim();
-	const target = `${t.file.basename}${t.part ? `#${t.part}` : ""}`;
-	return `## [[${target}${name && name !== target ? `|${name}` : ""}]]`;
+export function topicHeading(t: Topic, level = 2): string {
+	if (t.obsi) return headingAt(level, t.obsi.word);
+	if (!t.file) return headingAt(level, t.title);
+	return headingAt(level, topicLink(t.file.basename, t.part, t.title));
+}
+
+/** Puts a heading on lines of its own at the cursor's line, and the cursor under it, ready to write. */
+export function putHeading(editor: Editor, head: string): void {
+	const cur = editor.getCursor();
+	const line = editor.getLine(cur.line);
+	const from = line.trim() ? { line: cur.line, ch: line.length } : { line: cur.line, ch: 0 };
+	const text = `${line.trim() ? "\n\n" : ""}${head}\n`;
+	editor.replaceRange(text, from, { line: cur.line, ch: line.length });
+	editor.setCursor(editor.offsetToPos(editor.posToOffset(from) + text.length));
 }
 
 const TYPE_HINT = "Which topic are you writing about? (Tab: move with j and k)";

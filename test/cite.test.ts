@@ -1,7 +1,7 @@
 // Quotes from the Obsi apps, cited with a link back to the highlight.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agoLabel, firstWords, highlightBlockId, quoteCitation } from "../src/cite";
+import { agoLabel, firstWords, headingAt, highlightBlockId, quoteCitation, topicLink } from "../src/cite";
 import { headingFits } from "../src/text";
 
 test("the block id is the one the Obsi apps write (HighlightContext.blockId)", () => {
@@ -43,4 +43,16 @@ test("a citation heading (first words and …) finds its quote again", () => {
 	assert.ok(!headingFits(head, { title: "We do not believe them before they kill. Every word.", obsi: true }));
 	// Only quotes and words from the apps: a note's topic is not named by its first words.
 	assert.ok(!headingFits(head, { title: quote }));
+});
+
+test("a topic link names the part, and a whole note with its own name is a bare link", () => {
+	assert.equal(topicLink("2026-12-08_school_Heart_v1", "Chambers", "Heart: Chambers"), "[[2026-12-08_school_Heart_v1#Chambers|Chambers]]");
+	assert.equal(topicLink("Heart", undefined, "Heart"), "[[Heart]]");
+	assert.equal(topicLink("2026_heart", undefined, "Heart|#1"), "[[2026_heart|Heart  1]]");
+});
+
+test("a heading for Find and cite and Gather goes at the level asked, 1 to 6", () => {
+	assert.equal(headingAt(3, "[[Heart]]"), "### [[Heart]]");
+	assert.equal(headingAt(0, "x"), "# x");
+	assert.equal(headingAt(9, "x"), "###### x");
 });

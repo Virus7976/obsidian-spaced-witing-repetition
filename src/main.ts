@@ -22,7 +22,8 @@ import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
 import { AI_TAG, readWordNote, wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText, type WordCard } from "./wordNotes";
 import { HOVER_SOURCE } from "./links";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
-import { TopicPicker, topicHeading } from "./topicPicker";
+import { putHeading, TopicPicker, topicHeading } from "./topicPicker";
+import { listenForFind } from "./findProvider";
 import { highlightBlockId, quoteCitation } from "./cite";
 import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, ownWords, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
@@ -113,6 +114,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.settingTab = new SpacedWritingSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.addRibbonIcon("pen-line", "Open writing in the side bar", () => void this.openView());
+		// Your topics in the Clips plugin's Find and cite. Nothing runs until its picker opens.
+		this.registerEvent(listenForFind(this));
 
 		this.addCommand({ id: "start-session", name: "Start writing", icon: "pen-line", callback: () => void this.startSession() });
 		this.addCommand({
@@ -567,21 +570,20 @@ export default class SpacedWritingPlugin extends Plugin {
 			// linked to the highlight in its note. Then you write under it.
 			const o = t.obsi;
 			const head = o && (o.kind === "highlight" || o.kind === "quote") ? this.citation(o, view.file?.path ?? "") + "\n" : topicHeading(t);
-			const cur = editor.getCursor();
-			const line = editor.getLine(cur.line);
-			const from = line.trim() ? { line: cur.line, ch: line.length } : { line: cur.line, ch: 0 };
-			const text = `${line.trim() ? "\n\n" : ""}${head}\n`;
-			editor.replaceRange(text, from, { line: cur.line, ch: line.length });
-			editor.setCursor(editor.offsetToPos(editor.posToOffset(from) + text.length));
+			putHeading(editor, head);
 			this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
 			editor.focus();
 		};
 		const hovered = this.hoverTopic;
 		if (hovered) return put(hovered);
-		// The side bar list first, in its order. Then every other topic.
+		new TopicPicker(this.app, this.allTopics(), put).open();
+	}
+
+	/** The side bar list first, in its order. Then every other topic. */
+	allTopics(): Topic[] {
 		const list = this.views()[0]?.listTopics() ?? [];
 		const have = new Set(list.map((t) => t.id));
-		new TopicPicker(this.app, [...list, ...this.noteTopics().filter((t) => !have.has(t.id))], put).open();
+		return [...list, ...this.noteTopics().filter((t) => !have.has(t.id))];
 	}
 
 	private noteTopics(): Topic[] {
