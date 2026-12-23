@@ -215,7 +215,7 @@ export class SessionView extends ItemView implements HoverParent {
 		// The note is changing (you type, or a check colors your words): look again once it is still.
 		if (edited || key === this.lastHeading) return;
 		this.lastHeading = key;
-		const fits = heading ? this.items.filter((i) => headingFits(heading, { title: i.topic.obsi ? i.topic.obsi.word : i.topic.title, part: i.topic.part, file: i.topic.file?.basename })) : [];
+		const fits = heading ? this.items.filter((i) => headingFits(heading, { title: i.topic.obsi ? i.topic.obsi.word : i.topic.title, part: i.topic.part, file: i.topic.file?.basename, obsi: !!i.topic.obsi })) : [];
 		// A linked heading fits one topic. A plain one can fit a few: a note's topic before a word, then the one used last.
 		const it = fits.sort((a, b) => Number(!!a.topic.obsi) - Number(!!b.topic.obsi) || (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
 		// A heading with no topic (Links, Vocab): the topic you were on stays on top.

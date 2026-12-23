@@ -1538,7 +1538,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const before = heading ? this.data.checked[topicKey]?.topic : undefined;
 		let known = before ? this.noteTopics().find((n) => n.id === before.id) : undefined;
 		// A check from before could be for a topic the heading does not name: it is not kept.
-		if (before && known && !headingFits(heading, { ...known, file: known.file?.basename })) {
+		if (before && known && !headingFits(heading, { ...known, file: known.file?.basename, obsi: !!known.obsi })) {
 			const entry = this.data.checked[topicKey];
 			if (entry) delete entry.topic;
 			this.saveSoon();

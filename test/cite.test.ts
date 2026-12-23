@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { agoLabel, firstWords, highlightBlockId, quoteCitation } from "../src/cite";
+import { headingFits } from "../src/text";
 
 test("the block id is the one the Obsi apps write (HighlightContext.blockId)", () => {
 	assert.equal(highlightBlockId("H-1a2B_3c4d-5e6f-7a8b-9c0d"), "hl-h1a2b3c4d5e6f7a8");
@@ -26,4 +27,20 @@ test("how long ago", () => {
 	assert.equal(agoLabel(now - 5 * 60_000, now), "5m ago");
 	assert.equal(agoLabel(now - 3 * 3_600_000, now), "3h ago");
 	assert.equal(agoLabel(now - 50 * 3_600_000, now), "2d ago");
+});
+
+test("a citation heading (first words and …) finds its quote again", () => {
+	const quote = "We do not kill them before they believe. Every word is true, and it has to be.";
+	const head = firstWords(quote);
+	assert.ok(head.endsWith("…"));
+	const topic = { title: quote, obsi: true };
+	assert.ok(headingFits(head, topic));
+	// The … taken off, or the heading typed again by hand: still the same quote.
+	assert.ok(headingFits(head.replace("…", ""), topic));
+	// Fewer than four words is too little to be sure.
+	assert.ok(!headingFits("We do not…", topic));
+	// Another quote that starts differently does not fit.
+	assert.ok(!headingFits(head, { title: "We do not believe them before they kill. Every word.", obsi: true }));
+	// Only quotes and words from the apps: a note's topic is not named by its first words.
+	assert.ok(!headingFits(head, { title: quote }));
 });

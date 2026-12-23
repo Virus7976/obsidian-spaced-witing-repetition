@@ -309,13 +309,30 @@ export function headingLink(heading: string): { file: string; part: string } | n
 	return file ? { file: file.replace(/\.md$/i, ""), part: (m[2] ?? "").trim() } : null;
 }
 
-/** Does this heading name the topic: its part, its whole title, or its note's name? */
-export function headingFits(heading: string, t: { title: string; part?: string; file?: string }): boolean {
+/** Fewest words a citation heading needs before it can name a quote by its first words alone. */
+const CITE_MIN_WORDS = 4;
+
+/**
+ * A citation heading names a quote or highlight from the Obsi apps by its first words and "…" (see firstWords in
+ * cite.ts). It fits when the quote's words start with the heading's words. Four words at least, so a short heading
+ * ("The heart") never fits every quote that happens to start the same way.
+ */
+function citesQuote(h: string, quote: string): boolean {
+	const words = h.split(" ").filter(Boolean);
+	if (words.length < CITE_MIN_WORDS) return false;
+	const q = norm(quote).split(" ");
+	return q.length >= words.length && words.every((w, i) => q[i] === w);
+}
+
+/** Does this heading name the topic: its part, its whole title, or its note's name? `obsi`: a quote or word from the apps. */
+export function headingFits(heading: string, t: { title: string; part?: string; file?: string; obsi?: boolean }): boolean {
 	const h = norm(heading);
 	const hw = headingWords(heading);
 	const linked = headingLink(heading);
 	if (linked && t.file !== undefined && norm(t.file) === norm(linked.file)) return linked.part ? norm(t.part ?? "") === norm(linked.part) : true;
-	return !!h && (norm(t.title) === h || namesPart(h, t.part) || namesPart(hw, t.part) || norm(t.title.split(": ")[0]) === h || namesNote(hw, t));
+	if (!h) return false;
+	if (norm(t.title) === h || namesPart(h, t.part) || namesPart(hw, t.part) || norm(t.title.split(": ")[0]) === h || namesNote(hw, t)) return true;
+	return !!t.obsi && citesQuote(h, t.title);
 }
 
 /**
