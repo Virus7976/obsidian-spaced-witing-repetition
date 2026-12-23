@@ -43,7 +43,7 @@ import {
 	looseMatch,
 	newWord,
 } from "../src/cards";
-import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
+import { FUZZY_FILE, fuzzySince, fuzzyTimes, markWritten, mergeSyncTexts, stillFuzzy, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "../src/share";
 import { customKinds, KINDS, pickPrompt, remember, WORD_KINDS } from "../src/prompts";
 import {
 	answerRegion,
@@ -907,6 +907,22 @@ test("Fuzzy on the phone: the newest copy of each topic wins, and 0 means taken 
 	assert.equal(t.get("DNA.md"), 300);
 	assert.ok(FUZZY_FILE.test("Obsi/ObsiRead/Sync/fuzzy-abc.json"));
 	assert.ok(!FUZZY_FILE.test("Obsi/ObsiRead/Sync/topics-abc.json"));
+});
+
+test("Fuzzy on the phone: writing about an app item with no note clears its label", () => {
+	// An ObsiRead highlight picked to memorize: a topic with no note, keyed by its own id, as the label reads it.
+	const id = "obsiread:hl-abc";
+	const fuzzy = new Map([[id, 100], ["Heart.md", 50]]);
+	const wroteAt: Record<string, number> = {};
+	assert.equal(fuzzySince(fuzzy, wroteAt, id), 100);
+	assert.deepEqual(stillFuzzy(fuzzy, wroteAt), [id, "Heart.md"]);
+	// You write about it here (it is graded): the same key, so the label goes.
+	markWritten(wroteAt, id, 200);
+	assert.equal(fuzzySince(fuzzy, wroteAt, id), 0);
+	assert.deepEqual(stillFuzzy(fuzzy, wroteAt), ["Heart.md"]);
+	// Tapped Fuzzy again later: it is back.
+	fuzzy.set(id, 300);
+	assert.equal(fuzzySince(fuzzy, wroteAt, id), 300);
 });
 
 test("a topic sends the names of its pictures to the phone", () => {

@@ -1,0 +1,38 @@
+// Quotes from the Obsi apps, cited so your note links back to them. No Obsidian parts, so it can be tested on its own.
+//
+// An Obsi app ends every highlight in its note with a block id made from the highlight's own id
+// (obsi-core HighlightContext.blockId): "hl-" and the id in lower case, letters and numbers only, at most 16.
+// A highlight picked to memorize carries that id (PickedHighlight.id), so its place in the vault can be found.
+
+/** The block id an Obsi app gives a highlight in its note: "hl-abc123". */
+export function highlightBlockId(id: string): string {
+	return "hl-" + id.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 16);
+}
+
+/** The first words of a quote, for a heading: at most `max` words, with "…" when cut. */
+export function firstWords(text: string, max = 8): string {
+	const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+	const head = words.slice(0, max).join(" ").replace(/[[\]|#^]/g, " ").replace(/\s+/g, " ").trim();
+	return words.length > max ? head.replace(/[.,;:!?]+$/, "") + "…" : head;
+}
+
+/**
+ * What goes into your note to write about a quote: a heading with its first words, the quote, and who said it or
+ * where it is from, linked to the highlight in its note when `link` (a vault link, like "Note#^hl-abc") is known.
+ * The source is the quote's last line, after an empty quote line, so it reads as its own line in any view.
+ */
+export function quoteCitation(quote: string, source: string, link: string): string {
+	const lines = quote.replace(/\r/g, "").trim().split(/\n+/).map((l) => "> " + l.trim());
+	const name = source.replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim();
+	const cite = link ? `[[${link}|${name || "Source"}]]` : name;
+	return [`## ${firstWords(quote)}`, "", ...lines, ...(cite ? [">", `> ${cite}`] : [])].join("\n");
+}
+
+/** "2h ago", "3d ago": how long since `at`. */
+export function agoLabel(at: number, now = Date.now()): string {
+	const m = Math.max(0, Math.round((now - at) / 60000));
+	if (m < 60) return m <= 1 ? "just now" : `${m}m ago`;
+	const h = Math.round(m / 60);
+	if (h < 24) return `${h}h ago`;
+	return `${Math.round(h / 24)}d ago`;
+}

@@ -75,6 +75,28 @@ export function fuzzyTimes(texts: string[]): Map<string, number> {
 	return out;
 }
 
+/**
+ * When you tapped Fuzzy on a topic, if that was after you last wrote about it here; 0 when not. Both are keyed by
+ * the topic's id, so an app item with no note clears the same way a note does.
+ */
+export function fuzzySince(fuzzy: ReadonlyMap<string, number>, wroteAt: Readonly<Record<string, number>>, id: string): number {
+	const at = fuzzy.get(id) ?? 0;
+	return at > (wroteAt[id] ?? 0) ? at : 0;
+}
+
+/** Topics still marked Fuzzy (tapped after you last wrote about them), the newest first. */
+export function stillFuzzy(fuzzy: ReadonlyMap<string, number>, wroteAt: Readonly<Record<string, number>>): string[] {
+	return [...fuzzy]
+		.filter(([id]) => fuzzySince(fuzzy, wroteAt, id) > 0)
+		.sort((a, b) => b[1] - a[1])
+		.map(([id]) => id);
+}
+
+/** You wrote about a topic (it was graded here): its Fuzzy mark ends. Any topic, with a note or not. */
+export function markWritten(wroteAt: Record<string, number>, id: string, now: number): void {
+	wroteAt[id] = now;
+}
+
 /** This plugin's own file, with some items put in or changed. Other items in it stay. */
 export function putInSyncFile(existing: string | null, device: string, put: Record<string, SyncEntry>, now: number): string {
 	const old = existing ? parseFile(existing) : null;

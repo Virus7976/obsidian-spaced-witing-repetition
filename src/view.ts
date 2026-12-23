@@ -14,6 +14,7 @@ import { paragraphAt, sectionAt, usesIn } from "./wordCheck";
 import { headingFits, shortName, topicFor, wholeMeaning } from "./text";
 import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { quoteBlock } from "./films";
+import { agoLabel } from "./cite";
 import { changeText, cueImage, insertFilmHeading, insertQuestion, liveText, openFilmHeading } from "./vaultParts";
 
 export const VIEW_TYPE = "spaced-writing-panel";
@@ -541,18 +542,25 @@ export class SessionView extends ItemView implements HoverParent {
 		// Check my words: what AI said is the label, in its color. "Almost · 2d" when it is graded too.
 		const u = it.usage?.found ? it.usage : null;
 		const verdict = u ? (u.right ? "right" : u.almost ? "almost" : "wrong") : "";
+		// Fuzzy in an Obsi app's quick look on the phone, since you last wrote about it here.
+		const fuzzy = !u && !it.grade ? this.plugin.fuzzyAt(it.topic.id) : 0;
 		const label = u
 			? { right: "Right", almost: "Almost", wrong: "Wrong" }[verdict as "right"] + (it.grade ? ` · ${shortDays(it.days)}` : "")
 			: it.grade
 				? `${gradeName(it.grade)} · ${shortDays(it.days)}`
-				: later
-					? `in ${shortDays((card.due - Date.now()) / DAY)}`
-					: isMissed(card)
-						? "Missed"
-						: kindLabel(it.topic, !!img);
+				: fuzzy
+					? "Fuzzy on phone"
+					: later
+						? `in ${shortDays((card.due - Date.now()) / DAY)}`
+						: isMissed(card)
+							? "Missed"
+							: kindLabel(it.topic, !!img);
 		const flair = head.createDiv({ cls: "tree-item-flair-outer" }).createSpan({ cls: "sw-thing-kind tree-item-flair", text: label });
 		if (verdict) flair.addClass(`sw-verdict-${verdict}`);
-		else if (!it.grade && !later && isMissed(card)) {
+		else if (fuzzy) {
+			flair.addClass("sw-verdict-almost");
+			setTooltip(flair, `You tapped Fuzzy on the phone ${agoLabel(fuzzy)}. It comes first until you write about it.`, { placement: "left" });
+		} else if (!it.grade && !later && isMissed(card)) {
 			flair.addClass("sw-verdict-wrong");
 			setTooltip(flair, "You missed this last time. It comes first until you get it right.", { placement: "left" });
 		}
@@ -656,6 +664,10 @@ export class SessionView extends ItemView implements HoverParent {
 			m.addItem((i) => i.setSection("grade").setTitle(`Change to ${gradeName(other)}`).setIcon(other === RIGHT ? "check" : "x").onClick(() => this.grade(it, other)));
 		}
 		const file = it.topic.file;
+		const hl = it.topic.obsi;
+		if (hl?.kind === "highlight" && this.plugin.highlightNote(hl)) {
+			m.addItem((i) => i.setSection("open").setTitle("Open where it was highlighted").setIcon("quote").onClick(() => void this.plugin.openHighlight(hl)));
+		}
 		if (file) {
 			m.addItem((i) =>
 				i
@@ -1106,6 +1118,15 @@ export class SessionView extends ItemView implements HoverParent {
 			open.addEventListener("click", (e) => {
 				e.preventDefault();
 				void this.app.workspace.getLeaf(Keymap.isModEvent(e) || "tab").openFile(file);
+			});
+		}
+		// A highlight from an Obsi app: its note in the vault, at the highlight.
+		const ho = it.topic.obsi;
+		if (!file && ho?.kind === "highlight" && this.plugin.highlightNote(ho)) {
+			const open = head.createEl("a", { cls: "sw-open", text: "Open note", href: "#" });
+			open.addEventListener("click", (e) => {
+				e.preventDefault();
+				void this.plugin.openHighlight(ho);
 			});
 		}
 		// An Obsi item is short, so it always shows. A note shows when Settings says.

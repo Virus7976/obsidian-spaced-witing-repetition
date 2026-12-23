@@ -8,7 +8,7 @@ import { askKey, type Film, filmNoteLines, type FilmNow, filmOrder, filmQuotes, 
 import { FilmPicker } from "./filmPicker";
 import { answer, counts, DAY, dayEnd, daysLabel, nextDue, orderAll, pickSession, sharedCard, type CardState, type Grade, type QueueItem } from "./fsrs";
 import { appCardId, editCardBack, fromAppCard, goodTexts, itemTitle, mergeItems, newlySeen, obsiRoot, parseCards, parseSync, removeFromCards, reviewedWord, SYNC_FILE, type AppCard, type ObsiItem } from "./obsi";
-import { FUZZY_FILE, fuzzyTimes, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, topicsFile, TOPICS_FILE } from "./share";
+import { FUZZY_FILE, fuzzySince, fuzzyTimes, markWritten, mergeSyncTexts, OWN_APP_FOLDER, parsePicked, PICKED_FILE, putInSyncFile, REVIEW_FILE, stillFuzzy, topicsFile, TOPICS_FILE } from "./share";
 import { customKinds, KINDS, pickPrompt, QUOTE_KINDS, remember, WORD_KINDS, type PromptKind } from "./prompts";
 import { mergeData, PROVIDERS, type PluginData, type Settings } from "./settings";
 import { SpacedWritingSettingTab } from "./settingsTab";
@@ -23,6 +23,7 @@ import { AI_TAG, readWordNote, wiktionaryUrl, wordFileName, wordNoteReference, w
 import { HOVER_SOURCE } from "./links";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
 import { TopicPicker, topicHeading } from "./topicPicker";
+import { highlightBlockId, quoteCitation } from "./cite";
 import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, ownWords, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import { JumpLog } from "./jumpLog";
@@ -562,7 +563,10 @@ export default class SpacedWritingPlugin extends Plugin {
 		}
 		const put = (t: Topic) => {
 			const editor = view.editor;
-			const head = topicHeading(t);
+			// A quote or highlight goes in as a citation: its first words as the heading, the quote, and its source,
+			// linked to the highlight in its note. Then you write under it.
+			const o = t.obsi;
+			const head = o && (o.kind === "highlight" || o.kind === "quote") ? this.citation(o, view.file?.path ?? "") + "\n" : topicHeading(t);
 			const cur = editor.getCursor();
 			const line = editor.getLine(cur.line);
 			const from = line.trim() ? { line: cur.line, ch: line.length } : { line: cur.line, ch: 0 };
@@ -890,12 +894,53 @@ export default class SpacedWritingPlugin extends Plugin {
 		new Notice(changes.length === 1 ? "Removed 1 check color." : `Removed ${changes.length} check colors.`);
 	}
 
+	/** When you tapped Fuzzy on this topic in an Obsi app's quick look, after you last wrote about it here. 0: not. */
+	fuzzyAt(id: string): number {
+		return fuzzySince(this.topicFuzzy, this.data.wroteAt, id);
+	}
+
+	/** Where a highlight sits, by note path, so the next look is quick. */
+	private highlightPlaces = new Map<string, string>();
+
+	/**
+	 * The note an Obsi highlight is in, found by the block id the app ends it with. Obsidian already knows every
+	 * note's block ids, so no note is read. The Obsi folder is looked at first. Null when it is not in the vault.
+	 */
+	highlightNote(o: ObsiItem): { file: TFile; block: string } | null {
+		if (!o.hid) return null;
+		const block = highlightBlockId(o.hid);
+		const has = (f: TFile | null) => !!f && !!this.app.metadataCache.getFileCache(f)?.blocks?.[block];
+		const known = this.app.vault.getFileByPath(this.highlightPlaces.get(block) ?? "");
+		if (known && has(known)) return { file: known, block };
+		const root = this.obsiFolder ? this.obsiFolder + "/" : "";
+		const files = this.app.vault.getMarkdownFiles();
+		const first = root ? files.filter((f) => f.path.startsWith(root)) : [];
+		for (const f of [...first, ...files.filter((f) => !root || !f.path.startsWith(root))]) {
+			if (!has(f)) continue;
+			this.highlightPlaces.set(block, f.path);
+			return { file: f, block };
+		}
+		return null;
+	}
+
+	/** A quote or highlight as a citation for the note at `from`: see quoteCitation. */
+	citation(o: ObsiItem, from: string): string {
+		const at = this.highlightNote(o);
+		const link = at ? `${this.app.metadataCache.fileToLinktext(at.file, from, true)}#^${at.block}` : "";
+		return quoteCitation(o.word, o.source || (at ? at.file.basename : ""), link);
+	}
+
+	/** Opens the note a highlight is in, at the highlight. */
+	async openHighlight(o: ObsiItem, newTab = true): Promise<boolean> {
+		const at = this.highlightNote(o);
+		if (!at) return false;
+		await this.app.workspace.openLinkText(`${at.file.path}#^${at.block}`, "", newTab);
+		return true;
+	}
+
 	/** Topics you tapped Fuzzy on in an app after you last wrote about them here, the newest first. */
 	phoneMissed(): string[] {
-		return [...this.topicFuzzy]
-			.filter(([id, at]) => at > (this.data.wroteAt[id] ?? 0))
-			.sort((a, b) => b[1] - a[1])
-			.map(([id]) => id);
+		return stillFuzzy(this.topicFuzzy, this.data.wroteAt);
 	}
 
 	/** "Idea", "Picture", "Word", "Card", "Quote" or "Highlight". */
@@ -2051,7 +2096,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		if (g === 2 && next.due > now + DAY) next.due = now + DAY;
 		next.recent = remember(card?.recent ?? [], kind);
 		this.data.cards[t.id] = next;
-		if (t.file) this.data.wroteAt[t.id] = now;
+		// Against the topic's id, the key the Fuzzy label reads: an app item with no note clears too.
+		markWritten(this.data.wroteAt, t.id, now);
 		// A card note, or a topic note that has a "last" property: "last" is the day you last answered it.
 		const note = t.obsi?.file ? this.app.vault.getAbstractFileByPath(t.obsi.file) : t.file && t.file.extension === "md" && this.app.metadataCache.getFileCache(t.file)?.frontmatter && "last" in (this.app.metadataCache.getFileCache(t.file)?.frontmatter ?? {}) ? t.file : null;
 		if (note instanceof TFile)

@@ -1,5 +1,12 @@
 # What's new
 
+## 0.18.0 (not released yet)
+
+- **Fuzzy on phone.** Tap Fuzzy on a highlight or word in an Obsi app's quick look, and its row here says **Fuzzy on phone**, in place of its kind. Point at it to see when. It goes once you write about it here.
+- **A quote or highlight goes in as a citation.** **Insert a heading that links to it** on a quote puts its first words as the heading, the quote, and its source linked to the highlight in its note (`[[Note#^hl-…|Source]]`). Write under it.
+- **Open where it was highlighted.** A highlight from an Obsi app has **Open note** when its note is in the vault, and **Open where it was highlighted** in its menu. It opens at the highlight. Found by the block id the app writes, so no note is read.
+- `main.js` is smaller: 293 KB, was 452 KB. What's new keeps the last versions; the rest is on GitHub.
+
 ## 0.17.1 (22 Dec 2026)
 
 - **A film you just watched in ObsiTube is in the list**, also before Reel has it.
