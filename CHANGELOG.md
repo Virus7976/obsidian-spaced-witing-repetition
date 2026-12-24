@@ -1,6 +1,6 @@
 # What's new
 
-## Not released yet
+## 0.19.0 (24 Dec 2026)
 
 - **Review a clip or a film quote.** On a quote from Clips, Reel or an Obsi app, run **Review the quote at the cursor**, or right-click it and pick **Review this quote**. It goes into your list as a quote, saved in Cards.md, so the Obsi apps have it too. It works from the quote, your note under it, or its context.
 - **Pickers say their keys the same way as Obsidian's.** Every picker shows ↑↓ to navigate, ↵ and what it does, and esc to dismiss. The model picker has them now too.
