@@ -272,6 +272,7 @@ class ModelPicker extends FuzzySuggestModal<{ id: string; hint: string }> {
 	) {
 		super(app);
 		this.setPlaceholder("Small and fast models come first");
+		this.emptyStateText = "No model matches. Try fewer letters, or type its name in the box.";
 	}
 
 	getItems() {

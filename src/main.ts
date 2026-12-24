@@ -2008,8 +2008,13 @@ export default class SpacedWritingPlugin extends Plugin {
 			undo = () => this.changeCards((cur) => (cur === after ? before : cur), path);
 		}
 		for (const v of this.views()) v.dropGone(new Set(this.obsiAll.map((x) => x.id)));
+		this.undoNotice(`Deleted "${name}".`, undo);
+	}
+
+	/** A notice that says what just happened, with Undo after it. It stays 8 seconds. */
+	undoNotice(text: string, undo: () => unknown) {
 		const frag = createFragment((d) => {
-			d.appendText(`Deleted "${name}". `);
+			d.appendText(`${text} `);
 			const a = d.createEl("a", { text: "Undo", href: "#" });
 			a.addEventListener("click", (e) => {
 				e.preventDefault();
@@ -2064,7 +2069,7 @@ export default class SpacedWritingPlugin extends Plugin {
 	async removeFolder(path: string, tell = true) {
 		this.settings.folders = this.settings.folders.filter((f) => f !== path);
 		await this.saveNow();
-		if (tell) new Notice(`Not writing about "${path}" now. Progress is kept.`);
+		if (tell) this.undoNotice(`Not writing about "${path}" now. Progress is kept.`, () => this.addFolder(path));
 		this.foldersChanged(tell);
 	}
 
@@ -2088,7 +2093,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			const still = hasAnyTag(this.app, file, this.settings.tags);
 			if (added) new Notice(`"${file.basename}" is a topic now.`);
 			else if (still) new Notice(`"${file.basename}" still has #${this.tagName()} in its text. Remove it there to stop.`);
-			else new Notice(`"${file.basename}" is not a topic now. Its progress is kept.`);
+			else this.undoNotice(`"${file.basename}" is not a topic now. Its progress is kept.`, () => this.addTopic(file));
 			this.updateStatus();
 			this.syncTopicsSoon();
 			for (const v of this.views()) v.refresh();

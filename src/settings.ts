@@ -1,6 +1,7 @@
 import { upgradeCard, type CardState } from "./fsrs";
 import type { OwnState } from "./share";
 import { KINDS } from "./prompts";
+import { cleanRecent } from "./recent";
 import type { WordInfo } from "./words";
 import type { WordCheck } from "./ai";
 import type { FilmLog, FilmNow } from "./films";
@@ -74,6 +75,8 @@ export interface Settings {
 	tags: string[];
 	/** Every note in these folders is a topic too. */
 	folders: string[];
+	/** Add a note or folder: the folders you added from last time, newest first. They come first next time. */
+	addRecent: string[];
 	/** Topics in one session. */
 	sessionSize: number;
 	/** The built-in prompt kinds that are on, by id. */
@@ -155,6 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	show: "few",
 	tags: ["write"],
 	folders: [],
+	addRecent: [],
 	sessionSize: 3,
 	kinds: Object.fromEntries(KINDS.map((k) => [k.id, true])),
 	customPrompts: "",
@@ -331,6 +335,7 @@ export function mergeData(raw: unknown): PluginData {
 			tags: cleanTags(Array.isArray(s.tags) ? s.tags : [(s as { tag?: unknown }).tag ?? "write"]),
 			obsiSync: s.obsiSync === "read" || s.obsiSync === "off" ? s.obsiSync : "both",
 			folders: Array.isArray(s.folders) ? s.folders.filter((f): f is string => typeof f === "string" && !!f.trim()) : [],
+			addRecent: cleanRecent(s.addRecent),
 			kinds: { ...DEFAULT_SETTINGS.kinds, ...Object.fromEntries(Object.entries(obj(s.kinds)).filter((e): e is [string, boolean] => typeof e[1] === "boolean")) },
 			// 0.1: "saveTo" was where answers were saved. Now you write in the note itself.
 			writeIn: s.writeIn ?? (old.saveTo === "topic" ? "topic" : "open"),
