@@ -1,6 +1,6 @@
 # What's new
 
-## 0.18.0 (not released yet)
+## 0.18.0 (24 Dec 2026)
 
 - **Fuzzy on phone.** Tap Fuzzy on a highlight or word in an Obsi app's quick look, and its row here says **Fuzzy on phone**, in place of its kind. Point at it to see when. It goes once you write about it here.
 - **A quote or highlight goes in as a citation.** **Cite it in your note** on a quote puts its first words as the heading, the quote, and its source linked to the highlight in its note (`[[Note#^hl-…|Source]]`). Write under it.
