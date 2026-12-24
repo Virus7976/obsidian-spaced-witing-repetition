@@ -40,3 +40,9 @@ export function cleanRecent(v: unknown, max = RECENT_MAX): string[] {
 	if (!Array.isArray(v)) return [];
 	return [...new Set(v.filter((f): f is string => typeof f === "string" && !!f.trim()))].slice(0, max);
 }
+
+/** The list after a folder was renamed or moved: the folder itself and the folders inside it follow it. */
+export function renameRecent(list: string[], oldPath: string, newPath: string): string[] {
+	const moved = list.map((f) => (f === oldPath ? newPath : f.startsWith(oldPath + "/") ? newPath + f.slice(oldPath.length) : f));
+	return [...new Set(moved)];
+}

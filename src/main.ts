@@ -1,4 +1,5 @@
 import { type Editor, type EditorChange, getAllTags, MarkdownView, moment, normalizePath, Notice, Platform, Plugin, requestUrl, TFile, TFolder, type WorkspaceLeaf } from "obsidian";
+import { renameRecent } from "./recent";
 import { NewTopicModal } from "./newTopicModal";
 import { BUILT_IN, EMOJI_URL, parseEmojibase, type Emoji } from "./emoji";
 import { EmojiModal } from "./emojiModal";
@@ -307,6 +308,15 @@ export default class SpacedWritingPlugin extends Plugin {
 
 		this.registerEvent(
 			this.app.vault.on("rename", (f, old) => {
+				// Add a note or folder remembers folders: follow a renamed one, or it is never offered first again.
+				if (f instanceof TFolder) {
+					const next = renameRecent(this.settings.addRecent, old, f.path);
+					if (next.join("\n") !== this.settings.addRecent.join("\n")) {
+						this.settings.addRecent = next;
+						this.saveSoon();
+					}
+					return;
+				}
 				if (!(f instanceof TFile)) return;
 				// The note's own schedule, and one for each of its headings ("path#heading").
 				let moved = false;

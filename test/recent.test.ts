@@ -48,3 +48,11 @@ test("addRecent survives a load and is cleaned", () => {
 	assert.deepEqual(loaded.settings.addRecent, ["School", "Books"]);
 	assert.deepEqual(mergeData({}).settings.addRecent, []);
 });
+
+test("renameRecent follows a renamed folder and the folders inside it", async () => {
+	const { renameRecent } = await import("../src/recent");
+	assert.deepEqual(renameRecent(["School", "School/Bio", "Schoolwork"], "School", "Uni"), ["Uni", "Uni/Bio", "Schoolwork"]);
+	// Renamed onto a folder already in the list: no repeat.
+	assert.deepEqual(renameRecent(["A", "B"], "A", "B"), ["B"]);
+	assert.deepEqual(renameRecent(["A"], "C", "D"), ["A"]);
+});
