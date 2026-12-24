@@ -9,6 +9,12 @@
 - **Insert a topic heading** is the new, shorter name of Insert a heading that links to a topic. Your hotkey stays.
 - **A heading under a paragraph gets a blank line above it**, the same as a quote from Clips or Reel. The cursor goes under the heading, ready to write.
 - **Insert a topic heading with no topics yet** says how to add one.
+- **Each row says where it is from and when it is due.** Point at the label on the right: "Word from Dune. Due in 3 days (Tue, 29 Dec)." A picture not checked yet keeps its note's name hidden.
+- **Insert a topic heading has the keys of Find and cite.** Enter puts in a heading, Shift+Enter a link inside your sentence, Ctrl+Enter opens the note. Each topic shows where it is from and when it is due, and the keys show at the bottom.
+- **A filter that hides everything says so**, with a **Show all** button, in place of an empty list.
+- **Choose a film** shows its keys at the bottom, like Obsidian's own pickers.
+- **Explain this word** is the new name of Explain the word under the mouse: it also works at the cursor. Your hotkey stays.
+- **On a phone**, the film's icon buttons and the close button on a word check are big enough to tap.
 - **Fixes:** a link from Find and cite goes after the words you selected instead of over them. A topic heading never goes into a note's properties at the top (a note just opened puts it at the end) or inside a code block. A link to a part whose heading has `|`, `#`, `^` or brackets now opens that part, and links follow your link settings, with the folder when two notes share a name.
 - `main.js` is smaller: 293 KB, was 452 KB. What's new keeps the last versions; the rest is on GitHub.
 

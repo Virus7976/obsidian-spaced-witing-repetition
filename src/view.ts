@@ -15,6 +15,7 @@ import { headingFits, shortName, topicFor, wholeMeaning } from "./text";
 import { answerRegion, headingLine, imageEmbeds, noteBody, plural, removeEmptyBlock, sectionUnder } from "./text";
 import { quoteBlock } from "./films";
 import { agoLabel } from "./cite";
+import { dayName, dueText } from "./when";
 import { changeText, cueImage, insertFilmHeading, insertQuestion, liveText, openFilmHeading } from "./vaultParts";
 
 export const VIEW_TYPE = "spaced-writing-panel";
@@ -385,7 +386,15 @@ export class SessionView extends ItemView implements HoverParent {
 			const shown = this.shownItems();
 			this.held = shown.map((i) => i.topic.id);
 			for (const it of shown) this.drawThing(list, it);
-			if (!shown.length && left) list.createDiv({ cls: "pane-empty", text: "Nothing here with this filter." });
+			if (!shown.length && left) {
+				// Say what hides them, and one click to see them again.
+				const st = this.plugin.settings;
+				const only = st.dueOnly && !st.listKind && !st.listTag;
+				const empty = list.createDiv({ cls: "pane-empty sw-idle" });
+				empty.createDiv({ text: `${only ? "Nothing is due now." : "Nothing here with this filter."} ${plural(this.items.length, "topic")} hidden.` });
+				const b = empty.createEl("button", { text: "Show all", attr: { type: "button" } });
+				b.addEventListener("click", () => this.clearFilters());
+			}
 		} else {
 			this.bodyEl.createDiv({ cls: "sw-muted", text: left ? `${this.items.length - left} of ${this.items.length} done` : "Done" });
 			this.items.forEach((it, n) => this.drawItem(it, n));
@@ -563,7 +572,7 @@ export class SessionView extends ItemView implements HoverParent {
 		} else if (!it.grade && !later && isMissed(card)) {
 			flair.addClass("sw-verdict-wrong");
 			setTooltip(flair, "You missed this last time. It comes first until you get it right.", { placement: "left" });
-		}
+		} else setTooltip(flair, this.rowInfo(it, !!img && !it.open && !it.grade), { placement: "left" });
 		// Answered ones can be done again at once: the time shown is only when it is best to.
 		head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(shownOpen) });
 		const toggle = () => this.toggleThing(it);
@@ -717,6 +726,16 @@ export class SessionView extends ItemView implements HoverParent {
 			m.showAtPosition({ x: r.left + 24, y: r.bottom }, head.doc);
 		}
 		menuVimKeys(m, head.doc, () => (this.menuHidAt = Date.now()));
+	}
+
+	/**
+	 * A row's tooltip: where it is from, and when it comes back. "Word from Dune. Due in 3 days (Tue, 29 Dec)."
+	 * `hide`: a picture not checked yet, so its note's name would give it away.
+	 */
+	private rowInfo(it: Item, hide: boolean): string {
+		const from = hide ? "Picture" : topicSource(it.topic);
+		const when = it.grade ? `Comes back ${it.days < 1 ? "today" : `in ${daysLabel(it.days)} (${dayName(Date.now() + it.days * DAY)})`}` : dueText(this.plugin.data.cards[it.topic.id], dayEnd(Date.now()));
+		return `${from}. ${when}.`;
 	}
 
 	/** "Idea", "Picture", "Word", "Card" or "Quote". */
@@ -894,17 +913,7 @@ export class SessionView extends ItemView implements HoverParent {
 			m.addItem((i) => i.setTitle("Hide answered").setIcon("check-check").setChecked(s.hideDone).onClick(() => set(() => (s.hideDone = !s.hideDone))));
 			if (busy) m.addItem((i) => i.setTitle("Clear filters").setIcon("x").onClick(() => {
 				m.hide();
-				const again = !!s.listKind || !!s.listTag;
-				s.listKind = "";
-				s.listTag = "";
-				s.listSort = "due";
-				s.listDesc = false;
-				s.dueOnly = false;
-				s.hideDone = false;
-				this.held = null;
-				this.plugin.saveSoon();
-				if (again) void this.plugin.rebuildList();
-				else this.draw();
+				this.clearFilters();
 			}));
 			// Under the button, also when Enter opened it (then there is no mouse place).
 			const r = b.getBoundingClientRect();
@@ -915,6 +924,22 @@ export class SessionView extends ItemView implements HoverParent {
 			});
 			void e;
 		});
+	}
+
+	/** Back to the whole list, due first: no kind, tag, Only due or Hide answered. */
+	private clearFilters() {
+		const s = this.plugin.settings;
+		const again = !!s.listKind || !!s.listTag;
+		s.listKind = "";
+		s.listTag = "";
+		s.listSort = "due";
+		s.listDesc = false;
+		s.dueOnly = false;
+		s.hideDone = false;
+		this.held = null;
+		this.plugin.saveSoon();
+		if (again) void this.plugin.rebuildList();
+		else this.draw();
 	}
 
 	/** A part's name in the list, as Settings says: "CS: Chambers", "Chambers", or in full. */
@@ -1643,6 +1668,16 @@ export function kindLabel(t: Topic, picture: boolean): string {
 function obsiKind(o: ObsiItem): string {
 	if (o.full) return "Cloze";
 	return o.kind === "word" ? "Word" : o.kind === "card" ? "Card" : o.kind === "highlight" ? "Highlight" : "Quote";
+}
+
+/** Where a topic is from: "Word from Dune", "Highlight from ObsiTube", "From School/Heart". */
+export function topicSource(t: Topic): string {
+	const o = t.obsi;
+	if (o) {
+		const src = o.source || o.app || (o.file ? o.file.replace(/^.*\//, "").replace(/\.md$/, "") : "");
+		return src ? `${obsiKind(o)} from ${src}` : obsiKind(o);
+	}
+	return t.file ? `From ${t.file.path.replace(/\.md$/, "")}` : "Idea";
 }
 
 /** "Word · Dune", "Card", "Quote · Socrates". */

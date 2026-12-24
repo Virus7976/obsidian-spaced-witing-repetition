@@ -131,6 +131,9 @@ button.sw-usage-close { position: absolute; top: var(--size-2-1); inset-inline-e
 .sw-usage-close svg { width: var(--icon-xs); height: var(--icon-xs); }
 .sw-thing:hover .sw-usage-close, .sw-usage-close:focus-visible { opacity: 1; }
 @media (hover: none) { button.sw-usage-close { opacity: 1; } }
+/* A phone: a finger-sized close button, with room for it beside the first line. */
+.is-mobile button.sw-usage-close { top: 0; inset-inline-end: 0; min-width: var(--touch-size-m); min-height: var(--touch-size-m); display: flex; align-items: center; justify-content: center; }
+.is-mobile .sw-usage:has(> .sw-usage-close) { padding-inline-end: var(--touch-size-m); }
 .sw-thing-kind.sw-verdict-right { color: var(--color-green); }
 .sw-thing-kind.sw-verdict-almost { color: var(--color-yellow); }
 .sw-thing-kind.sw-verdict-wrong { color: var(--color-red); }
@@ -418,3 +421,4 @@ body .cm-tooltip.sw-suggest, .sw-suggest { display: flex; flex-direction: column
 .sw-film-hint { color: var(--text-muted); font-size: var(--sw-box-size); }
 button.sw-film-go { margin-inline-end: var(--size-2-2); }
 .is-mobile .sw-film-go { min-height: var(--touch-size-m); }
+.is-mobile .sw-film-foot .clickable-icon { min-width: var(--touch-size-m); min-height: var(--touch-size-m); }

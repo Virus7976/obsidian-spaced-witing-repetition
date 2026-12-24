@@ -15,6 +15,11 @@ export class FilmPicker extends FuzzySuggestModal<Film> {
 		super(app);
 		this.setPlaceholder(TYPE_HINT);
 		vimKeys(this.inputEl, (on) => this.setPlaceholder(on ? MOVE_HINT : TYPE_HINT));
+		this.emptyStateText = "No film matches. Try fewer letters.";
+		this.setInstructions([
+			{ command: "↵", purpose: "to put it at the top of your list" },
+			{ command: "esc", purpose: "to close" },
+		]);
 	}
 	getItems(): Film[] {
 		return this.films;

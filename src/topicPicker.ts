@@ -1,5 +1,5 @@
 // Insert topic heading: pick a topic, get a heading that links to it.
-import { FuzzySuggestModal, type App, type Editor } from "obsidian";
+import { FuzzySuggestModal, Keymap, Platform, type App, type Editor, type FuzzyMatch } from "obsidian";
 import type { Topic } from "./view";
 import { headingAt, headingPlacement, topicLink } from "./cite";
 import { safeSpot } from "./safeSpot";
@@ -82,16 +82,35 @@ export function vimKeys(input: HTMLInputElement, onMode: (moving: boolean) => vo
 	);
 }
 
+/** What a pick does: Enter a heading, Shift+Enter a link in your sentence, Ctrl+Enter opens the note. The same keys as Find and cite. */
+export type PickMode = "heading" | "link" | "open";
+
 export class TopicPicker extends FuzzySuggestModal<Topic> {
 	constructor(
 		app: App,
 		private topics: Topic[],
-		private onPick: (t: Topic) => void,
+		private onPick: (t: Topic, mode: PickMode) => void,
+		/** The line under each name: where it is from and when it is due. */
+		private noteFor?: (t: Topic) => string,
 	) {
 		super(app);
 		this.setPlaceholder(TYPE_HINT);
 		this.emptyStateText = topics.length ? "No topic matches. Try fewer letters." : "No topics yet. Right-click a note and pick Write about this later.";
 		vimKeys(this.inputEl, (on) => this.setPlaceholder(on ? MOVE_HINT : TYPE_HINT));
+		this.setInstructions([
+			{ command: "↵", purpose: "to insert a heading" },
+			{ command: "shift ↵", purpose: "to link in your sentence" },
+			{ command: Platform.isMacOS ? "cmd ↵" : "ctrl ↵", purpose: "to open the note" },
+			{ command: "esc", purpose: "to close" },
+		]);
+		this.scope.register(["Shift"], "Enter", (e) => {
+			this.selectActiveSuggestion(e);
+			return false;
+		});
+		this.scope.register(["Mod"], "Enter", (e) => {
+			this.selectActiveSuggestion(e);
+			return false;
+		});
 	}
 	getItems(): Topic[] {
 		return this.topics;
@@ -99,7 +118,15 @@ export class TopicPicker extends FuzzySuggestModal<Topic> {
 	getItemText(t: Topic): string {
 		return t.part ? `${t.title.split(": ")[0]}: ${t.part}` : t.title;
 	}
-	onChooseItem(t: Topic) {
-		this.onPick(t);
+	renderSuggestion(m: FuzzyMatch<Topic>, el: HTMLElement) {
+		const note = this.noteFor?.(m.item);
+		if (!note) return super.renderSuggestion(m, el);
+		el.addClass("mod-complex");
+		const content = el.createDiv({ cls: "suggestion-content" });
+		super.renderSuggestion(m, content.createDiv({ cls: "suggestion-title" }));
+		content.createDiv({ cls: "suggestion-note", text: note });
+	}
+	onChooseItem(t: Topic, e: MouseEvent | KeyboardEvent) {
+		this.onPick(t, Keymap.isModEvent(e) ? "open" : e.shiftKey ? "link" : "heading");
 	}
 }

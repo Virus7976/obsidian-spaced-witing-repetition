@@ -22,9 +22,10 @@ import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
 import { AI_TAG, readWordNote, wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText, type WordCard } from "./wordNotes";
 import { HOVER_SOURCE } from "./links";
 import { WordNotesModal, type WordNotePlan } from "./wordNotesModal";
-import { putHeading, TopicPicker, topicHeading } from "./topicPicker";
+import { putHeading, safeCursor, TopicPicker, topicHeading, topicLinkFor, type PickMode } from "./topicPicker";
+import { dueText } from "./when";
 import { listenForFind } from "./findProvider";
-import { highlightBlockId, quoteCitation } from "./cite";
+import { highlightBlockId, inlinePlacement, quoteCitation } from "./cite";
 import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, ownWords, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import { JumpLog } from "./jumpLog";
@@ -34,7 +35,7 @@ import { addDay, dayKey, parseWordInfo, shownSynonyms, suggestIndex, WORD_INFO_V
 import { suggestExtension } from "./suggest";
 import { WordsModal } from "./wordsModal";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
-import { kindLabel, SessionView, VIEW_TYPE, type Topic, type Turn } from "./view";
+import { kindLabel, SessionView, topicSource, VIEW_TYPE, type Topic, type Turn } from "./view";
 
 /** Saved Check my words results: the newest paragraphs kept, and when a notice says they take much room. */
 const MAX_CHECKS = 2000;
@@ -171,7 +172,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.addCommand({ id: "new-list", name: "Start a new list", icon: "list-restart", callback: () => void this.startSession(true) });
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
 		this.addCommand({ id: "check-words", name: "Check my words with AI", icon: "spell-check", editorCallback: (editor) => void this.checkWords(editor) });
-		this.addCommand({ id: "explain-word", name: "Explain the word under the mouse", icon: "book-open-text", callback: () => this.explainWord() });
+		this.addCommand({ id: "explain-word", name: "Explain this word", icon: "book-open-text", callback: () => this.explainWord() });
 		this.addCommand({ id: "make-word-notes", name: "Make word notes for my words", icon: "notebook-pen", callback: () => void this.openWordNotes() });
 		// Where the mouse is, for Explain the word.
 		this.registerDomEvent(activeDocument, "mousemove", (e) => (this.mouse = { x: e.clientX, y: e.clientY }), { passive: true });
@@ -564,8 +565,27 @@ export default class SpacedWritingPlugin extends Plugin {
 			new Notice("Open the note you write in first.");
 			return;
 		}
-		const put = (t: Topic) => {
+		const put = (t: Topic, mode: PickMode = "heading") => {
 			const editor = view.editor;
+			const from = view.file?.path ?? "";
+			// Ctrl+Enter: the note itself, at its part, or the highlight where it was made.
+			if (mode === "open") {
+				if (t.file) void this.app.workspace.openLinkText(t.part ? `${t.file.path}#${t.part}` : t.file.path, from, "tab");
+				else if (t.obsi && this.highlightNote(t.obsi)) void this.openHighlight(t.obsi);
+				else new Notice("This one has no note to open.");
+				return;
+			}
+			// Shift+Enter: a link inside your sentence, after the words you selected, never over them.
+			if (mode === "link" && t.file) {
+				const at = safeCursor(editor);
+				const line = editor.getLine(at.line);
+				const link = inlinePlacement(topicLinkFor(t, this.app, from), line.slice(0, at.ch), line.slice(at.ch), at.moved);
+				editor.replaceRange(link.text, at);
+				editor.setCursor(editor.offsetToPos(editor.posToOffset(at) + link.text.length));
+				this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
+				editor.focus();
+				return;
+			}
 			// A quote or highlight goes in as a citation: its first words as the heading, the quote, and its source,
 			// linked to the highlight in its note. Then you write under it.
 			const o = t.obsi;
@@ -576,7 +596,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		};
 		const hovered = this.hoverTopic;
 		if (hovered) return put(hovered);
-		new TopicPicker(this.app, this.allTopics(), put).open();
+		const end = dayEnd(Date.now());
+		new TopicPicker(this.app, this.allTopics(), put, (t) => `${topicSource(t)} · ${dueText(this.data.cards[t.id], end)}`).open();
 	}
 
 	/** The side bar list first, in its order. Then every other topic. */
