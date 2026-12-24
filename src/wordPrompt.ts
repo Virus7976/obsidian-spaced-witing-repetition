@@ -3,6 +3,7 @@
 import { Notice, requestUrl, SuggestModal } from "obsidian";
 import type SpacedWritingPlugin from "./main";
 import { dictionaryWords, looseMatch, type DictWord } from "./cards";
+import { pickerKeys } from "./pickerKeys";
 
 interface Row {
 	word: string;
@@ -26,11 +27,7 @@ export class WordPrompt extends SuggestModal<Row> {
 		this.modalEl.addClass("sw-word-prompt");
 		this.setPlaceholder("Type a word to learn, even with a typo…");
 		this.emptyStateText = "No word found.";
-		this.setInstructions([
-			{ command: "↑↓", purpose: "to move" },
-			{ command: "↵", purpose: "to save the word" },
-			{ command: "esc", purpose: "to close" },
-		]);
+		this.setInstructions(pickerKeys("save the word"));
 	}
 
 	onOpen() {

@@ -5,6 +5,7 @@ import type SpacedWritingPlugin from "./main";
 import type { AiTarget } from "./ai";
 import { findLocalModels, findNetworkModels, sizeLabel, type FoundModel } from "./local";
 import { PROVIDERS, SERVICES, type AiProvider } from "./settings";
+import { pickerKeys } from "./pickerKeys";
 
 const SHOW = 6;
 /** The last computer address typed, so it is there next time. Not a secret: a home address only. */
@@ -273,6 +274,7 @@ class ModelPicker extends FuzzySuggestModal<{ id: string; hint: string }> {
 		super(app);
 		this.setPlaceholder("Small and fast models come first");
 		this.emptyStateText = "No model matches. Try fewer letters, or type its name in the box.";
+		this.setInstructions(pickerKeys("use this model"));
 	}
 
 	getItems() {

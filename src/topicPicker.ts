@@ -3,6 +3,7 @@ import { FuzzySuggestModal, Keymap, Platform, type App, type Editor, type FuzzyM
 import type { Topic } from "./view";
 import { headingAt, headingPlacement, topicLink } from "./cite";
 import { safeSpot } from "./safeSpot";
+import { pickerKeys } from "./pickerKeys";
 
 /**
  * A link to a topic from the note at `from`: "[[2026-12-08_school_Heart_v1#Chambers|Chambers]]". With `app`, made
@@ -97,12 +98,7 @@ export class TopicPicker extends FuzzySuggestModal<Topic> {
 		this.setPlaceholder(TYPE_HINT);
 		this.emptyStateText = topics.length ? "No topic matches. Try fewer letters." : "No topics yet. Right-click a note and pick Write about this later.";
 		vimKeys(this.inputEl, (on) => this.setPlaceholder(on ? MOVE_HINT : TYPE_HINT));
-		this.setInstructions([
-			{ command: "↵", purpose: "to insert a heading" },
-			{ command: "shift ↵", purpose: "to link in your sentence" },
-			{ command: Platform.isMacOS ? "cmd ↵" : "ctrl ↵", purpose: "to open the note" },
-			{ command: "esc", purpose: "to close" },
-		]);
+		this.setInstructions(pickerKeys("insert a heading", [{ command: "shift ↵", purpose: "to link in your sentence" }], Platform.isMacOS ? "cmd" : "ctrl"));
 		this.scope.register(["Shift"], "Enter", (e) => {
 			this.selectActiveSuggestion(e);
 			return false;

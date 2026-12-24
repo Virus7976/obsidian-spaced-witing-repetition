@@ -71,7 +71,11 @@ export class WhatsNewView extends ItemView {
 			const isNew = fresh.includes(r);
 			const box = page.createDiv({ cls: isNew ? "sw-wn-release is-new" : "sw-wn-release" });
 			await MarkdownRenderer.render(this.app, r.body, box, "", this);
-			if (isNew) box.querySelector("h2")?.createSpan({ cls: "sw-wn-badge", text: "New" });
+			const h2 = box.querySelector("h2");
+			if (isNew) h2?.createSpan({ cls: "sw-wn-badge", text: "New" });
+			// For Sidebar Jump: each version is a group, its heading a stop, so { and } go from one to the next.
+			box.setAttr("data-sidebar-jump-group-box", "");
+			h2?.setAttrs({ "data-sidebar-jump-group": "", "data-sidebar-jump-row": "", "data-sidebar-jump-label": r.version });
 		}
 		if (this.plugin.settings.showWhatsNew) {
 			const foot = page.createDiv({ cls: "sw-wn-foot" });

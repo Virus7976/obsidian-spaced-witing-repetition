@@ -6,6 +6,7 @@ import type SpacedWritingPlugin from "./main";
 import { inFolders, isTopic } from "./vaultParts";
 import { agoLabel } from "./cite";
 import { parentOf, recentFirst, recentRank, rememberFolder } from "./recent";
+import { pickerKeys } from "./pickerKeys";
 
 type Pick = TFile | TFolder;
 
@@ -16,10 +17,7 @@ export class AddNoteModal extends FuzzySuggestModal<Pick> {
 	) {
 		super(plugin.app);
 		this.setPlaceholder(foldersOnly ? "Pick a folder to write about" : "Pick a note or a folder to write about");
-		this.setInstructions([
-			{ command: "↵", purpose: "to add it" },
-			{ command: "esc", purpose: "to close" },
-		]);
+		this.setInstructions(pickerKeys("add it"));
 		this.emptyStateText = "No note or folder matches. Try fewer letters.";
 	}
 

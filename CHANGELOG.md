@@ -1,5 +1,12 @@
 # What's new
 
+## Not released yet
+
+- **Review a clip or a film quote.** On a quote from Clips, Reel or an Obsi app, run **Review the quote at the cursor**, or right-click it and pick **Review this quote**. It goes into your list as a quote, saved in Cards.md, so the Obsi apps have it too. It works from the quote, your note under it, or its context.
+- **Pickers say their keys the same way as Obsidian's.** Every picker shows ↑↓ to navigate, ↵ and what it does, and esc to dismiss. The model picker has them now too.
+- **Insert a topic heading** says Ctrl+Enter opens the note in a new tab, which is what it does.
+- **Sidebar Jump** starts on the topic you write about now, and scrolls the list. In My words, j and k stop on each word and Enter opens it. In What's new, { and } go from one version to the next. The back button of a saved check works with q. In the classic list, each question is one stop.
+
 ## 0.18.0 (24 Dec 2026)
 
 - **Fuzzy on phone.** Tap Fuzzy on a highlight or word in an Obsi app's quick look, and its row here says **Fuzzy on phone**, in place of its kind. Point at it to see when. It goes once you write about it here.

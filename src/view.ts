@@ -116,7 +116,8 @@ export class SessionView extends ItemView implements HoverParent {
 		root.addClass("sw-panel");
 		this.applySize();
 		this.headEl = root.createDiv({ cls: "sw-panel-head" });
-		this.bodyEl = root.createDiv({ cls: "sw-panel-body" });
+		// Sidebar Jump scrolls this box, not the pane: its rows are Obsidian's own tree rows, which it drives as they are.
+		this.bodyEl = root.createDiv({ cls: "sw-panel-body", attr: { "data-sidebar-jump-scroll": "" } });
 		this.registerDomEvent(root, "keydown", (e) => this.onKey(e));
 		// A card in its 1 or 10 minute learning step comes back into this list when it is due.
 		this.registerInterval(window.setInterval(() => this.bringBack(), 20 * 1000));
@@ -194,6 +195,7 @@ export class SessionView extends ItemView implements HoverParent {
 		if (this.current && view.file?.path !== this.currentFile) {
 			this.current = null;
 			this.currentFile = null;
+			this.markCurrent();
 			if (this.simple && this.plugin.settings.listFollow) this.reorder();
 		}
 		const editor = view.editor;
@@ -226,6 +228,7 @@ export class SessionView extends ItemView implements HoverParent {
 		if (left?.fromNote) left.open = false;
 		this.current = it.topic.id;
 		this.currentFile = view.file?.path ?? null;
+		this.markCurrent();
 		// No answer in the list, but this was checked before: that answer comes back, with no new AI call.
 		if (!it.ai && !it.grade) {
 			void this.plugin.restoreCheck(editor, it.topic.id).then((shown) => {
@@ -253,6 +256,15 @@ export class SessionView extends ItemView implements HoverParent {
 		it.usedAt = Date.now();
 		this.current = it.topic.id;
 		this.currentFile = this.app.workspace.getActiveViewOfType(MarkdownView)?.file?.path ?? null;
+		this.markCurrent();
+	}
+
+	/** The row of the topic you write about now carries the mark Sidebar Jump starts at. No redraw. */
+	private markCurrent() {
+		for (const row of Array.from(this.bodyEl.querySelectorAll<HTMLElement>("[data-sw-id]"))) {
+			const stop = row.hasClass("sw-item") ? row : row.querySelector(".sw-thing-head");
+			stop?.toggleAttribute("data-sidebar-jump-current", row.dataset.swId === this.current);
+		}
 	}
 
 	/** A list is up and not every question is graded. */
@@ -575,6 +587,9 @@ export class SessionView extends ItemView implements HoverParent {
 		} else setTooltip(flair, this.rowInfo(it, !!img && !it.open && !it.grade), { placement: "left" });
 		// Answered ones can be done again at once: the time shown is only when it is best to.
 		head.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(shownOpen) });
+		// For Sidebar Jump: it starts on the topic you write about now. A picture row has no words for f to find.
+		if (it.topic.id === this.current) head.setAttr("data-sidebar-jump-current", "");
+		if (!cue.textContent?.trim()) head.setAttr("data-sidebar-jump-label", "Picture");
 		const toggle = () => this.toggleThing(it);
 		head.addEventListener("click", toggle);
 		// The keys of the file list: up and down move, right opens (or goes into it), left closes.
@@ -1079,7 +1094,10 @@ export class SessionView extends ItemView implements HoverParent {
 	}
 
 	private drawItem(it: Item, n: number) {
-		const card = this.bodyEl.createDiv({ cls: "sw-item" });
+		// One stop for Sidebar Jump: h and l step across its buttons. Found by its question.
+		const card = this.bodyEl.createDiv({ cls: "sw-item", attr: { "data-sidebar-jump-row": "", "data-sidebar-jump-label": it.prompt.text } });
+		card.dataset.swId = it.topic.id;
+		if (it.topic.id === this.current) card.setAttr("data-sidebar-jump-current", "");
 		// Insert topic heading (Alt+I) uses the one the mouse is on.
 		card.addEventListener("mouseenter", () => (this.plugin.hoverTopic = it.topic));
 		card.addEventListener("mouseleave", () => {
@@ -1482,7 +1500,7 @@ export class SessionView extends ItemView implements HoverParent {
 
 	private drawSaved(s: NonNullable<SessionView["saved"]>) {
 		const bar = this.headEl.createDiv({ cls: "nav-header" }).createDiv({ cls: "nav-buttons-container" });
-		const back = bar.createDiv({ cls: "clickable-icon nav-action-button", attr: { "aria-label": "Back to my list", role: "button", tabindex: "0" } });
+		const back = bar.createDiv({ cls: "clickable-icon nav-action-button", attr: { "aria-label": "Back to my list", role: "button", tabindex: "0", "data-sidebar-jump-back": "" } });
 		setIcon(back, "arrow-left");
 		back.addEventListener("click", () => this.leaveSaved());
 		back.addEventListener("keydown", (e) => {

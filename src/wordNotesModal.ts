@@ -63,7 +63,7 @@ export class WordNotesModal extends Modal {
 			});
 		});
 		bar.settingEl.addClass("sw-wordnotes-bar");
-		const list = contentEl.createDiv({ cls: "sw-wordnotes-list" });
+		const list = contentEl.createDiv({ cls: "sw-wordnotes-list", attr: { "data-sidebar-jump-scroll": "" } });
 		for (const p of this.plan) {
 			new Setting(list)
 				.setName(p.o.word)

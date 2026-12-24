@@ -60,7 +60,7 @@ export class WordsModal extends Modal implements HoverParent {
 			.setIcon("plus")
 			.setTooltip("Add a word")
 			.onClick(() => this.add(this.typed));
-		this.listEl = contentEl.createDiv({ cls: "sw-words-list" });
+		this.listEl = contentEl.createDiv({ cls: "sw-words-list", attr: { "data-sidebar-jump-scroll": "" } });
 		this.draw();
 		window.setTimeout(() => search.inputEl.focus(), 0);
 	}
@@ -134,7 +134,8 @@ export class WordsModal extends Modal implements HoverParent {
 		const status = this.status(o);
 		const open = this.openId === o.id;
 		const row = this.listEl.createDiv({ cls: "sw-words-row" + (open ? " is-open" : "") });
-		const head = row.createDiv({ cls: "sw-words-head", attr: { role: "button", tabindex: "0", "aria-expanded": String(open) } });
+		// For Sidebar Jump: one stop for each word, and Enter opens it, the same as a click.
+		const head = row.createDiv({ cls: "sw-words-head", attr: { role: "button", tabindex: "0", "aria-expanded": String(open), "data-sidebar-jump-row": "", "data-sidebar-jump-open": "", "data-sidebar-jump-label": o.word } });
 		const top = head.createDiv({ cls: "sw-words-top" });
 		top.createSpan({ cls: "sw-words-word", text: o.word });
 		if (info?.pos) top.createSpan({ cls: "sw-words-pos", text: info.pos });

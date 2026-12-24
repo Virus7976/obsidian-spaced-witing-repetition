@@ -2,6 +2,7 @@
 import { FuzzySuggestModal, type App, type FuzzyMatch, moment } from "obsidian";
 import type { Film } from "./films";
 import { vimKeys } from "./topicPicker";
+import { pickerKeys } from "./pickerKeys";
 
 const TYPE_HINT = "Which film do you want to write about? (Tab: move with j and k)";
 const MOVE_HINT = "j and k move, l or Enter picks, i to type";
@@ -16,10 +17,7 @@ export class FilmPicker extends FuzzySuggestModal<Film> {
 		this.setPlaceholder(TYPE_HINT);
 		vimKeys(this.inputEl, (on) => this.setPlaceholder(on ? MOVE_HINT : TYPE_HINT));
 		this.emptyStateText = "No film matches. Try fewer letters.";
-		this.setInstructions([
-			{ command: "↵", purpose: "to put it at the top of your list" },
-			{ command: "esc", purpose: "to close" },
-		]);
+		this.setInstructions(pickerKeys("put it at the top of your list"));
 	}
 	getItems(): Film[] {
 		return this.films;

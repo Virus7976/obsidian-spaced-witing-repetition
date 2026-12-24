@@ -18,7 +18,7 @@ import { cueImage, ensureFolder, hasTag, hasTemplater, templateFolders, hasAnyTa
 import { keysFor, keyText, WelcomeModal } from "./keys";
 import { AddNoteModal } from "./addModal";
 import { WordPrompt } from "./wordPrompt";
-import { appendCard, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
+import { appendCard, appendQuote, findAdded, firstMeaning, joinMeaning, newWord, pointsTo, wordsIn } from "./cards";
 import { ExplainPopup, fetchDictEntry, wordAt } from "./explainWord";
 import { AI_TAG, readWordNote, wiktionaryUrl, wordFileName, wordNoteReference, wordNoteText, type WordCard } from "./wordNotes";
 import { HOVER_SOURCE } from "./links";
@@ -27,6 +27,7 @@ import { putHeading, safeCursor, TopicPicker, topicHeading, topicLinkFor, type P
 import { dueText } from "./when";
 import { listenForFind } from "./findProvider";
 import { highlightBlockId, inlinePlacement, quoteCitation } from "./cite";
+import { quoteAt, quoteCard, type FoundQuote } from "./quoteAt";
 import { checkKey, colorByParagraph, colorRemovals, markQuotes, paragraphAt, paragraphDone, sectionAt, ownWords, splitParas, usesIn, worstPerWord } from "./wordCheck";
 import { EditorView } from "@codemirror/view";
 import { JumpLog } from "./jumpLog";
@@ -178,6 +179,18 @@ export default class SpacedWritingPlugin extends Plugin {
 		// Where the mouse is, for Explain the word.
 		this.registerDomEvent(activeDocument, "mousemove", (e) => (this.mouse = { x: e.clientX, y: e.clientY }), { passive: true });
 		this.addCommand({ id: "open-words", name: "Open my words", icon: "book-a", callback: () => new WordsModal(this).open() });
+		// A clip from Clips, a film quote from Reel, or a highlight an Obsi app wrote: review it like a quote.
+		this.addCommand({
+			id: "review-quote-at-cursor",
+			name: "Review the quote at the cursor",
+			icon: "quote",
+			editorCheckCallback: (checking, editor, ctx) => {
+				const q = this.quoteAtCursor(editor, ctx.file);
+				if (!q) return false;
+				if (!checking) void this.reviewQuote(q);
+				return true;
+			},
+		});
 		// While you write: your saved words that could go where the word you typed is. Tab puts one in.
 		this.registerEditorExtension(suggestExtension(this));
 		// Records what happened when a note jumps to its top by itself: .obsidian/plugins/spaced-writing/jump-log.json.
@@ -210,7 +223,16 @@ export default class SpacedWritingPlugin extends Plugin {
 		);
 		// Right-click a few selected words: add them as a word, filled in.
 		this.registerEvent(
-			this.app.workspace.on("editor-menu", (menu, editor) => {
+			this.app.workspace.on("editor-menu", (menu, editor, info) => {
+				// On a quote from Clips, Reel or an Obsi app: review it here.
+				const quote = this.quoteAtCursor(editor, info.file);
+				if (quote)
+					menu.addItem((i) =>
+						i
+							.setTitle("Review this quote")
+							.setIcon("quote")
+							.onClick(() => void this.reviewQuote(quote)),
+					);
 				// Take off the colors of Check my words: in the text you selected, else in the whole note.
 				if (this.colorEdits(editor).length)
 					menu.addItem((i) =>
@@ -1238,6 +1260,37 @@ export default class SpacedWritingPlugin extends Plugin {
 		this.added.push(front);
 		if (reversed) this.added.push(back);
 		return this.changeCards((old) => appendCard(old, front, back, reversed));
+	}
+
+	/**
+	 * The quote the cursor is on, in the shape Clips, Reel and the Obsi apps write, with the note's name as its source
+	 * when it names none. Null in Cards.md (its quotes are in the list already) and off a quote.
+	 */
+	private quoteAtCursor(editor: Editor, file: TFile | null): FoundQuote | null {
+		if (file?.path === this.cardsPath()) return null;
+		// Only the lines near the cursor: a quote and its note are short, and a note can be a whole book.
+		const at = editor.getCursor().line;
+		const from = Math.max(0, at - 60);
+		const to = Math.min(editor.lineCount() - 1, at + 30);
+		const lines: string[] = [];
+		for (let n = from; n <= to; n++) lines.push(editor.getLine(n));
+		const q = quoteAt(lines, at - from);
+		return q ? { text: q.text, source: q.source || file?.basename || "" } : null;
+	}
+
+	/** Puts the quote in Cards.md, so it is a quote to write about here and in the Obsi apps. */
+	async reviewQuote(q: FoundQuote): Promise<boolean> {
+		const card = quoteCard(q);
+		if (!card) return false;
+		if (this.obsiAll.some((o) => o.id === card.id)) {
+			new Notice("This quote is in your list already.");
+			return false;
+		}
+		this.added.push(card.word);
+		if (!(await this.changeCards((old) => appendQuote(old, q.text, q.source)))) return false;
+		const off = this.settings.shows.quote === false || this.settings.obsiPerSession <= 0;
+		new Notice(off ? `Saved in ${this.cardsPath()}. Turn on Quotes in Settings to write about it.` : `Added to your list. Saved in ${this.cardsPath()}.`);
+		return true;
 	}
 
 	private mouse: { x: number; y: number } | null = null;
