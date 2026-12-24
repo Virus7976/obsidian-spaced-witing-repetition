@@ -9,6 +9,7 @@
 - **Insert a topic heading** is the new, shorter name of Insert a heading that links to a topic. Your hotkey stays.
 - **A heading under a paragraph gets a blank line above it**, the same as a quote from Clips or Reel. The cursor goes under the heading, ready to write.
 - **Insert a topic heading with no topics yet** says how to add one.
+- **Fixes:** a link from Find and cite goes after the words you selected instead of over them. A topic heading never goes into a note's properties at the top (a note just opened puts it at the end) or inside a code block. A link to a part whose heading has `|`, `#`, `^` or brackets now opens that part, and links follow your link settings, with the folder when two notes share a name.
 - `main.js` is smaller: 293 KB, was 452 KB. What's new keeps the last versions; the rest is on GitHub.
 
 ## 0.17.1 (22 Dec 2026)

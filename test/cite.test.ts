@@ -1,7 +1,9 @@
 // Quotes from the Obsi apps, cited with a link back to the highlight.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agoLabel, firstWords, headingAt, headingPlacement, highlightBlockId, quoteCitation, topicLink } from "../src/cite";
+import { agoLabel, firstWords, headingAt, headingPlacement, headingTarget, highlightBlockId, inlinePlacement, quoteCitation, topicLink } from "../src/cite";
+import { headingLink } from "../src/text";
+import { frontmatterEnd, safeSpot } from "../src/safeSpot";
 import { headingFits } from "../src/text";
 
 test("the block id is the one the Obsi apps write (HighlightContext.blockId)", () => {
@@ -62,4 +64,47 @@ test("a heading goes on lines of its own, with a blank line after words above it
 	assert.deepEqual(headingPlacement("", "A paragraph.", "## T"), { from: 0, text: "\n## T\n" });
 	assert.deepEqual(headingPlacement("", "", "## T"), { from: 0, text: "## T\n" });
 	assert.deepEqual(headingPlacement("  ", "", "## T"), { from: 0, text: "## T\n" });
+});
+
+test("a heading in a link is cleaned the way Obsidian cleans it, so the link works", () => {
+	assert.equal(headingTarget("Pros | cons"), "Pros cons");
+	assert.equal(headingTarget("C# and [F#]^2"), "C and F 2");
+	assert.equal(topicLink("Heart", "Pros | cons", "Heart: Pros | cons"), "[[Heart#Pros cons|Pros   cons]]");
+	assert.equal(topicLink("Heart", "Valves", "Heart: Valves"), "[[Heart#Valves|Valves]]");
+	// The vault's own link maker gets the cleaned "#heading" and the words shown.
+	const seen: unknown[] = [];
+	const made = topicLink("Heart", "A|B", "Heart: A|B", (sub, shown) => {
+		seen.push(sub, shown);
+		return "LINK";
+	});
+	assert.equal(made, "LINK");
+	assert.deepEqual(seen, ["#A B", "A B"]);
+	const whole: unknown[] = [];
+	topicLink("Heart", undefined, "Heart", (sub, shown) => (whole.push(sub, shown), ""));
+	assert.deepEqual(whole, [undefined, undefined]);
+});
+
+test("a heading's link is read back in either link style", () => {
+	assert.deepEqual(headingLink("## [[Notes/Heart#Valves|my words]]"), { file: "Heart", part: "Valves" });
+	assert.deepEqual(headingLink("## [Valves](Notes/Heart.md#Valves%20and%20more)"), { file: "Heart", part: "Valves and more" });
+	assert.deepEqual(headingLink("## [Heart](<Notes/My Heart.md>)"), { file: "My Heart", part: "" });
+	assert.equal(headingLink("## Plain"), null);
+});
+
+test("a link goes in after the words, never over them; out of the frontmatter on a line of its own", () => {
+	assert.deepEqual(inlinePlacement("[[H]]", "I read", ""), { text: " [[H]]" });
+	assert.deepEqual(inlinePlacement("[[H]]", "I read ", "today"), { text: "[[H]] " });
+	assert.deepEqual(inlinePlacement("[[H]]", "", ", so"), { text: "[[H]]" });
+	assert.deepEqual(inlinePlacement("[[H]]", "Last line", "", true), { text: "\n\n[[H]]\n" });
+});
+
+test("nothing goes in the frontmatter or a code block", () => {
+	const lines = ["---", "tags: [a]", "---", "Text", "```", "code", "```", "End"];
+	assert.equal(frontmatterEnd(lines), 2);
+	assert.deepEqual(safeSpot(lines, 0), { line: 7, ch: 3 });
+	assert.equal(safeSpot(lines, 3), null);
+	assert.deepEqual(safeSpot(lines, 5), { line: 6, ch: 3 });
+	assert.equal(safeSpot(lines, 7), null);
+	assert.deepEqual(safeSpot(["---", "a: 1", "---"], 1), { line: 2, ch: 3 });
+	assert.equal(safeSpot(["Text", "---", "x", "---"], 2), null);
 });

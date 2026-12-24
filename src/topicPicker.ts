@@ -2,17 +2,40 @@
 import { FuzzySuggestModal, type App, type Editor } from "obsidian";
 import type { Topic } from "./view";
 import { headingAt, headingPlacement, topicLink } from "./cite";
+import { safeSpot } from "./safeSpot";
+
+/**
+ * A link to a topic from the note at `from`: "[[2026-12-08_school_Heart_v1#Chambers|Chambers]]". With `app`, made
+ * the vault's way (a path when two notes share the name, Markdown links when set), else a wikilink by name.
+ */
+export function topicLinkFor(t: Topic, app?: App, from = ""): string {
+	const f = t.file;
+	if (!f) return t.title;
+	return topicLink(f.basename, t.part, t.title, app ? (sub, shown) => app.fileManager.generateMarkdownLink(f, from, sub, shown) : undefined);
+}
 
 /** "## [[2026-12-08_school_Heart_v1#Chambers|Chambers]]": a link to the part, with its name to show. */
-export function topicHeading(t: Topic, level = 2): string {
+export function topicHeading(t: Topic, level = 2, app?: App, from = ""): string {
 	if (t.obsi) return headingAt(level, t.obsi.word);
 	if (!t.file) return headingAt(level, t.title);
-	return headingAt(level, topicLink(t.file.basename, t.part, t.title));
+	return headingAt(level, topicLinkFor(t, app, from));
+}
+
+/**
+ * Where text may go at the cursor: after a selection, never over it, and never in the frontmatter (a note just
+ * opened has the cursor on its first line) or a code block. `moved` says it was moved out of one of those.
+ */
+export function safeCursor(editor: Editor): { line: number; ch: number; moved: boolean } {
+	const to = editor.getCursor("to");
+	const lines: string[] = [];
+	for (let i = 0; i < editor.lineCount(); i++) lines.push(editor.getLine(i));
+	const spot = safeSpot(lines, to.line);
+	return spot ? { ...spot, moved: true } : { line: to.line, ch: to.ch, moved: false };
 }
 
 /** Puts a heading on lines of its own at the cursor's line, and the cursor under it, ready to write. */
 export function putHeading(editor: Editor, head: string): void {
-	const cur = editor.getCursor();
+	const cur = safeCursor(editor);
 	const line = editor.getLine(cur.line);
 	const put = headingPlacement(line, cur.line > 0 ? editor.getLine(cur.line - 1) : "", head);
 	const from = { line: cur.line, ch: put.from };

@@ -569,7 +569,7 @@ export default class SpacedWritingPlugin extends Plugin {
 			// A quote or highlight goes in as a citation: its first words as the heading, the quote, and its source,
 			// linked to the highlight in its note. Then you write under it.
 			const o = t.obsi;
-			const head = o && (o.kind === "highlight" || o.kind === "quote") ? this.citation(o, view.file?.path ?? "") + "\n" : topicHeading(t);
+			const head = o && (o.kind === "highlight" || o.kind === "quote") ? this.citation(o, view.file?.path ?? "") + "\n" : topicHeading(t, 2, this.app, view.file?.path ?? "");
 			putHeading(editor, head);
 			this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
 			editor.focus();

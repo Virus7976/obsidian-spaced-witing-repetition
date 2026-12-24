@@ -9,8 +9,8 @@
 // has them already.
 import { getAllTags, type Editor, type EventRef, type Events } from "obsidian";
 import type SpacedWritingPlugin from "./main";
-import { topicLink } from "./cite";
-import { putHeading, topicHeading } from "./topicPicker";
+import { inlinePlacement } from "./cite";
+import { putHeading, safeCursor, topicHeading, topicLinkFor } from "./topicPicker";
 
 export const FIND_EVENT = "obsi:providers";
 
@@ -83,12 +83,20 @@ export function topicProvider(plugin: SpacedWritingPlugin): FindProvider {
 					here: linked.has(t.part ? `${f.path}#${t.part}` : f.path),
 					cite(editor, mode) {
 						if (mode === "mod") return void workspace.openLinkText(t.part ? `${f.path}#${t.part}` : f.path, ctx.path, false);
-						if (mode === "shift") return editor.replaceSelection(topicLink(f.basename, t.part, t.title));
-						putHeading(editor, topicHeading(t));
+						if (mode === "shift") {
+							// After the words you selected (Find and cite searched by them), never over them.
+							const at = safeCursor(editor);
+							const line = editor.getLine(at.line);
+							const put = inlinePlacement(topicLinkFor(t, plugin.app, ctx.path), line.slice(0, at.ch), line.slice(at.ch), at.moved);
+							editor.replaceRange(put.text, at);
+							editor.setCursor(editor.offsetToPos(editor.posToOffset(at) + put.text.length));
+							return editor.focus();
+						}
+						putHeading(editor, topicHeading(t, 2, plugin.app, ctx.path));
 						editor.focus();
 					},
 					// A heading under Gather's group heading, so you write under each topic.
-					block: (_from, level) => topicHeading(t, level + 1),
+					block: (from, level) => topicHeading(t, level + 1, plugin.app, from),
 				});
 			}
 			return out;

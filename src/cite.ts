@@ -29,13 +29,36 @@ export function quoteCitation(quote: string, source: string, link: string): stri
 }
 
 /**
- * A link to a topic: "[[Heart#Chambers|Chambers]]", or "[[Heart]]" for a whole note. `name` is shown when it is not
- * the link itself.
+ * A heading as a link's target, the way Obsidian writes it: "|", "#", "^", "[" and "]" would end or break the link, so
+ * each is a space, and spaces run together. Obsidian finds "Pros | cons" by "Pros cons".
  */
-export function topicLink(basename: string, part: string | undefined, name: string): string {
+export function headingTarget(part: string): string {
+	return part.replace(/[|#^[\]]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * A link to a topic: "[[Heart#Chambers|Chambers]]", or "[[Heart]]" for a whole note. `name` is shown when it is not
+ * the link itself. `make` builds the link the vault's way (Obsidian's generateMarkdownLink: a path when two notes
+ * share the name, a Markdown link when links are set to that), from the "#heading" part and the words shown.
+ */
+export function topicLink(basename: string, part: string | undefined, name: string, make?: (sub: string | undefined, shown: string | undefined) => string): string {
 	const shown = (part ?? name).replace(/[[\]|#]/g, " ").trim();
-	const target = `${basename}${part ? `#${part}` : ""}`;
-	return `[[${target}${shown && shown !== target ? `|${shown}` : ""}]]`;
+	const head = part ? headingTarget(part) : "";
+	const target = `${basename}${head ? `#${head}` : ""}`;
+	const alias = shown && shown !== target ? shown : undefined;
+	if (make) return make(head ? `#${head}` : undefined, alias);
+	return `[[${target}${alias ? `|${alias}` : ""}]]`;
+}
+
+/**
+ * A link put in at the cursor, inside your sentence: a space before it after a word, and one after it before a word.
+ * `own`: on a line of its own instead, after a blank line (moved out of the frontmatter or a code block).
+ */
+export function inlinePlacement(link: string, before: string, after: string, own = false): { text: string } {
+	if (own) return { text: `${before.trim() ? "\n\n" : ""}${link}\n` };
+	const pad = before && !/\s$/.test(before) ? " " : "";
+	const tail = after && !/^[\s.,;:!?)\]]/.test(after) ? " " : "";
+	return { text: pad + link + tail };
 }
 
 /** A heading at `level` (1 to 6): "## text". */

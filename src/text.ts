@@ -304,9 +304,19 @@ function namesNote(h: string, t: { title: string; file?: string }): boolean {
 /** The note and part a heading links to: "## [[Heart#Valves|my words]]" is Heart, Valves. */
 export function headingLink(heading: string): { file: string; part: string } | null {
 	const m = /\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|[^\]]*)?\]\]/.exec(heading);
-	if (!m) return null;
-	const file = m[1].trim().split("/").pop() ?? "";
-	return file ? { file: file.replace(/\.md$/i, ""), part: (m[2] ?? "").trim() } : null;
+	// A Markdown link, when the vault writes links that way: "## [Valves](Notes/Heart.md#Valves)".
+	const md = m ? null : /\[[^\]]*\]\(\s*<?([^)#>]+?)(?:#([^)>]+))?>?\s*\)/.exec(heading);
+	const hit = m ?? md;
+	if (!hit) return null;
+	const dec = (s: string) => {
+		try {
+			return md ? decodeURIComponent(s) : s;
+		} catch {
+			return s;
+		}
+	};
+	const file = dec(hit[1]).trim().split("/").pop() ?? "";
+	return file ? { file: file.replace(/\.md$/i, ""), part: dec(hit[2] ?? "").trim() } : null;
 }
 
 /** Fewest words a citation heading needs before it can name a quote by its first words alone. */
