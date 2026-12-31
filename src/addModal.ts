@@ -7,6 +7,7 @@ import { inFolders, isTopic } from "./vaultParts";
 import { agoLabel } from "./cite";
 import { parentOf, recentFirst, recentRank, rememberFolder } from "./recent";
 import { pickerKeys } from "./pickerKeys";
+import { focusBack } from "./focusBack";
 
 type Pick = TFile | TFolder;
 
@@ -86,5 +87,10 @@ export class AddNoteModal extends FuzzySuggestModal<Pick> {
 		this.plugin.saveSoon();
 		if (item instanceof TFolder) void this.plugin.addFolder(item.path);
 		else void this.plugin.addTopic(item);
+	}
+
+	onClose() {
+		super.onClose();
+		focusBack(this.app);
 	}
 }

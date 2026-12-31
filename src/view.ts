@@ -1,6 +1,6 @@
 // The side bar. It lists today's questions. You write them in your own note, with your own headings.
 // Then you check each one here: what the topic really says, AI's check if you use it, and a grade.
-import { type HoverParent, type HoverPopover, ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, setIcon, setTooltip, TFile, type WorkspaceLeaf } from "obsidian";
+import { type HoverParent, type HoverPopover, ItemView, Keymap, MarkdownRenderer, MarkdownView, Menu, Notice, Platform, Scope, setIcon, setTooltip, TFile, type WorkspaceLeaf } from "obsidian";
 import { wireLinks } from "./links";
 import type SpacedWritingPlugin from "./main";
 import type { GradeBefore } from "./main";
@@ -89,6 +89,24 @@ export class SessionView extends ItemView implements HoverParent {
 		private plugin: SpacedWritingPlugin,
 	) {
 		super(leaf);
+		// Keys 1 (wrong) and 2 (right) belong to this pane's own key scope. Obsidian asks it first, while the
+		// pane is active, so another plugin cannot take the number first (Sidebar Jump reads it as a count).
+		this.scope = new Scope(this.app.scope);
+		for (const key of ["1", "2"]) this.scope.register([], key, (e) => (this.gradeKey(e) ? false : undefined));
+		// Enter and Space on a button or link the keyboard is on (Right, Open note, Write more) press that one,
+		// not the row another plugin has its ring on.
+		for (const key of ["Enter", " "]) this.scope.register([], key, (e) => (this.pressFocused(e) ? false : undefined));
+		// x on a word, highlight or quote row deletes it, as in Excalidraw Hotkeys. Undo is in the notice.
+		// A topic note is never deleted from here.
+		this.scope.register([], "x", (e) => {
+			const head = e.target as HTMLElement | null;
+			if (!head?.matches(".sw-thing-head") || !this.contentEl.contains(head)) return;
+			const id = head.closest<HTMLElement>("[data-sw-id]")?.dataset.swId;
+			const o = this.items.find((i) => i.topic.id === id)?.topic.obsi;
+			if (!o || !this.plugin.canDelete(o)) return;
+			void this.plugin.deleteItem(o);
+			return false;
+		});
 	}
 
 	getViewType() {
@@ -144,6 +162,9 @@ export class SessionView extends ItemView implements HoverParent {
 	private held: string[] | null = null;
 	/** When a menu of this panel last closed: the Escape that closed it does nothing more. */
 	private menuHidAt = 0;
+	/** When a row's menu last opened, and whether it is still open. */
+	private menuAt = 0;
+	private menuUp = false;
 	/** The words used in the section under your cursor, in the order you used them. They are on top. */
 	private sectionIds: string[] = [];
 	/** The section text those words came from, so they are found again only when it changes. */
@@ -200,16 +221,7 @@ export class SessionView extends ItemView implements HoverParent {
 		}
 		const editor = view.editor;
 		const size = editor.getValue().length;
-		let heading = "";
-		let at = -1;
-		for (let n = editor.getCursor().line; n >= 0; n--) {
-			const m = /^#{1,6}\s+(.*)$/.exec(editor.getLine(n));
-			if (m) {
-				heading = m[1].trim();
-				at = n;
-				break;
-			}
-		}
+		const { heading, at } = this.headingAbove(view);
 		const key = `${view.file?.path ?? ""}#${at}:${heading}`;
 		const edited = this.lastSize !== null && this.lastSize !== size;
 		this.lastSize = size;
@@ -218,9 +230,7 @@ export class SessionView extends ItemView implements HoverParent {
 		// The note is changing (you type, or a check colors your words): look again once it is still.
 		if (edited || key === this.lastHeading) return;
 		this.lastHeading = key;
-		const fits = heading ? this.items.filter((i) => headingFits(heading, { title: i.topic.obsi ? i.topic.obsi.word : i.topic.title, part: i.topic.part, file: i.topic.file?.basename, obsi: !!i.topic.obsi })) : [];
-		// A linked heading fits one topic. A plain one can fit a few: a note's topic before a word, then the one used last.
-		const it = fits.sort((a, b) => Number(!!a.topic.obsi) - Number(!!b.topic.obsi) || (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
+		const it = this.fitting(heading);
 		// A heading with no topic (Links, Vocab): the topic you were on stays on top.
 		if (!it || it.topic.id === this.current) return;
 		// The topic you leave closes, when it came from your writing. A word you review in the side bar stays.
@@ -243,6 +253,23 @@ export class SessionView extends ItemView implements HoverParent {
 			it.fromNote = true;
 		}
 		if (this.simple) this.reorder();
+	}
+
+	/** The heading above the cursor in a note, and its line (-1: none). */
+	private headingAbove(view: MarkdownView): { heading: string; at: number } {
+		const editor = view.editor;
+		for (let n = editor.getCursor().line; n >= 0; n--) {
+			const m = /^#{1,6}\s+(.*)$/.exec(editor.getLine(n));
+			if (m) return { heading: m[1].trim(), at: n };
+		}
+		return { heading: "", at: -1 };
+	}
+
+	/** The thing in the list a heading is about. */
+	private fitting(heading: string): Item | undefined {
+		const fits = heading ? this.items.filter((i) => headingFits(heading, { title: i.topic.obsi ? i.topic.obsi.word : i.topic.title, part: i.topic.part, file: i.topic.file?.basename, obsi: !!i.topic.obsi })) : [];
+		// A linked heading fits one topic. A plain one can fit a few: a note's topic before a word, then the one used last.
+		return fits.sort((a, b) => Number(!!a.topic.obsi) - Number(!!b.topic.obsi) || (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
 	}
 
 	/** You did something that should move the rows: they go into their order now. */
@@ -352,6 +379,22 @@ export class SessionView extends ItemView implements HoverParent {
 
 	/** Checks the question you are writing: the one in the note you are in, else the first one written. */
 	async checkCurrent(file: TFile | null): Promise<boolean> {
+		// Simple: the one whose heading the cursor is under, as when you click its row.
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const here = this.simple && view ? this.fitting(this.headingAbove(view).heading) : undefined;
+		if (here && !here.grade && !here.open) {
+			await this.check(here);
+			return true;
+		}
+		// Checked already (it opens by itself when you come back under its heading): show it, with the keyboard on it.
+		if (here) {
+			if (!here.open && !here.peek) this.toggleThing(here);
+			await this.app.workspace.revealLeaf(this.leaf);
+			const row = this.bodyEl.querySelector<HTMLElement>(`[data-sw-id="${CSS.escape(here.topic.id)}"]`);
+			if (!Platform.isMobile) (row?.querySelector<HTMLElement>(".sw-box button") ?? row?.querySelector<HTMLElement>(".sw-thing-head"))?.focus({ preventScroll: true });
+			row?.scrollIntoView({ block: "nearest" });
+			return true;
+		}
 		const open = this.items.filter((i) => i.file && !i.grade && !i.open);
 		const it = [...open].reverse().find((i) => i.file === file) ?? open[0] ?? this.items.find((i) => !i.grade && !i.open);
 		if (!it) return false;
@@ -375,15 +418,40 @@ export class SessionView extends ItemView implements HoverParent {
 		// Nor your place in the list: emptying the box scrolls it to the top, so put it back.
 		const top = this.bodyEl.scrollTop;
 		// The row you were on (with the keyboard), to put the keyboard back on it.
-		const onRow = ae && this.bodyEl.contains(ae) ? ae.closest<HTMLElement>(".sw-thing")?.dataset.swId : undefined;
-		// A button at the top you were on: the keyboard goes back to it.
+		const onRow = ae && this.bodyEl.contains(ae) ? ae.closest<HTMLElement>("[data-sw-id]")?.dataset.swId : undefined;
+		// A button or link in the open row (Right, Open note): back on the one with the same words.
+		const onControl = onRow && ae && !ae.hasClass("sw-thing-head") && ae.matches("button, a[href]") ? ae.textContent : null;
+		// A button at the top you were on: the keyboard goes back to it, or to the one in its place.
+		const topButtons = () => [...this.headEl.querySelectorAll<HTMLElement>(".nav-action-button")];
 		const onButton = ae && this.headEl.contains(ae) ? ae.getAttribute("aria-label")?.split(":")[0] : undefined;
+		const buttonAt = ae ? topButtons().indexOf(ae) : -1;
+		const wasHere = !!ae && ae !== this.contentEl && this.contentEl.contains(ae);
 		this.headEl.empty();
 		this.bodyEl.empty();
 		this.drawRest();
 		this.bodyEl.scrollTop = top;
-		if (onRow) this.bodyEl.querySelector<HTMLElement>(`.sw-thing[data-sw-id="${CSS.escape(onRow)}"] > .sw-thing-head`)?.focus({ preventScroll: true });
-		if (onButton) [...this.headEl.querySelectorAll<HTMLElement>(".nav-action-button")].find((b) => b.getAttribute("aria-label")?.split(":")[0] === onButton)?.focus({ preventScroll: true });
+		if (onRow) {
+			const row = this.bodyEl.querySelector<HTMLElement>(`[data-sw-id="${CSS.escape(onRow)}"]`);
+			const same = onControl ? [...(row?.querySelectorAll<HTMLElement>("button, a[href]") ?? [])].find((c) => c.textContent === onControl) : undefined;
+			// A card (Guided) has no head: its first button.
+			(same ?? row?.querySelector<HTMLElement>(":scope > .sw-thing-head") ?? row?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+		}
+		if (onButton) {
+			const all = topButtons();
+			(all.find((b) => b.getAttribute("aria-label")?.split(":")[0] === onButton) ?? all[Math.min(buttonAt, all.length - 1)])?.focus({ preventScroll: true });
+		}
+		// The row or button is gone (graded and hidden, the list made again): the first row, not the page.
+		if (wasHere && !this.contentEl.contains(activeDocument.activeElement)) this.firstStop()?.focus({ preventScroll: true });
+	}
+
+	/** The keyboard into this pane, on its first row. */
+	focusList() {
+		this.firstStop()?.focus({ preventScroll: true });
+	}
+
+	/** Where the keyboard goes in this pane: the first row, else the first button. */
+	private firstStop(): HTMLElement | null {
+		return this.bodyEl.querySelector<HTMLElement>(".sw-thing-head, .sw-item button, button") ?? this.headEl.querySelector<HTMLElement>(".nav-action-button");
 	}
 
 	private drawRest() {
@@ -607,6 +675,10 @@ export class SessionView extends ItemView implements HoverParent {
 		// Right-click (or long-press on a phone, or the menu key): what you can do with this row.
 		head.addEventListener("contextmenu", (e) => {
 			e.preventDefault();
+			// The Menu key on Windows sends a second one when it comes up, after Sidebar Jump opened the menu
+			// on the way down: one menu, not two (a second one left open makes keys do nothing).
+			if (this.menuUp && Date.now() - this.menuAt < 600) return;
+			this.menuAt = Date.now();
 			this.thingMenu(it, e, head);
 		});
 		if (!shownOpen) return;
@@ -659,7 +731,8 @@ export class SessionView extends ItemView implements HoverParent {
 
 	/** Moves the keyboard to another row: by one, or to the first or last (by -Infinity or Infinity). */
 	private stepRow(from: HTMLElement, by: number) {
-		const heads = [...this.bodyEl.querySelectorAll<HTMLElement>(".sw-thing > .sw-thing-head")];
+		// The rows, then a button after them (Write more, Show all), so Down reaches it too.
+		const heads = [...this.bodyEl.querySelectorAll<HTMLElement>(".sw-thing > .sw-thing-head, .sw-idle button")];
 		const at = heads.indexOf(from);
 		const to = heads[Math.max(0, Math.min(heads.length - 1, Number.isFinite(by) ? at + by : by < 0 ? 0 : heads.length - 1))];
 		if (!to || to === from) return;
@@ -740,7 +813,35 @@ export class SessionView extends ItemView implements HoverParent {
 			const r = head.getBoundingClientRect();
 			m.showAtPosition({ x: r.left + 24, y: r.bottom }, head.doc);
 		}
-		menuVimKeys(m, head.doc, () => (this.menuHidAt = Date.now()));
+		this.menuUp = true;
+		// Which key closed it: Escape gives the row its keyboard back; a pick (Enter) goes where the pick goes.
+		let lastKey = "";
+		const seeKey = (k: KeyboardEvent) => (lastKey = k.key);
+		head.win.addEventListener("keydown", seeKey, true);
+		// Where the pick put the keyboard (Insert a heading: the note). Sidebar Jump moves it to the pane a moment
+		// after a menu closes; it goes back there. Watched from now: a pick runs before the menu hides.
+		let went: HTMLElement | null = null;
+		const seeFocus = (f: FocusEvent) => {
+			const t = f.target as HTMLElement | null;
+			if (t && t !== this.containerEl && t !== head.doc.body && t !== head && !t.closest(".menu")) went = t;
+		};
+		head.doc.addEventListener("focusin", seeFocus, true);
+		menuVimKeys(m, head.doc, () => {
+			head.win.removeEventListener("keydown", seeKey, true);
+			this.menuUp = false;
+			this.menuHidAt = Date.now();
+			window.setTimeout(() => {
+				head.doc.removeEventListener("focusin", seeFocus, true);
+				const now = head.doc.activeElement;
+				// Sidebar Jump puts the keyboard back on the row (or the pane) a moment after a menu closes, even
+				// when the pick went to the note: the pick wins.
+				const pulledBack = lastKey !== "Escape" && !!went && went.isConnected && now === head;
+				if (now && now !== head.doc.body && now !== this.containerEl && !pulledBack) return;
+				const back = lastKey === "Escape" ? head : (went ?? head);
+				// Closed with Escape: the keyboard goes back to the row, not to the pane or the page.
+				if (back.isConnected) back.focus({ preventScroll: true });
+			}, 150);
+		});
 	}
 
 	/**
@@ -936,6 +1037,13 @@ export class SessionView extends ItemView implements HoverParent {
 			menuVimKeys(m, b.doc, () => {
 				shown = false;
 				this.menuHidAt = Date.now();
+				// Back on this button (or the one drawn in its place after a pick), not on the page.
+				window.setTimeout(() => {
+					const now = b.doc.activeElement;
+					if (now && now !== b.doc.body && now !== this.containerEl && now.isConnected) return;
+					const again = b.isConnected ? b : this.headEl.querySelector<HTMLElement>(".nav-action-button[aria-label^='Filter and sort']");
+					again?.focus({ preventScroll: true });
+				}, 50);
 			});
 			void e;
 		});
@@ -1643,12 +1751,39 @@ export class SessionView extends ItemView implements HoverParent {
 
 	private onKey(e: KeyboardEvent) {
 		if (e.key === "Escape" && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) return this.onEscape(e);
-		const it = this.items.find((i) => i.open);
-		if (!it || e.ctrlKey || e.metaKey || e.altKey || !/^[12]$/.test(e.key)) return;
-		const tag = (e.target as HTMLElement | null)?.tagName;
-		if (tag === "INPUT" || tag === "TEXTAREA") return;
-		e.preventDefault();
+		// The pane's key scope (see the constructor) took it already.
+		if (e.defaultPrevented) return;
+		if (this.gradeKey(e)) e.preventDefault();
+		// A button after the rows (Write more, Start, Show all): Up and Down move on, as on the rows.
+		const t = e.target as HTMLElement | null;
+		if (t?.matches(".sw-idle button") && (e.key === "ArrowUp" || e.key === "ArrowDown") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+			e.preventDefault();
+			this.stepRow(t, e.key === "ArrowDown" ? 1 : -1);
+		}
+	}
+
+	/** The button or link with the keyboard on it, in this pane, is pressed. True when it was. */
+	private pressFocused(e: KeyboardEvent): boolean {
+		const t = e.target as HTMLElement | null;
+		if (!t || !this.contentEl.contains(t) || !t.matches("button, a[href]")) return false;
+		// Space is not for links.
+		if (e.key === " " && t.tagName === "A") return false;
+		t.click();
+		return true;
+	}
+
+	/** 1 is Wrong and 2 is Right, on the row that is open. True when the key graded it. */
+	private gradeKey(e: KeyboardEvent): boolean {
+		if (e.ctrlKey || e.metaKey || e.altKey || !/^[12]$/.test(e.key)) return false;
+		const target = e.target as HTMLElement | null;
+		if (!target || !this.contentEl.contains(target)) return false;
+		const tag = target.tagName;
+		if (tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable) return false;
+		// A saved check is to read again: nothing is graded twice.
+		const it = this.saved ? undefined : this.items.find((i) => i.open);
+		if (!it) return false;
 		this.grade(it, e.key === "1" ? WRONG : RIGHT);
+		return true;
 	}
 
 	/**

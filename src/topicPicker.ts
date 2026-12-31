@@ -4,6 +4,7 @@ import type { Topic } from "./view";
 import { headingAt, headingPlacement, topicLink } from "./cite";
 import { safeSpot } from "./safeSpot";
 import { pickerKeys } from "./pickerKeys";
+import { focusBack } from "./focusBack";
 
 /**
  * A link to a topic from the note at `from`: "[[2026-12-08_school_Heart_v1#Chambers|Chambers]]". With `app`, made
@@ -124,5 +125,10 @@ export class TopicPicker extends FuzzySuggestModal<Topic> {
 	}
 	onChooseItem(t: Topic, e: MouseEvent | KeyboardEvent) {
 		this.onPick(t, Keymap.isModEvent(e) ? "open" : e.shiftKey ? "link" : "heading");
+	}
+
+	onClose() {
+		super.onClose();
+		focusBack(this.app);
 	}
 }

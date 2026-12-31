@@ -679,7 +679,11 @@ export class SpacedWritingSettingTab extends PluginSettingTab {
 				{
 					name: "What's new",
 					desc: "What changed in each version.",
-					action: () => void this.plugin.openWhatsNew(),
+					action: () => {
+						// Settings is a window of its own, over the app: close it, so the page is in front and has the keyboard.
+						(this.app as App & { setting?: { close?: () => void } }).setting?.close?.();
+						void this.plugin.openWhatsNew();
+					},
 				},
 				toggle("Show what's new after an update", "Open the list of changes once after each update.", "showWhatsNew"),
 			]),

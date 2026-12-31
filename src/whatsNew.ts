@@ -1,5 +1,6 @@
 // What's new: the CHANGELOG, in a tab. It opens once after an update (it can be turned off).
 import { ButtonComponent, ItemView, MarkdownRenderer, Notice, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { focusLost } from "./focusBack";
 import CHANGELOG from "../CHANGELOG.md";
 import type SpacedWritingPlugin from "./main";
 
@@ -82,7 +83,13 @@ export class WhatsNewView extends ItemView {
 			new ButtonComponent(foot).setButtonText("Do not open this after updates").onClick(() => {
 				this.plugin.settings.showWhatsNew = false;
 				this.plugin.saveSoon();
+				// The button goes away: the keyboard stays on the page, not on nothing.
 				foot.remove();
+				root.tabIndex = -1;
+				const keep = () => focusLost() && root.isConnected && root.focus({ preventScroll: true });
+				keep();
+				// Sidebar Jump may still be finishing the Enter that pressed it: look again a moment later.
+				window.setTimeout(keep, 60);
 				new Notice("Turn it on again in Settings, Spaced Writing.");
 			});
 		}

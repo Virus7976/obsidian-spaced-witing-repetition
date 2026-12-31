@@ -102,14 +102,18 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | Add a heading for the next one | Puts the next name into your note as a heading. A picture gets "Picture". |
 | Choose a film to write about | Search your films and pick one. It goes to the top of the list. |
 | Write about the film in the list | Puts a heading that links to the film into your note, or goes to it when it is there. |
+| Another question about the film | A new question about the film in the list. |
+| Another film to write about | A different film at the top of the list. |
 | Check what I wrote | Opens the next one to check. |
 | Write about this note | Only the open note, due or not. |
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
 | Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
+| New topic note | The plus button in the side bar: a new note from your template, with the tag. |
+| Add a note or folder to write about | Pick a note or folder you have. A note gets the tag; a folder is added in Settings. |
 | Start a new list | A fresh list in the side bar now, even when one is up. Words that Check my words found used wrong or almost right go first, then what is due, then new ones. Also the list button at the top of the side bar. |
 | Open all answered (button) | The double arrow at the top of the side bar opens every word you answered, to show its AI result. Click it again to close them all. |
 | Go back to a checked paragraph | Put the cursor in a paragraph you checked with Check my words. Its results show in the side bar again, with no new AI call, on a page of their own. The back arrow goes to your list. Settings → Words → Delete saved word checks deletes them. |
-| Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. |
+| Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. It opens on the list: **/** goes to the search, **Escape** comes back, **x** deletes the word you are on. |
 
 In a note, right-click a word and choose **Explain this word** (this works on a phone too), or up to 3 selected words and choose **Add as a word**.
 
@@ -157,6 +161,7 @@ With AI on, press **Alt+K** (Check my words with AI) in a paragraph you wrote. E
 - **Suggest my words**: while you write, a small box under a word shows your saved words that could go there ("teaching" shows "didactic"). **Tab** puts it in. Enter and every other key work as before.
 - **Word details**: an open word shows its type, how to say it, an example and synonyms.
 - **I know it**: right-click a word in the side bar. It stops coming up. **Learn it again** in My words.
+- **Delete with x**: on a word, highlight or quote row in the side bar, **x** deletes it. **Undo** is in the notice. A topic note is never deleted from there.
 
 Turn each one on or off in **Settings → Words**.
 

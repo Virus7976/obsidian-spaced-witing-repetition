@@ -37,6 +37,7 @@ import { addDay, dayKey, parseWordInfo, shownSynonyms, suggestIndex, WORD_INFO_V
 import { suggestExtension } from "./suggest";
 import { WordsModal } from "./wordsModal";
 import { compareVersions, WhatsNewView, WHATS_NEW_VIEW } from "./whatsNew";
+import { focusLost } from "./focusBack";
 import { kindLabel, SessionView, topicSource, VIEW_TYPE, type Topic, type Turn } from "./view";
 
 /** Saved Check my words results: the newest paragraphs kept, and when a notice says they take much room. */
@@ -154,6 +155,27 @@ export default class SpacedWritingPlugin extends Plugin {
 				return true;
 			},
 		});
+		// The film box's two small buttons, as commands.
+		this.addCommand({
+			id: "another-film-question",
+			name: "Another question about the film",
+			icon: "message-circle-question",
+			checkCallback: (checking) => {
+				if (!this.views()[0]?.hasList || !this.filmNow()) return false;
+				if (!checking) void this.nextAsk();
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "another-film",
+			name: "Another film to write about",
+			icon: "shuffle",
+			checkCallback: (checking) => {
+				if (!this.views()[0]?.hasList || !this.filmNow()) return false;
+				if (!checking) void this.nextFilm(true);
+				return true;
+			},
+		});
 		this.addCommand({
 			id: "choose-film",
 			name: "Choose a film to write about",
@@ -171,6 +193,9 @@ export default class SpacedWritingPlugin extends Plugin {
 			callback: () => this.insertTopicHeading(),
 		});
 		this.addCommand({ id: "add-word", name: "Add a word", icon: "book-plus", callback: () => new WordPrompt(this).open() });
+		// The side bar's buttons, as commands too: with only a keyboard, a button at the end of a list is far away.
+		this.addCommand({ id: "new-topic-note", name: "New topic note", icon: "file-plus", callback: () => this.openNewTopic() });
+		this.addCommand({ id: "add-note-or-folder", name: "Add a note or folder to write about", icon: "folder-plus", callback: () => this.openAdd() });
 		this.addCommand({ id: "new-list", name: "Start a new list", icon: "list-restart", callback: () => void this.startSession(true) });
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
 		this.addCommand({ id: "check-words", name: "Check my words with AI", icon: "spell-check", editorCallback: (editor) => void this.checkWords(editor) });
@@ -1537,7 +1562,7 @@ export default class SpacedWritingPlugin extends Plugin {
 		const mine = row ?? (hit ? saved.find((o) => o.word === hit.word) : undefined);
 		const base = mine?.word ?? word;
 		const meaning = mine ? (mine.shown ?? mine.meaning ?? "") : "";
-		new ExplainPopup(x, y, {
+		new ExplainPopup(this.app, x, y, {
 			word: base,
 			written: word,
 			mine: meaning,
@@ -2383,6 +2408,15 @@ export default class SpacedWritingPlugin extends Plugin {
 		const leaf = ws.getLeavesOfType(WHATS_NEW_VIEW)[0] ?? ws.getLeaf("tab");
 		await leaf.setViewState({ type: WHATS_NEW_VIEW, active: true, state: { since } });
 		await ws.revealLeaf(leaf);
+		// The keyboard on the page, so the arrow keys scroll it and Sidebar Jump's keys work there. Again a moment
+		// later: when Settings (a window of its own) closes, the keyboard comes back to this window on nothing.
+		ws.setActiveLeaf(leaf, { focus: true });
+		window.setTimeout(() => {
+			if (!focusLost() || ws.getLeavesOfType(WHATS_NEW_VIEW)[0] !== leaf) return;
+			const page = leaf.view.containerEl.querySelector<HTMLElement>(".view-content") ?? leaf.view.containerEl;
+			page.tabIndex = -1;
+			page.focus({ preventScroll: true });
+		}, 400);
 	}
 
 	private whatsNewAfterUpdate(fresh: boolean) {

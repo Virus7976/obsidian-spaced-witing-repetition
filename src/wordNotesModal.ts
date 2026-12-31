@@ -2,6 +2,7 @@
 import { ButtonComponent, Modal, Setting, type ToggleComponent } from "obsidian";
 import { plural } from "./text";
 import type SpacedWritingPlugin from "./main";
+import { focusBack } from "./focusBack";
 import type { ObsiItem } from "./obsi";
 
 export interface WordNotePlan {
@@ -117,5 +118,6 @@ export class WordNotesModal extends Modal {
 	onClose() {
 		this.stop = true;
 		this.contentEl.empty();
+		focusBack(this.app);
 	}
 }

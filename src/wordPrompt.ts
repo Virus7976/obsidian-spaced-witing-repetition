@@ -2,6 +2,7 @@
 // words come first, then dictionary words spelled like it, each with its meaning. Enter saves the word.
 import { Notice, requestUrl, SuggestModal } from "obsidian";
 import type SpacedWritingPlugin from "./main";
+import { focusBack } from "./focusBack";
 import { dictionaryWords, looseMatch, type DictWord } from "./cards";
 import { pickerKeys } from "./pickerKeys";
 
@@ -83,6 +84,11 @@ export class WordPrompt extends SuggestModal<Row> {
 			return;
 		}
 		void this.plugin.addWord(r.word, r.meaning).then((ok) => ok && new Notice(`Added "${r.word}" ${this.plugin.wordsGoTo()}.`));
+	}
+
+	onClose() {
+		super.onClose();
+		focusBack(this.app);
 	}
 }
 

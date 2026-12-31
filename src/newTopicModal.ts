@@ -3,6 +3,7 @@
 import { ButtonComponent, Modal, SearchComponent, Setting, type TextComponent } from "obsidian";
 import { drawEmojiPicker } from "./emojiModal";
 import type SpacedWritingPlugin from "./main";
+import { focusBack } from "./focusBack";
 
 export class NewTopicModal extends Modal {
 	constructor(private plugin: SpacedWritingPlugin) {
@@ -64,5 +65,6 @@ export class NewTopicModal extends Modal {
 
 	onClose() {
 		this.contentEl.empty();
+		focusBack(this.app);
 	}
 }

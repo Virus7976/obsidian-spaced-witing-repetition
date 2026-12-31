@@ -3,6 +3,7 @@
 import { ButtonComponent, Modal, SearchComponent, type TFile } from "obsidian";
 import { BUILT_IN, relatedWords, suggestEmojis, type Emoji } from "./emoji";
 import type SpacedWritingPlugin from "./main";
+import { focusBack } from "./focusBack";
 
 export interface EmojiPicker {
 	/** Look again for this name. Waits a short time, so typing is not slowed. */
@@ -36,6 +37,13 @@ export function drawEmojiPicker(el: HTMLElement, plugin: SpacedWritingPlugin, st
 				onPick(chosen);
 			});
 		}
+		roving();
+	};
+	// One Tab stop for the whole grid, as in a list: the picked emoji, else the first. Arrows move inside it.
+	const roving = (on?: HTMLElement) => {
+		const all = Array.from(grid.querySelectorAll<HTMLElement>(".sw-emoji"));
+		const stop = on ?? all.find((c) => c.hasClass("is-picked")) ?? all[0];
+		for (const c of all) c.tabIndex = c === stop ? 0 : -1;
 	};
 	const look = async (name: string) => {
 		const me = ++run;
@@ -64,6 +72,7 @@ export function drawEmojiPicker(el: HTMLElement, plugin: SpacedWritingPlugin, st
 	const cells = () => Array.from(grid.querySelectorAll<HTMLElement>(".sw-emoji"));
 	const go = (cell: HTMLElement | undefined) => {
 		if (!cell) return;
+		roving(cell);
 		cell.focus();
 		cell.scrollIntoView({ block: "nearest" });
 	};
@@ -136,5 +145,6 @@ export class EmojiModal extends Modal {
 
 	onClose() {
 		this.contentEl.empty();
+		focusBack(this.app);
 	}
 }

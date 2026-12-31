@@ -1,5 +1,19 @@
 # What's new
 
+## 0.20.0 (31 Dec 2026)
+
+**No mouse needed.**
+
+- Keys 1 and 2 grade Wrong and Right in the pane again, with Sidebar Jump on.
+- Alt+C checks the topic under the cursor, not the first one in the list.
+- My words opens on the list. / goes to the search box, Esc comes back to the list, and x deletes a word (Undo is in the note).
+- x on a word, highlight or quote row in the pane deletes it. Topic notes are never deleted.
+- After every window, menu and button, the keyboard goes back to where you were. Esc closes "Explain this word".
+- The Menu key opens one menu, not two.
+- The emoji grid moves with the arrow keys.
+- New commands: New topic note, Add a note or folder to write about, Another question about the film, Another film to write about.
+- Pickers show no key hints on a phone.
+
 ## 0.19.0 (24 Dec 2026)
 
 - **Review a clip or a film quote.** On a quote from Clips, Reel or an Obsi app, run **Review the quote at the cursor**, or right-click it and pick **Review this quote**. It goes into your list as a quote, saved in Cards.md, so the Obsi apps have it too. It works from the quote, your note under it, or its context.

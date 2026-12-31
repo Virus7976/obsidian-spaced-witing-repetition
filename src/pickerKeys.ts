@@ -11,6 +11,8 @@ export interface PickerKey {
  * modifier ("ctrl" or "cmd"), and "esc to dismiss".
  */
 export function pickerKeys(verb: string, own: PickerKey[] = [], newTab = ""): PickerKey[] {
+	// On a phone there is no keyboard to tell about. (Obsidian marks the page is-mobile; tests have no page.)
+	if (typeof activeDocument !== "undefined" && activeDocument.body?.classList.contains("is-mobile")) return [];
 	return [
 		{ command: "↑↓", purpose: "to navigate" },
 		{ command: "↵", purpose: `to ${verb}` },

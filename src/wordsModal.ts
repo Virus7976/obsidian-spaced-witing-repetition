@@ -2,6 +2,7 @@
 // change its meaning, say you know it, or delete it.
 import { ButtonComponent, Component, DropdownComponent, type HoverParent, type HoverPopover, MarkdownRenderer, Modal, Notice, SearchComponent, setIcon, TextAreaComponent } from "obsidian";
 import type SpacedWritingPlugin from "./main";
+import { focusBack } from "./focusBack";
 import { wireLinks } from "./links";
 import { noteMeaning, quoteOf, type ObsiItem } from "./obsi";
 import { plural } from "./text";
@@ -30,7 +31,70 @@ export class WordsModal extends Modal implements HoverParent {
 	constructor(private plugin: SpacedWritingPlugin) {
 		super(plugin.app);
 		this.modalEl.addClass("sw-words-modal");
+		// Escape closes the open word first, then leaves the search for the list, then closes the window:
+		// one step back at a time.
+		const esc = this.scope.register([], "Escape", () => {
+			const a = activeDocument.activeElement;
+			if (this.openId && !this.typingIn()) {
+				const id = this.openId;
+				this.openId = "";
+				this.drawList();
+				this.focusRow(id);
+			} else if (a === this.searchEl && this.listEl.querySelector(".sw-words-head")) this.focusRow("");
+			else this.close();
+			return false;
+		});
+		// / goes to the search, as in Sidebar Jump and Vim.
+		this.scope.register([], "/", () => {
+			if (this.typing()) return;
+			this.searchEl?.focus();
+			return false;
+		});
+		// x deletes the word you are on, as in Excalidraw Hotkeys. Undo is in the notice.
+		this.scope.register([], "x", () => {
+			const id = (activeDocument.activeElement as HTMLElement | null)?.dataset?.swWord;
+			const o = id ? this.plugin.myWords().find((w) => w.id === id) : undefined;
+			if (!o || this.typing() || !this.plugin.canDelete(o)) return;
+			void this.remove(o);
+			return false;
+		});
+		// Before the window's own Escape, which would close it at once.
+		const keys = (this.scope as unknown as { keys?: unknown[] }).keys;
+		if (keys?.includes(esc)) keys.unshift(...keys.splice(keys.indexOf(esc), 1));
 	}
+
+	/** The keyboard is in the meaning box: Escape there is for the box. */
+	private typingIn(): boolean {
+		const a = activeDocument.activeElement;
+		return !!a && a.tagName === "TEXTAREA" && this.listEl.contains(a);
+	}
+
+	/** The keyboard is in any text box here: letter keys are for typing. */
+	private typing(): boolean {
+		const a = activeDocument.activeElement as HTMLElement | null;
+		return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+	}
+
+	/** Deletes a word. The word after it gets the keyboard (or the one before, at the end). */
+	private async remove(o: ObsiItem) {
+		this.openId = "";
+		const rows = [...this.listEl.querySelectorAll<HTMLElement>(".sw-words-head")];
+		const at = rows.findIndex((r) => r.dataset.swWord === o.id);
+		const next = rows[at + 1] ?? rows[at - 1];
+		await this.plugin.deleteItem(o);
+		this.draw();
+		this.focusRow(next?.dataset.swWord ?? "");
+	}
+
+	/** The keyboard on a word's row, after the list was drawn again. Else the first row, else the search. */
+	private focusRow(id: string) {
+		const rows = [...this.listEl.querySelectorAll<HTMLElement>(".sw-words-head")];
+		const to = rows.find((r) => r.dataset.swWord === id) ?? rows[0];
+		if (to) to.focus();
+		else this.searchEl?.focus();
+	}
+
+	private searchEl: HTMLInputElement | null = null;
 
 	onOpen() {
 		this.setTitle("My words");
@@ -43,8 +107,16 @@ export class WordsModal extends Modal implements HoverParent {
 			this.query = this.typed.toLowerCase();
 			this.drawList();
 		});
-		// Enter with no word found: add what you typed.
+		this.searchEl = search.inputEl;
+		// Enter with no word found: add what you typed. Down goes to the first word.
 		search.inputEl.addEventListener("keydown", (e) => {
+			if (e.key === "ArrowDown" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+				const first = this.listEl.querySelector<HTMLElement>(".sw-words-head, button");
+				if (!first) return;
+				e.preventDefault();
+				first.focus();
+				return;
+			}
 			if (e.key !== "Enter" || !this.typed || this.listEl.querySelector(".sw-words-row")) return;
 			e.preventDefault();
 			this.add(this.typed);
@@ -62,12 +134,14 @@ export class WordsModal extends Modal implements HoverParent {
 			.onClick(() => this.add(this.typed));
 		this.listEl = contentEl.createDiv({ cls: "sw-words-list", attr: { "data-sidebar-jump-scroll": "" } });
 		this.draw();
-		window.setTimeout(() => search.inputEl.focus(), 0);
+		// The keyboard starts on the list, as in the side panes. / or Up goes to the search.
+		window.setTimeout(() => this.focusRow(""), 0);
 	}
 
 	onClose() {
 		this.comp.unload();
 		this.contentEl.empty();
+		focusBack(this.app);
 	}
 
 	/** Opens Add a word with [word] typed in, so you can pick the right spelling and meaning. */
@@ -136,6 +210,7 @@ export class WordsModal extends Modal implements HoverParent {
 		const row = this.listEl.createDiv({ cls: "sw-words-row" + (open ? " is-open" : "") });
 		// For Sidebar Jump: one stop for each word, and Enter opens it, the same as a click.
 		const head = row.createDiv({ cls: "sw-words-head", attr: { role: "button", tabindex: "0", "aria-expanded": String(open), "data-sidebar-jump-row": "", "data-sidebar-jump-open": "", "data-sidebar-jump-label": o.word } });
+		head.dataset.swWord = o.id;
 		const top = head.createDiv({ cls: "sw-words-top" });
 		top.createSpan({ cls: "sw-words-word", text: o.word });
 		if (info?.pos) top.createSpan({ cls: "sw-words-pos", text: info.pos });
@@ -145,11 +220,29 @@ export class WordsModal extends Modal implements HoverParent {
 		const toggle = () => {
 			this.openId = open ? "" : o.id;
 			this.drawList();
+			// The list is drawn again: the keyboard stays on this word.
+			this.focusRow(o.id);
 			// Look it up when it has no details yet, then show them.
-			if (!open && !info?.v) void this.plugin.lookUpWord(o.word).then((got) => got && this.openId === o.id && this.drawList());
+			if (!open && !info?.v)
+				void this.plugin.lookUpWord(o.word).then((got) => {
+					if (!got || this.openId !== o.id) return;
+					const here = this.listEl.contains(activeDocument.activeElement);
+					this.drawList();
+					if (here) this.focusRow(o.id);
+				});
 		};
 		head.addEventListener("click", toggle);
 		head.addEventListener("keydown", (e) => {
+			if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+				// Up and down move between words, as in a list. Up from the first goes to the search.
+				const rows = [...this.listEl.querySelectorAll<HTMLElement>(".sw-words-head")];
+				const at = rows.indexOf(head) + (e.key === "ArrowDown" ? 1 : -1);
+				e.preventDefault();
+				if (at < 0) this.searchEl?.focus();
+				else rows[at]?.focus();
+				return;
+			}
 			if (e.key !== "Enter" && e.key !== " ") return;
 			e.preventDefault();
 			toggle();
@@ -208,21 +301,19 @@ export class WordsModal extends Modal implements HoverParent {
 				if (await this.plugin.editMeaning(o, m)) new Notice(`Saved the meaning of "${o.word}".`);
 				else new Notice(`Could not change "${o.word}". Change it in ${this.plugin.cardsPath()}.`);
 				this.draw();
+				this.focusRow(o.id);
 			});
 		const known = this.plugin.isKnown(o);
 		const k = new ButtonComponent(buttons).setButtonText(known ? "Learn it again" : "I know it").onClick(async () => {
 			await this.plugin.setKnown(o, !known);
 			this.draw();
+			this.focusRow(o.id);
 		});
 		k.buttonEl.prepend(createSpan({ cls: "sw-words-btn-icon" }, (s) => setIcon(s, known ? "rotate-ccw" : "check-check")));
 		if (this.plugin.canDelete(o))
 			new ButtonComponent(buttons)
 				.setButtonText("Delete")
 				.setDestructive()
-				.onClick(async () => {
-					this.openId = "";
-					await this.plugin.deleteItem(o);
-					this.draw();
-				});
+				.onClick(() => void this.remove(o));
 	}
 }

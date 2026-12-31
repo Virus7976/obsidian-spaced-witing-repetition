@@ -3,6 +3,7 @@ import { FuzzySuggestModal, type App, type FuzzyMatch, moment } from "obsidian";
 import type { Film } from "./films";
 import { vimKeys } from "./topicPicker";
 import { pickerKeys } from "./pickerKeys";
+import { focusBack } from "./focusBack";
 
 const TYPE_HINT = "Which film do you want to write about? (Tab: move with j and k)";
 const MOVE_HINT = "j and k move, l or Enter picks, i to type";
@@ -36,5 +37,10 @@ export class FilmPicker extends FuzzySuggestModal<Film> {
 	}
 	onChooseItem(f: Film) {
 		this.onPick(f);
+	}
+
+	onClose() {
+		super.onClose();
+		focusBack(this.app);
 	}
 }

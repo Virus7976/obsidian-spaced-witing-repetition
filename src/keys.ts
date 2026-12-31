@@ -2,6 +2,7 @@
 // but one button that gives each command its suggested key. A key another command uses is skipped.
 import { ButtonComponent, Modal, Notice, Platform, type App, type Hotkey, type Modifier } from "obsidian";
 import type SpacedWritingPlugin from "./main";
+import { focusBack, focusLost } from "./focusBack";
 import { plural } from "./text";
 
 /** Internal parts of App that Obsidian does not type. */
@@ -111,7 +112,11 @@ export class WelcomeModal extends Modal {
 		this.plugin.data.welcomed = true;
 		this.plugin.saveSoon();
 		this.contentEl.empty();
-		// The side bar opens, so the next step is in sight.
-		void this.plugin.openView();
+		// The side bar opens, so the next step is in sight. The keyboard goes to your note.
+		void this.plugin.openView().then((view) => {
+			// No note open yet (a new vault): the keyboard goes to the list instead.
+			if (this.app.workspace.getMostRecentLeaf()?.view.getViewType() === "markdown") focusBack(this.app);
+			else window.setTimeout(() => focusLost() && view.focusList(), 30);
+		});
 	}
 }

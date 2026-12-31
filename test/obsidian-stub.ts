@@ -11,6 +11,8 @@ export class TFile extends TAbstractFile {
 export class TFolder extends TAbstractFile {}
 /** Only for imports: tests draw no buttons. */
 export class ButtonComponent {}
+/** Only for imports: tests press no keys. */
+export class Scope {}
 
 export function normalizePath(p: string) {
 	return p.split("\\").join("/").replace(/\/+/g, "/").replace(/^\/|\/$/g, "");

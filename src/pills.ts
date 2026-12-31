@@ -41,7 +41,7 @@ class PillSuggest extends AbstractInputSuggest<string> {
 /** Fills a Setting's control area with pills and a box to type a new one in. */
 export function pillRow(app: App, setting: Setting, opts: PillOptions) {
 	setting.settingEl.addClass("sw-pill-setting");
-	const box = setting.controlEl.createDiv({ cls: "multi-select-container sw-pills" });
+	const box = setting.controlEl.createDiv({ cls: "multi-select-container sw-pills", attr: { "data-sw-pills": opts.placeholder } });
 	const input = createEl("input", { cls: "multi-select-input", attr: { type: "text", placeholder: opts.placeholder, "aria-label": opts.placeholder } });
 
 	const draw = () => {
@@ -53,7 +53,22 @@ export function pillRow(app: App, setting: Setting, opts: PillOptions) {
 			content.createSpan({ text: opts.label ? opts.label(v) : v });
 			const x = pill.createDiv({ cls: "multi-select-pill-remove-button", attr: { role: "button", "aria-label": `Remove ${v}`, tabindex: "0" } });
 			setIcon(x, "x");
-			const drop = () => void Promise.resolve(opts.remove(v)).then(draw);
+			const drop = () => {
+				// The keyboard was on this x: it goes to the next pill's x, else to the box to type in.
+				const was = x.doc.activeElement === x;
+				const at = Array.from(box.querySelectorAll(".multi-select-pill-remove-button")).indexOf(x);
+				void Promise.resolve(opts.remove(v)).then(() => {
+					draw();
+					if (!was) return;
+					// The settings page may draw this row anew: find it again by its box.
+					window.setTimeout(() => {
+						const row = box.isConnected ? box : x.doc.querySelector<HTMLElement>(`.sw-pills[data-sw-pills="${CSS.escape(opts.placeholder)}"]`);
+						if (!row) return;
+						const xs = Array.from(row.querySelectorAll<HTMLElement>(".multi-select-pill-remove-button"));
+						(xs[at] ?? xs[at - 1] ?? row.querySelector<HTMLElement>("input"))?.focus();
+					}, 50);
+				});
+			};
 			x.addEventListener("click", drop);
 			x.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" || e.key === " ") {

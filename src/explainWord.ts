@@ -1,5 +1,6 @@
 // Explain a word: the full dictionary entry and a deeper AI note, in a pop-up at the mouse.
-import { ButtonComponent, requestUrl } from "obsidian";
+import { ButtonComponent, requestUrl, Scope, type App } from "obsidian";
+import { focusBack, focusLost } from "./focusBack";
 
 export interface DictSense {
 	pos: string;
@@ -103,9 +104,18 @@ export class ExplainPopup {
 		return true;
 	}
 
-	constructor(x: number, y: number, p: ExplainParts) {
+	/** Where the keyboard was when it opened: it goes back there when the pop-up closes. */
+	private from: HTMLElement | null;
+
+	constructor(
+		private app: App,
+		x: number,
+		y: number,
+		p: ExplainParts,
+	) {
 		ExplainPopup.closeOpen();
 		ExplainPopup.open = this;
+		this.from = activeDocument.activeElement as HTMLElement | null;
 		const el = (this.el = activeDocument.body.createDiv({ cls: "popover hover-popover sw-explain" }));
 		const top = el.createDiv({ cls: "sw-explain-top" });
 		top.createSpan({ cls: "sw-explain-word", text: p.word });
@@ -183,21 +193,21 @@ export class ExplainPopup {
 			row("Here", a.here);
 			this.place(x, y);
 		});
-		const key = (e: KeyboardEvent) => {
-			if (e.key === "Escape") {
-				e.preventDefault();
-				e.stopPropagation();
-				this.close();
-			}
-		};
+		// Escape closes it, wherever the keyboard is: in the note, or in the pop-up (Sidebar Jump's
+		// "Jump to the pop-up"). A key scope of its own is asked before the note and other plugins.
+		const scope = new Scope(app.scope);
+		scope.register([], "Escape", () => {
+			this.close();
+			return false;
+		});
+		app.keymap.pushScope(scope);
 		const down = (e: MouseEvent) => {
 			if (!el.contains(e.target as Node)) this.close();
 		};
-		activeDocument.addEventListener("keydown", key, true);
 		activeDocument.addEventListener("mousedown", down, true);
 		const doc = activeDocument;
 		this.off = () => {
-			doc.removeEventListener("keydown", key, true);
+			app.keymap.popScope(scope);
 			doc.removeEventListener("mousedown", down, true);
 		};
 	}
@@ -223,7 +233,13 @@ export class ExplainPopup {
 
 	close() {
 		this.off();
+		const inside = this.el.contains(activeDocument.activeElement);
 		this.el.remove();
 		if (ExplainPopup.open === this) ExplainPopup.open = null;
+		// The keyboard was in the pop-up: back to where it was before.
+		if (inside || focusLost()) {
+			if (this.from?.isConnected) this.from.focus({ preventScroll: true });
+			else focusBack(this.app, 0);
+		}
 	}
 }
