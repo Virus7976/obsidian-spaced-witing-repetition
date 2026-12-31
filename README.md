@@ -100,20 +100,23 @@ The small button at the top of the list opens a menu. Show one kind only, sort b
 | --- | --- |
 | Start writing | Due ones first, then new ones. |
 | Add a heading for the next one | Puts the next name into your note as a heading. A picture gets "Picture". |
-| Choose a film to write about | Search your films and pick one. It goes to the top of the list. |
-| Write about the film in the list | Puts a heading that links to the film into your note, or goes to it when it is there. |
-| Another question about the film | A new question about the film in the list. |
-| Another film to write about | A different film at the top of the list. |
 | Check what I wrote | Opens the next one to check. |
+| Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
+| Check my words with AI | Checks the paragraph at the cursor: is each saved word used right. |
+| Explain this word | The word under the mouse, or at the cursor. See below. |
+| Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. It opens on the list: **/** goes to the search, **Escape** comes back, **x** deletes the word you are on. |
 | Write about this note | Only the open note, due or not. |
 | Add or remove this note as a topic | Adds or removes the tag in the note's properties. |
-| Add a word | A prompt like the Quick switcher. Type a word, even with a typo, and press Enter. |
-| New topic note | The plus button in the side bar: a new note from your template, with the tag. |
-| Add a note or folder to write about | Pick a note or folder you have. A note gets the tag; a folder is added in Settings. |
-| Start a new list | A fresh list in the side bar now, even when one is up. Words that Check my words found used wrong or almost right go first, then what is due, then new ones. Also the list button at the top of the side bar. |
-| Open all answered (button) | The double arrow at the top of the side bar opens every word you answered, to show its AI result. Click it again to close them all. |
-| Go back to a checked paragraph | Put the cursor in a paragraph you checked with Check my words. Its results show in the side bar again, with no new AI call, on a page of their own. The back arrow goes to your list. Settings → Words → Delete saved word checks deletes them. |
-| Open my words | Every saved word, with your progress: new, learning, known, checked today, days in a row. Search, change a meaning, **I know it**, or delete. Also the book button in the side bar. It opens on the list: **/** goes to the search, **Escape** comes back, **x** deletes the word you are on. |
+
+The rest is a button or a menu, so the keyboard reaches it without a command (Sidebar Jump walks to buttons; the Menu key opens a menu):
+
+- **Side bar buttons**: Start a new list, New topic note, Add a note or folder to write about, and Open all answered.
+- **The film box** in the side bar: Write about the film, Another question, Another film, Choose a film.
+- **A topic's menu** in the side bar: Insert a heading for it.
+- **The right-click menu in a note**: Review this quote, Remove check colors, Explain this word, Add as a word.
+- **A topic note's menu** (in the file list, or the tab's ⋮ menu): Pick an emoji, Stop writing about this.
+- **Make word notes**: Settings → AI check → Word notes.
+- **Go back to a checked paragraph**: put the cursor in a paragraph you checked with Check my words. Its results show in the side bar again, with no new AI call, on a page of their own. The back arrow goes to your list. Settings → Words → Delete saved word checks deletes them.
 
 In a note, right-click a word and choose **Explain this word** (this works on a phone too), or up to 3 selected words and choose **Add as a word**.
 

@@ -1,5 +1,18 @@
 # What's new
 
+## 0.21.0 (31 Dec 2026)
+
+**A shorter command list.** 9 commands instead of 21: the ones you repeat or bind a key to. The suggested keys (Alt+W, Alt+H, Alt+C, Alt+D, Alt+K) all stay.
+
+Removed from the command palette, and how to reach each now (a hotkey you set on one of these stops working):
+
+- Write about the film in the list, Another question about the film, Another film to write about, Choose a film to write about: the buttons in the film box in the side bar.
+- New topic note, Add a note or folder to write about, Start a new list: the buttons in the side bar.
+- Insert a topic heading: a topic's menu in the side bar.
+- Review the quote at the cursor, Remove check colors: the right-click menu in the note (the Menu key opens it).
+- Pick an emoji for this note: new in a topic note's menu (file list, or the tab's ⋮ menu).
+- Make word notes for my words: Settings → AI check → Word notes.
+
 ## 0.20.0 (31 Dec 2026)
 
 **No mouse needed.**

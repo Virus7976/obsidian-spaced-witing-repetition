@@ -121,6 +121,8 @@ export default class SpacedWritingPlugin extends Plugin {
 		// Your topics in the Clips plugin's Find and cite. Nothing runs until its picker opens.
 		this.registerEvent(listenForFind(this));
 
+		// A short palette: what you repeat or bind a key to. The side bar's buttons, the film box, a topic's menu and
+		// the right-click menus in a note (the Menu key opens them) do the rest, and Sidebar Jump walks to them.
 		this.addCommand({ id: "start-session", name: "Start writing", icon: "pen-line", callback: () => void this.startSession() });
 		this.addCommand({
 			id: "check-answer",
@@ -144,78 +146,13 @@ export default class SpacedWritingPlugin extends Plugin {
 				return true;
 			},
 		});
-		this.addCommand({
-			id: "heading-for-film",
-			name: "Write about the film in the list",
-			icon: "clapperboard",
-			checkCallback: (checking) => {
-				const v = this.views()[0];
-				if (!v?.hasList || !this.filmNow()) return false;
-				if (!checking) void v.writeFilm();
-				return true;
-			},
-		});
-		// The film box's two small buttons, as commands.
-		this.addCommand({
-			id: "another-film-question",
-			name: "Another question about the film",
-			icon: "message-circle-question",
-			checkCallback: (checking) => {
-				if (!this.views()[0]?.hasList || !this.filmNow()) return false;
-				if (!checking) void this.nextAsk();
-				return true;
-			},
-		});
-		this.addCommand({
-			id: "another-film",
-			name: "Another film to write about",
-			icon: "shuffle",
-			checkCallback: (checking) => {
-				if (!this.views()[0]?.hasList || !this.filmNow()) return false;
-				if (!checking) void this.nextFilm(true);
-				return true;
-			},
-		});
-		this.addCommand({
-			id: "choose-film",
-			name: "Choose a film to write about",
-			icon: "film",
-			checkCallback: (checking) => {
-				if (!this.settings.filmPrompt) return false;
-				if (!checking) this.chooseFilm();
-				return true;
-			},
-		});
-		this.addCommand({
-			id: "insert-topic-heading",
-			name: "Insert a topic heading",
-			icon: "link",
-			callback: () => this.insertTopicHeading(),
-		});
 		this.addCommand({ id: "add-word", name: "Add a word", icon: "book-plus", callback: () => new WordPrompt(this).open() });
-		// The side bar's buttons, as commands too: with only a keyboard, a button at the end of a list is far away.
-		this.addCommand({ id: "new-topic-note", name: "New topic note", icon: "file-plus", callback: () => this.openNewTopic() });
-		this.addCommand({ id: "add-note-or-folder", name: "Add a note or folder to write about", icon: "folder-plus", callback: () => this.openAdd() });
-		this.addCommand({ id: "new-list", name: "Start a new list", icon: "list-restart", callback: () => void this.startSession(true) });
 		// The paragraph at the cursor (or what you picked): AI says if each saved word in it is used right.
 		this.addCommand({ id: "check-words", name: "Check my words with AI", icon: "spell-check", editorCallback: (editor) => void this.checkWords(editor) });
 		this.addCommand({ id: "explain-word", name: "Explain this word", icon: "book-open-text", callback: () => this.explainWord() });
-		this.addCommand({ id: "make-word-notes", name: "Make word notes for my words", icon: "notebook-pen", callback: () => void this.openWordNotes() });
 		// Where the mouse is, for Explain the word.
 		this.registerDomEvent(activeDocument, "mousemove", (e) => (this.mouse = { x: e.clientX, y: e.clientY }), { passive: true });
 		this.addCommand({ id: "open-words", name: "Open my words", icon: "book-a", callback: () => new WordsModal(this).open() });
-		// A clip from Clips, a film quote from Reel, or a highlight an Obsi app wrote: review it like a quote.
-		this.addCommand({
-			id: "review-quote-at-cursor",
-			name: "Review the quote at the cursor",
-			icon: "quote",
-			editorCheckCallback: (checking, editor, ctx) => {
-				const q = this.quoteAtCursor(editor, ctx.file);
-				if (!q) return false;
-				if (!checking) void this.reviewQuote(q);
-				return true;
-			},
-		});
 		// While you write: your saved words that could go where the word you typed is. Tab puts one in.
 		this.registerEditorExtension(suggestExtension(this));
 		// Records what happened when a note jumps to its top by itself: .obsidian/plugins/spaced-writing/jump-log.json.
@@ -285,16 +222,6 @@ export default class SpacedWritingPlugin extends Plugin {
 			}),
 		);
 		this.addCommand({
-			id: "remove-check-colors",
-			name: "Remove check colors",
-			icon: "eraser",
-			editorCheckCallback: (checking, editor) => {
-				if (!this.colorEdits(editor).length) return false;
-				if (!checking) this.removeColors(editor);
-				return true;
-			},
-		});
-		this.addCommand({
 			id: "write-about-note",
 			name: "Write about this note",
 			icon: "pen-line",
@@ -302,17 +229,6 @@ export default class SpacedWritingPlugin extends Plugin {
 				const file = this.app.workspace.getActiveFile();
 				if (!file || file.extension !== "md") return false;
 				if (!checking) void this.writeAbout(file);
-				return true;
-			},
-		});
-		this.addCommand({
-			id: "pick-emoji",
-			name: "Pick an emoji for this note",
-			icon: "smile-plus",
-			checkCallback: (checking) => {
-				const file = this.app.workspace.getActiveFile();
-				if (!file || file.extension !== "md") return false;
-				if (!checking) this.openEmojiPicker(file);
 				return true;
 			},
 		});
@@ -350,6 +266,13 @@ export default class SpacedWritingPlugin extends Plugin {
 						.setIcon("pen-line")
 						.onClick(() => void this.toggle(file)),
 				);
+				if (on)
+					menu.addItem((i) =>
+						i
+							.setTitle("Pick an emoji…")
+							.setIcon("smile-plus")
+							.onClick(() => this.openEmojiPicker(file)),
+					);
 			}),
 		);
 
