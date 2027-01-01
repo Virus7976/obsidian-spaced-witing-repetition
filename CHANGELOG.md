@@ -1,5 +1,9 @@
 # What's new
 
+## 0.21.1 (1 Jan 2027)
+
+- The Writing pane tells Sidebar Jump that the number keys are its grades (1 Wrong, 2 Right), so they never turn into a count such as 3j.
+
 ## 0.21.0 (31 Dec 2026)
 
 **A shorter command list.** 9 commands instead of 21: the ones you repeat or bind a key to. The suggested keys (Alt+W, Alt+H, Alt+C, Alt+D, Alt+K) all stay.

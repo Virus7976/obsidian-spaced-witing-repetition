@@ -93,6 +93,8 @@ export class SessionView extends ItemView implements HoverParent {
 		// pane is active, so another plugin cannot take the number first (Sidebar Jump reads it as a count).
 		this.scope = new Scope(this.app.scope);
 		for (const key of ["1", "2"]) this.scope.register([], key, (e) => (this.gradeKey(e) ? false : undefined));
+		// The same, said in the page for Sidebar Jump: the number keys are this pane's grades, never a count (3j).
+		this.containerEl.setAttr("data-sidebar-jump-own-keys", "digits");
 		// Enter and Space on a button or link the keyboard is on (Right, Open note, Write more) press that one,
 		// not the row another plugin has its ring on.
 		for (const key of ["Enter", " "]) this.scope.register([], key, (e) => (this.pressFocused(e) ? false : undefined));
